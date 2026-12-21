@@ -7,7 +7,7 @@ const IDS = { build: 100, mission: 200, daily: 300, offline: 400 };
 const LocalNotifications = registerPlugin<{
   checkPermissions: () => Promise<{ display: string }>;
   requestPermissions: () => Promise<{ display: string }>;
-  schedule: (o: { notifications: { id: number; title: string; body: string; schedule: { at: Date } }[] }) => Promise<void>;
+  schedule: (o: { notifications: { id: number; title: string; body: string; schedule: { at: Date; allowWhileIdle: boolean } }[] }) => Promise<void>;
   getPending: () => Promise<{ notifications: { id: number }[] }>;
   cancel: (o: { notifications: { id: number }[] }) => Promise<void>;
 }>("LocalNotifications");
@@ -42,7 +42,7 @@ function nextUtcMidnight() {
 export async function scheduleAlerts(game: GameState = getGame()) {
   const n = plugin();
   if (!n) return;
-  const notes: { id: number; title: string; body: string; schedule: { at: Date } }[] = [];
+  const notes: { id: number; title: string; body: string; schedule: { at: Date; allowWhileIdle: boolean } }[] = [];
 
   game.builds.forEach((b, i) => {
     if (b.left > 0) {
@@ -50,7 +50,7 @@ export async function scheduleAlerts(game: GameState = getGame()) {
         id: IDS.build + i,
         title: "Build finished",
         body: `${b.name} is ready to collect.`,
-        schedule: { at: at(Date.now() + b.left * 1000) },
+        schedule: { at: at(Date.now() + b.left * 1000), allowWhileIdle: false },
       });
     }
   });
@@ -60,7 +60,7 @@ export async function scheduleAlerts(game: GameState = getGame()) {
         id: IDS.build + 50 + i,
         title: "Fusion finished",
         body: `${b.name} is ready to collect.`,
-        schedule: { at: at(Date.now() + b.left * 1000) },
+        schedule: { at: at(Date.now() + b.left * 1000), allowWhileIdle: false },
       });
     }
   });
@@ -70,7 +70,7 @@ export async function scheduleAlerts(game: GameState = getGame()) {
         id: IDS.mission + i,
         title: "Mission complete",
         body: `${m.title} is done. Collect the payout.`,
-        schedule: { at: at(Date.now() + m.left * 1000) },
+        schedule: { at: at(Date.now() + m.left * 1000), allowWhileIdle: false },
       });
     }
   });
@@ -82,7 +82,7 @@ export async function scheduleAlerts(game: GameState = getGame()) {
     id: IDS.daily,
     title: "Daily reward ready",
     body: "Your daily login reward is waiting.",
-    schedule: { at: at(dailyDue) },
+    schedule: { at: at(dailyDue), allowWhileIdle: false },
   });
 
   const capMs = (game.offlineCap ?? 6 * 3600) * 1000;
@@ -91,7 +91,7 @@ export async function scheduleAlerts(game: GameState = getGame()) {
     id: IDS.offline,
     title: "Offline earnings are full",
     body: "Open Droid Tycoon to collect before the timer resets.",
-    schedule: { at: at(fullAt) },
+    schedule: { at: at(fullAt), allowWhileIdle: false },
   });
 
   await n.schedule({ notifications: notes });
