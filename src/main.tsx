@@ -1,9 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { registerPlugin } from "@capacitor/core";
 import { GameApp } from "@/components/game/GameApp";
 import { bootGame, getGame, getSaveStatus, startLoop } from "@/game/store";
 import { downloadUpdate, peekUpdate, type UpdateOffer } from "@/game/updates";
 import "./styles.css";
+
+const AppState = registerPlugin<{
+  addListener: (event: string, cb: (state: { isActive: boolean }) => void) => Promise<{ remove: () => void }>;
+}>("App");
 
 function Gate() {
   const [saveLine, setSaveLine] = useState("Checking save...");
@@ -12,10 +17,23 @@ function Gate() {
   const [enter, setEnter] = useState(false);
   const [offer, setOffer] = useState<UpdateOffer | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
   useEffect(() => {
     let stop = () => {};
     let live = true;
+    let checking = false;
+    const refresh = async () => {
+      if (!live || checking || busyRef.current) return;
+      checking = true;
+      setUpdateLine("Checking updates...");
+      const update = await peekUpdate();
+      checking = false;
+      if (!live) return;
+      setUpdateLine(update.line);
+      setOffer(update.offer);
+      if (update.offer) setEnter(false);
+    };
     (async () => {
       await bootGame();
       if (!live) return;
@@ -28,23 +46,35 @@ function Gate() {
             ? "New save ready"
             : `Save: ${status}`,
       );
-      setUpdateLine("Checking updates...");
-      const update = await peekUpdate();
+      await refresh();
       if (!live) return;
-      setUpdateLine(update.line);
-      setOffer(update.offer);
       stop = startLoop();
       setReady(true);
     })();
+    const onShow = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("focus", onShow);
+    let removeApp: (() => void) | undefined;
+    AppState.addListener("appStateChange", (state) => {
+      if (state.isActive) void refresh();
+    }).then((handle) => {
+      removeApp = () => handle.remove();
+    }).catch(() => {});
     return () => {
       live = false;
       stop();
+      document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("focus", onShow);
+      removeApp?.();
     };
   }, []);
 
   const download = async () => {
     if (!offer || busy) return;
     setBusy(true);
+    busyRef.current = true;
     setUpdateLine(`Downloading ${offer.version}...`);
     try {
       const line = await downloadUpdate(offer);
@@ -53,6 +83,7 @@ function Gate() {
       const message = err instanceof Error ? err.message : String(err);
       setUpdateLine(message.slice(0, 140) || "download failed");
       setBusy(false);
+      busyRef.current = false;
     }
   };
 
