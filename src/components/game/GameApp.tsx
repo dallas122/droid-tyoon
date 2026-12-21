@@ -729,13 +729,6 @@ function Fuse({ game }: { game: GameState }) {
     <div className="flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden">
       <h2 className="shrink-0 text-base font-semibold text-brass">Fuse</h2>
       <p className="shrink-0 text-xs text-mute">Recipe works even if not bought. Same variant keeps that variant.</p>
-      <div className="flex shrink-0 flex-wrap gap-1">
-        {(["name", "rarity", "variant"] as const).map((by) => (
-          <button key={by} className="rounded-full bg-raised px-2 py-1 text-xs capitalize text-mute" onClick={() => commit(sortDroids(getGame(), by))}>
-            sort {by}
-          </button>
-        ))}
-      </div>
       <div className="flex shrink-0 gap-2">
         {slots.map((id, i) => {
           const d = game.droids.find((x) => x.id === id);
@@ -771,6 +764,13 @@ function Fuse({ game }: { game: GameState }) {
             </div>
           );
         })}
+      </div>
+      <div className="flex shrink-0 flex-wrap gap-1">
+        {(["name", "rarity", "variant"] as const).map((by) => (
+          <button key={by} className="rounded-full bg-raised px-2 py-1 text-xs capitalize text-mute" onClick={() => commit(sortDroids(getGame(), by))}>
+            sort {by}
+          </button>
+        ))}
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-3 gap-1 overflow-y-auto pb-2">
         {game.droids.filter((d) => !d.iconic).map((d) => {
