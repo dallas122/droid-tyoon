@@ -88,12 +88,14 @@ export async function checkGithubUpdate(): Promise<string> {
     if (!newer(tag, installed)) return set(`up to date ${installed}`);
     const asset = release.assets?.find((a) => a.name === "dist.zip");
     if (!asset) return set("no dist.zip");
-    const url = `https://github.com/${UPDATE.owner}/${UPDATE.repo}/releases/download/${tag}/dist.zip`;
+    const start = `https://github.com/${UPDATE.owner}/${UPDATE.repo}/releases/download/${tag}/dist.zip`;
     const version = tag.replace(/^v/, "");
-    set(`saving ${version}`);
-    const local = await saveZip(url);
+    set(`finding file`);
+    const followed = await fetch(start);
+    if (!followed.ok) return set(`file ${followed.status}`);
+    const direct = followed.url || start;
     set(`downloading ${version}`);
-    const bundle = await CapacitorUpdater.download({ url: local, version });
+    const bundle = await CapacitorUpdater.download({ url: direct, version });
     await CapacitorUpdater.next({ id: bundle.id });
     await Preferences.set({ key: VERSION_KEY, value: version });
     set(`reloading ${version}`);

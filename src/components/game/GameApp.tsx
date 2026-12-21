@@ -117,10 +117,20 @@ export function GameApp() {
             <span id="update-status" className="ml-2" />
           </span>
         </span>
-        <span className="flex items-center gap-2">
-          <span className="rounded-full bg-brass px-4 py-2 text-lg font-bold text-ink shadow-lg">{Math.floor(game.credits)} cr</span>
-          <span className="rounded-full bg-steel px-4 py-2 text-lg font-bold text-ink shadow-lg">{game.shards} sh</span>
-          <span className="rounded-full bg-violet px-4 py-2 text-lg font-bold text-ink shadow-lg">{game.chips ?? 0} ch</span>
+        <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1 rounded-full bg-brass px-2 py-1 text-sm font-bold text-ink shadow-lg">
+            <svg viewBox="0 0 32 32" className="h-6 w-6" aria-label="credits"><circle cx="16" cy="16" r="14" fill="#e2a14a" /><circle cx="16" cy="16" r="10" fill="none" stroke="#0c1020" strokeWidth="2" /><text x="16" y="21" textAnchor="middle" fontSize="14" fontWeight="700" fill="#0c1020">C</text></svg>
+            {Math.floor(game.credits)}
+          </span>
+          <span className="flex items-center gap-1 rounded-full bg-steel px-2 py-1 text-sm font-bold text-ink shadow-lg">
+            <svg viewBox="0 0 32 32" className="h-6 w-6" aria-label="shards"><path d="M16 3 L26 13 L16 29 L6 13 Z" fill="#7ee0ff" /><path d="M16 3 L16 29 L6 13 Z" fill="#3a9bb5" /></svg>
+            {game.shards}
+          </span>
+          <span className="flex items-center gap-1 rounded-full bg-violet px-2 py-1 text-sm font-bold text-ink shadow-lg">
+            <svg viewBox="0 0 32 32" className="h-6 w-6" aria-label="chips"><rect x="6" y="6" width="20" height="20" rx="3" fill="#b388ff" /><rect x="12" y="12" width="8" height="8" fill="#0c1020" /><path d="M16 6 V2 M16 30 V26 M6 16 H2 M30 16 H26" stroke="#b388ff" strokeWidth="2" /></svg>
+            {game.chips ?? 0}
+          </span>
+          <span className="rounded-full bg-raised px-2 py-1 text-xs font-medium text-brass">+{lineRates(game).toFixed(1)}/s</span>
         </span>
       </header>
       {game.offlineEarned > 0 && (
