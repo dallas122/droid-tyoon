@@ -10,26 +10,15 @@ const CapacitorUpdater = registerPlugin<{
   reload: () => Promise<void>;
 }>("CapacitorUpdater");
 
+const Preferences = registerPlugin<{
+  get: (opts: { key: string }) => Promise<{ value: string | null }>;
+  set: (opts: { key: string; value: string }) => Promise<void>;
+}>("Preferences");
+
 const Filesystem = registerPlugin<{
   writeFile: (o: { path: string; data: string; directory: string; recursive?: boolean }) => Promise<void>;
   getUri: (o: { path: string; directory: string }) => Promise<{ uri: string }>;
 }>("Filesystem");
-
-async function saveZip(url: string) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`zip ${res.status}`);
-  const buf = await res.arrayBuffer();
-  const bytes = new Uint8Array(buf);
-  let binary = "";
-  const step = 0x8000;
-  for (let i = 0; i < bytes.length; i += step) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + step));
-  }
-  const path = "update-dist.zip";
-  await Filesystem.writeFile({ path, data: btoa(binary), directory: "CACHE", recursive: true });
-  const uri = await Filesystem.getUri({ path, directory: "CACHE" });
-  return uri.uri;
-}
 
 function bundledVersion() {
   return "1.0.0";
@@ -64,6 +53,22 @@ function newer(remote: string, local: string) {
   return false;
 }
 
+async function phoneFile(url: string) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`file ${res.status}`);
+  const buf = await res.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let binary = "";
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  const path = "update-dist.zip";
+  await Filesystem.writeFile({ path, data: btoa(binary), directory: "CACHE", recursive: true });
+  const uri = await Filesystem.getUri({ path, directory: "CACHE" });
+  return uri.uri;
+}
+
 export async function checkGithubUpdate(): Promise<string> {
   const set = (text: string) => {
     const el = document.getElementById("update-status");
@@ -88,14 +93,26 @@ export async function checkGithubUpdate(): Promise<string> {
     if (!newer(tag, installed)) return set(`up to date ${installed}`);
     const asset = release.assets?.find((a) => a.name === "dist.zip");
     if (!asset) return set("no dist.zip");
-    const start = `https://github.com/${UPDATE.owner}/${UPDATE.repo}/releases/download/${tag}/dist.zip`;
     const version = tag.replace(/^v/, "");
-    set(`finding file`);
-    const followed = await fetch(start);
-    if (!followed.ok) return set(`file ${followed.status}`);
-    const direct = followed.url || start;
-    set(`downloading ${version}`);
-    const bundle = await CapacitorUpdater.download({ url: direct, version });
+    const start = asset.browser_download_url || `https://github.com/${UPDATE.owner}/${UPDATE.repo}/releases/download/${tag}/dist.zip`;
+    set(`saving ${version}`);
+    const local = await phoneFile(start);
+    set(`loading ${version}`);
+    let bundle: { id: string };
+    try {
+      bundle = await CapacitorUpdater.download({ url: local, version });
+    } catch (localErr) {
+      const followed = await fetch(start);
+      const direct = followed.url || start;
+      set(`retry ${version}`);
+      try {
+        bundle = await CapacitorUpdater.download({ url: direct, version });
+      } catch (directErr) {
+        const a = localErr instanceof Error ? localErr.message : String(localErr);
+        const b = directErr instanceof Error ? directErr.message : String(directErr);
+        return set(`${a} | ${b}`.slice(0, 140));
+      }
+    }
     await CapacitorUpdater.next({ id: bundle.id });
     await Preferences.set({ key: VERSION_KEY, value: version });
     set(`reloading ${version}`);
