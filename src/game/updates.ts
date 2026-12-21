@@ -52,12 +52,7 @@ function newer(remote: string, local: string) {
 }
 
 export async function ensureBuiltin(): Promise<void> {
-  try {
-    const mark = await Preferences.get({ key: "native-fixed" });
-    if (mark.value === "10.9") return;
-    await Preferences.set({ key: "native-fixed", value: "10.9" });
-    await CapacitorUpdater.reset();
-  } catch {}
+  return;
 }
 
 export async function peekUpdate(): Promise<{ line: string; offer: UpdateOffer | null }> {
@@ -66,7 +61,7 @@ export async function peekUpdate(): Promise<{ line: string; offer: UpdateOffer |
     return { line: `${info} — this is not the installed app`, offer: null };
   }
   try {
-    await CapacitorUpdater.notifyAppReady();
+    await CapacitorUpdater.notifyAppReady().catch(() => {});
     const res = await fetch(`${UPDATE.pages}/version.json?t=${Date.now()}`);
     if (!res.ok) return { line: `pages ${res.status}`, offer: null };
     const infoFile = await res.json() as { version?: string; url?: string; checksum?: string };

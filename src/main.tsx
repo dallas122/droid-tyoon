@@ -32,22 +32,25 @@ function Gate() {
       if (!live) return;
       setUpdateLine(update.line);
       setOffer(update.offer);
-      if (update.offer) setEnter(false);
     };
     (async () => {
-      await bootGame();
-      if (!live) return;
-      await ensureBuiltin();
-      const game = getGame();
-      const status = getSaveStatus();
-      setSaveLine(
-        game && (game.droids.length > 0 || game.credits > 120 || game.rebirth > 0)
-          ? `Save loaded · ${Math.floor(game.credits)} credits · ${game.droids.length} droids`
-          : status === "saved"
-            ? "New save ready"
-            : `Save: ${status}`,
-      );
-      await refresh();
+      try {
+        await bootGame();
+        if (!live) return;
+        const game = getGame();
+        const status = getSaveStatus();
+        setSaveLine(
+          game && (game.droids.length > 0 || game.credits > 120 || game.rebirth > 0)
+            ? `Save loaded · ${Math.floor(game.credits)} credits · ${game.droids.length} droids`
+            : status === "saved"
+              ? "New save ready"
+              : `Save: ${status}`,
+        );
+        await refresh();
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        setUpdateLine(message.slice(0, 140) || "update check failed");
+      }
       if (!live) return;
       stop = startLoop();
       setReady(true);
