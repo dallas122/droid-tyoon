@@ -15,7 +15,7 @@ const Preferences = registerPlugin<{
   set: (opts: { key: string; value: string }) => Promise<void>;
 }>("Preferences");
 
-export type UpdateOffer = { version: string; url: string };
+export type UpdateOffer = { version: string; url: string; checksum: string };
 
 function bundledVersion() {
   return "1.0.0";
@@ -59,13 +59,15 @@ export async function peekUpdate(): Promise<{ line: string; offer: UpdateOffer |
     await CapacitorUpdater.notifyAppReady();
     const res = await fetch(`${UPDATE.pages}/version.json?t=${Date.now()}`);
     if (!res.ok) return { line: `pages ${res.status}`, offer: null };
-    const infoFile = await res.json() as { version?: string; url?: string };
+    const infoFile = await res.json() as { version?: string; url?: string; checksum?: string };
     const version = (infoFile.version || "").replace(/^v/, "");
     const url = infoFile.url || `${UPDATE.pages}/dist.zip`;
+    const checksum = infoFile.checksum || "";
     if (!version) return { line: "no pages version", offer: null };
+    if (!checksum) return { line: "pages file has no checksum", offer: null };
     const installed = await currentVersion();
     if (!newer(version, installed)) return { line: `up to date ${installed}`, offer: null };
-    return { line: `Update ${version} ready`, offer: { version, url } };
+    return { line: `Update ${version} ready`, offer: { version, url, checksum } };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return { line: message.slice(0, 140) || "update check failed", offer: null };
