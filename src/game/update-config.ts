@@ -1,4 +1,4 @@
 export const UPDATE = {
-  owner: "YOUR_GITHUB_NAME",
+  owner: "dallas122",
   repo: "droid-tycoon",
 };
