@@ -114,6 +114,7 @@ export function GameApp() {
           Droid Tycoon
           <span className="ml-2 text-[10px] text-mute">
             {(window as Window & { droidSave?: unknown }).droidSave ? "saved" : getSaveStatus()}
+            <span id="update-status" className="ml-2" />
           </span>
         </span>
         <span className="flex items-center gap-2">

@@ -37,25 +37,36 @@ function newer(remote: string, local: string) {
 }
 
 export async function checkGithubUpdate() {
-  if (UPDATE.owner === "YOUR_GITHUB_NAME") return;
-  if (!(await native())) return;
+  const set = (text: string) => {
+    const el = document.getElementById("update-status");
+    if (el) el.textContent = text;
+    console.log("[update]", text);
+  };
+  if (UPDATE.owner === "YOUR_GITHUB_NAME") return set("no github name");
+  if (!(await native())) return set("not a phone build");
   try {
+    const updater = "@capgo/capacitor-updater";
+    const { CapacitorUpdater } = await import(/* @vite-ignore */ updater);
+    await CapacitorUpdater.notifyAppReady();
+    set("checking github");
     const res = await fetch(`https://api.github.com/repos/${UPDATE.owner}/${UPDATE.repo}/releases/latest`);
-    if (!res.ok) return;
+    if (!res.ok) return set(`github ${res.status}`);
     const release = await res.json() as { tag_name?: string; assets?: { name: string; browser_download_url: string }[] };
     const tag = release.tag_name || "";
     const local = await currentVersion();
-    if (!tag || !newer(tag, local)) return;
+    if (!tag) return set("no release");
+    if (!newer(tag, local)) return set(`up to date ${local}`);
     const asset = release.assets?.find((a) => a.name === "dist.zip");
-    if (!asset) return;
-    const updater = "@capgo/capacitor-updater";
-    const { CapacitorUpdater } = await import(/* @vite-ignore */ updater);
+    if (!asset) return set("no dist.zip");
+    set(`downloading ${tag}`);
     const bundle = await CapacitorUpdater.download({ url: asset.browser_download_url, version: tag });
     await CapacitorUpdater.next({ id: bundle.id });
     const { Preferences } = await import(/* @vite-ignore */ "@capacitor/preferences");
     await Preferences.set({ key: VERSION_KEY, value: tag });
+    set(`reloading ${tag}`);
     await CapacitorUpdater.reload();
   } catch (err) {
+    set("update failed");
     console.log("[update] skipped", err);
   }
 }
