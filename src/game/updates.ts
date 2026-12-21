@@ -5,7 +5,7 @@ const VERSION_KEY = "droid-bundle-version";
 
 const CapacitorUpdater = registerPlugin<{
   notifyAppReady: () => Promise<void>;
-  download: (opts: { url: string; version: string }) => Promise<{ id: string }>;
+  download: (opts: { url: string; version: string; checksum?: string }) => Promise<{ id: string }>;
   next: (opts: { id: string }) => Promise<void>;
   reload: () => Promise<void>;
 }>("CapacitorUpdater");

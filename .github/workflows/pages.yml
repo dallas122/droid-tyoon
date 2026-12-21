@@ -24,7 +24,8 @@ jobs:
           (cd dist && zip -r ../site/dist.zip .)
           VERSION="${GITHUB_REF_NAME#v}"
           if [ "$VERSION" = "$GITHUB_REF_NAME" ]; then VERSION="1.0.${GITHUB_RUN_NUMBER}"; fi
-          printf '{"version":"%s","url":"https://dallas122.github.io/droid-tyoon/dist.zip"}\n' "$VERSION" > site/version.json
+          CHECKSUM=$(sha256sum site/dist.zip | awk '{print $1}')
+          printf '{"version":"%s","url":"https://dallas122.github.io/droid-tycoon/dist.zip","checksum":"%s"}\n' "$VERSION" "$CHECKSUM" > site/version.json
       - uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
