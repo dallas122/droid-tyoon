@@ -282,7 +282,29 @@ function BuildScene({ pct, name }: { pct: number; name?: string }) {
   );
 }
 
-function Build({ game }: { game: GameState }) {
+function StationVideo() {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    v.muted = true;
+    const play = () => v.play().catch(() => {});
+    play();
+    v.addEventListener("loadeddata", play);
+    return () => v.removeEventListener("loadeddata", play);
+  }, []);
+  return (
+    <video
+      ref={ref}
+      src="/droids/build-station.mp4"
+      autoPlay
+      muted
+      loop
+      playsInline
+      className="h-full w-full object-contain"
+    />
+  );
+}
   const unlocked = Math.min(3, game.upgrades.slots ?? 1);
   const needFor = (i: number) => (i === 1 ? 1 : 3);
   return (
@@ -306,15 +328,8 @@ function Build({ game }: { game: GameState }) {
                   <span>Rebirth {needFor(i)}</span>
                 </div>
               ) : b ? (
-                <div className="relative h-24 w-full overflow-hidden bg-ink">
-                  <video
-                    src="/droids/build-station.mp4"
-                    autoPlay
-                    muted
-                    loop
-                    playsInline
-                    className="h-full w-full object-cover"
-                  />
+                <div className="relative h-28 w-full overflow-hidden bg-ink">
+                  <StationVideo />
                   <div className="absolute inset-x-0 bottom-0 bg-ink/75 px-1 py-1">
                     <div className="mb-1 h-1 overflow-hidden rounded-full bg-ink">
                       <div className="h-full bg-brass" style={{ width: `${pct}%` }} />
