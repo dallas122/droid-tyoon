@@ -8,14 +8,16 @@ function bundledVersion() {
 
 async function phoneInfo() {
   const bridge = (window as Window & { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor;
-  if (bridge?.isNativePlatform?.()) return bridge.getPlatform?.() || "phone";
+  const platform = bridge?.getPlatform?.() || "";
+  if (bridge?.isNativePlatform?.() || platform === "android" || platform === "ios") return platform || "phone";
   try {
     const core = "@capacitor/core";
     const { Capacitor } = await import(/* @vite-ignore */ core);
-    if (Capacitor.isNativePlatform()) return Capacitor.getPlatform();
-    return `web (${Capacitor.getPlatform()})`;
-  } catch {
-    return bridge ? "bridge, not native" : "no phone shell";
+    const got = Capacitor.getPlatform();
+    if (Capacitor.isNativePlatform() || got === "android" || got === "ios") return got;
+    return `web (${got})`;
+  } catch (err) {
+    return bridge ? `bridge ${platform || "unknown"}` : "no phone shell";
   }
 }
 
@@ -65,8 +67,9 @@ export async function checkGithubUpdate(): Promise<string> {
     if (!newer(tag, local)) return set(`up to date ${local}`);
     const asset = release.assets?.find((a) => a.name === "dist.zip");
     if (!asset) return set("no dist.zip");
+    const url = asset.browser_download_url || `https://github.com/${UPDATE.owner}/${UPDATE.repo}/releases/download/${tag}/dist.zip`;
     set(`downloading ${tag}`);
-    const bundle = await CapacitorUpdater.download({ url: asset.browser_download_url, version: tag });
+    const bundle = await CapacitorUpdater.download({ url, version: tag });
     await CapacitorUpdater.next({ id: bundle.id });
     const { Preferences } = await import(/* @vite-ignore */ "@capacitor/preferences");
     await Preferences.set({ key: VERSION_KEY, value: tag });
@@ -74,7 +77,8 @@ export async function checkGithubUpdate(): Promise<string> {
     await CapacitorUpdater.reload();
     return `reloading ${tag}`;
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
     console.log("[update] skipped", err);
-    return set("update failed");
+    return set(message.slice(0, 80) || "update failed");
   }
 }
