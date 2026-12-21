@@ -1,15 +1,20 @@
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { getGame } from "./store";
 import type { GameState } from "./types";
 
 const IDS = { build: 100, mission: 200, daily: 300, offline: 400 };
 
-async function plugin() {
+const LocalNotifications = registerPlugin<{
+  checkPermissions: () => Promise<{ display: string }>;
+  requestPermissions: () => Promise<{ display: string }>;
+  schedule: (o: { notifications: { id: number; title: string; body: string; schedule: { at: Date } }[] }) => Promise<void>;
+  getPending: () => Promise<{ notifications: { id: number }[] }>;
+  cancel: (o: { notifications: { id: number }[] }) => Promise<void>;
+}>("LocalNotifications");
+
+function plugin() {
   try {
-    const core = "@capacitor/core";
-    const notes = "@capacitor/local-notifications";
-    const { Capacitor } = await import(/* @vite-ignore */ core);
     if (!Capacitor.isNativePlatform()) return null;
-    const { LocalNotifications } = await import(/* @vite-ignore */ notes);
     return LocalNotifications;
   } catch {
     return null;
@@ -17,7 +22,7 @@ async function plugin() {
 }
 
 export async function enableNotifications() {
-  const n = await plugin();
+  const n = plugin();
   if (!n) return false;
   const perm = await n.checkPermissions();
   if (perm.display === "granted") return true;
@@ -35,7 +40,7 @@ function nextUtcMidnight() {
 }
 
 export async function scheduleAlerts(game: GameState = getGame()) {
-  const n = await plugin();
+  const n = plugin();
   if (!n) return;
   const notes: { id: number; title: string; body: string; schedule: { at: Date } }[] = [];
 
@@ -93,7 +98,7 @@ export async function scheduleAlerts(game: GameState = getGame()) {
 }
 
 export async function clearAlerts() {
-  const n = await plugin();
+  const n = plugin();
   if (!n) return;
   const pending = await n.getPending();
   if (pending.notifications.length) {

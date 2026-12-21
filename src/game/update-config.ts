@@ -1,4 +1,4 @@
 export const UPDATE = {
   owner: "dallas122",
-  repo: "droid-tycoon",
+  repo: "droid-tyoon",
 };

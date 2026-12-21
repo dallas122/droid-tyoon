@@ -1,4 +1,5 @@
 import { applyOffline, createGame, step } from "./sim";
+import { registerPlugin } from "@capacitor/core";
 import type { GameState } from "./types";
 
 const KEY = "droid-tycoon";
@@ -39,39 +40,26 @@ const FILE = "droid-save.json";
 let saveStatus = "starting";
 let booted = false;
 
-type CapWin = Window & {
-  Capacitor?: {
-    isNativePlatform?: () => boolean;
-    Plugins?: {
-      Preferences?: { get: (o: { key: string }) => Promise<{ value: string | null }>; set: (o: { key: string; value: string }) => Promise<void>; remove: (o: { key: string }) => Promise<void> };
-      Filesystem?: {
-        readFile: (o: { path: string; directory: string }) => Promise<{ data: string }>;
-        writeFile: (o: { path: string; data: string; directory: string; recursive?: boolean }) => Promise<void>;
-        deleteFile: (o: { path: string; directory: string }) => Promise<void>;
-      };
-    };
-  };
-};
+const Preferences = registerPlugin<{
+  get: (o: { key: string }) => Promise<{ value: string | null }>;
+  set: (o: { key: string; value: string }) => Promise<void>;
+  remove: (o: { key: string }) => Promise<void>;
+}>("Preferences");
+
+const Filesystem = registerPlugin<{
+  readFile: (o: { path: string; directory: string }) => Promise<{ data: string }>;
+  writeFile: (o: { path: string; data: string; directory: string; recursive?: boolean }) => Promise<void>;
+  deleteFile: (o: { path: string; directory: string }) => Promise<void>;
+}>("Filesystem");
 
 async function phoneLoad(): Promise<string | null> {
   try {
-    const { Filesystem, Directory } = await import(/* @vite-ignore */ "@capacitor/filesystem");
-    const file = await Filesystem.readFile({ path: FILE, directory: Directory.Data });
+    const file = await Filesystem.readFile({ path: FILE, directory: "DATA" });
     if (typeof file.data === "string" && file.data) return file.data;
   } catch {}
   try {
-    const { Preferences } = await import(/* @vite-ignore */ "@capacitor/preferences");
     const got = await Preferences.get({ key: KEY });
     if (got.value) return got.value;
-  } catch {}
-  const plugins = (window as CapWin).Capacitor?.Plugins;
-  try {
-    const file = await plugins?.Filesystem?.readFile({ path: FILE, directory: "DATA" });
-    if (file?.data) return file.data;
-  } catch {}
-  try {
-    const got = await plugins?.Preferences?.get({ key: KEY });
-    if (got?.value) return got.value;
   } catch {}
   return null;
 }
@@ -79,42 +67,20 @@ async function phoneLoad(): Promise<string | null> {
 async function phoneSave(data: string) {
   let ok = false;
   try {
-    const { Filesystem, Directory } = await import(/* @vite-ignore */ "@capacitor/filesystem");
-    await Filesystem.writeFile({ path: FILE, data, directory: Directory.Data, recursive: true });
+    await Filesystem.writeFile({ path: FILE, data, directory: "DATA", recursive: true });
     ok = true;
   } catch {}
   try {
-    const { Preferences } = await import(/* @vite-ignore */ "@capacitor/preferences");
     await Preferences.set({ key: KEY, value: data });
     ok = true;
   } catch {}
-  const plugins = (window as CapWin).Capacitor?.Plugins;
-  try {
-    if (plugins?.Filesystem) {
-      await plugins.Filesystem.writeFile({ path: FILE, data, directory: "DATA", recursive: true });
-      ok = true;
-    }
-  } catch {}
-  try {
-    if (plugins?.Preferences) {
-      await plugins.Preferences.set({ key: KEY, value: data });
-      ok = true;
-    }
-  } catch {}
-  const native = !!(window as CapWin).Capacitor?.isNativePlatform?.();
-  saveStatus = ok ? "saved" : (native ? "save failed" : "saved");
+  saveStatus = ok ? "saved" : "save failed";
   return ok;
 }
 
 async function phoneClear() {
-  try {
-    const { Filesystem, Directory } = await import(/* @vite-ignore */ "@capacitor/filesystem");
-    await Filesystem.deleteFile({ path: FILE, directory: Directory.Data });
-  } catch {}
-  try {
-    const { Preferences } = await import(/* @vite-ignore */ "@capacitor/preferences");
-    await Preferences.remove({ key: KEY });
-  } catch {}
+  try { await Filesystem.deleteFile({ path: FILE, directory: "DATA" }); } catch {}
+  try { await Preferences.remove({ key: KEY }); } catch {}
 }
 
 export function getSaveStatus() {
