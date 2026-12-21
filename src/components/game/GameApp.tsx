@@ -460,30 +460,30 @@ function Droids({ game }: { game: GameState }) {
           return (
             <div key={section.title} className="rounded-sm bg-raised p-3">
               <p className="mb-2 text-xs uppercase tracking-wider text-mute">{section.title} · {list.length}</p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-3 gap-1">
               {list.map((d, idx) => {
                 const baseOut = findByName(d.name)?.output ?? findDroidDef(d.type, 1)?.output ?? 2;
                 const perSec = baseOut * variantMult(d.variant) * 0.18 * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
                 return (
-                <div key={d.id} className="flex flex-col gap-1 rounded-sm p-2 text-sm" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`, boxShadow: VARIANT_GLOW[d.variant] }}>
-                  <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-16 w-16 rounded-sm object-contain bg-ink" />
-                  <span className="font-medium leading-tight">{d.name}</span>
-                  <span className="text-xs capitalize text-mute">{d.rarity} · <VariantTag v={d.variant} /> {d.iconic && "★"}</span>
-                  <span className="text-xs text-brass">+{perSec.toFixed(1)}/s · ×{variantMult(d.variant)}</span>
+                <div key={d.id} className="flex flex-col gap-0.5 rounded-sm p-1 text-[11px]" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`, boxShadow: VARIANT_GLOW[d.variant] }}>
+                  <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-10 w-10 rounded-sm object-contain bg-ink" />
+                  <span className="truncate font-medium leading-tight">{d.name}</span>
+                  <span className="truncate text-[10px] capitalize text-mute">{d.rarity} · <VariantTag v={d.variant} /></span>
+                  <span className="truncate text-[10px] text-brass">+{perSec.toFixed(1)}/s</span>
                   <div className="flex gap-1">
-                    <button className="rounded-sm bg-raised px-2 py-1 text-xs" disabled={idx === 0} onClick={() => commit(moveDroid(getGame(), d.id, -1))}>up</button>
-                    <button className="rounded-sm bg-raised px-2 py-1 text-xs" disabled={idx === list.length - 1} onClick={() => commit(moveDroid(getGame(), d.id, 1))}>down</button>
+                    <button className="rounded-sm bg-raised px-1 py-0.5 text-[10px]" disabled={idx === 0} onClick={() => commit(moveDroid(getGame(), d.id, -1))}>up</button>
+                    <button className="rounded-sm bg-raised px-1 py-0.5 text-[10px]" disabled={idx === list.length - 1} onClick={() => commit(moveDroid(getGame(), d.id, 1))}>down</button>
                   </div>
                   {!d.iconic && d.variant < 7 && (
                     <button
-                      className="rounded-sm bg-violet px-2 py-1 text-xs font-medium text-ink disabled:opacity-40"
+                      className="rounded-sm bg-violet px-1 py-0.5 text-[10px] font-medium text-ink disabled:opacity-40"
                       disabled={(game.chips ?? 0) < chipCost(d.variant, d.rarity)}
                       onClick={() => commit(upgradeDroid(getGame(), d.id))}
                     >
-                      Upgrade · {chipCost(d.variant, d.rarity)} chips
+                      Up · {chipCost(d.variant, d.rarity)}
                     </button>
                   )}
-                  {!d.iconic && <button className="rounded-sm bg-rust px-2 py-1 text-xs font-medium text-paper" onClick={() => commit(sellDroid(getGame(), d.id))}>sell</button>}
+                  {!d.iconic && <button className="rounded-sm bg-rust px-1 py-0.5 text-[10px] font-medium text-paper" onClick={() => commit(sellDroid(getGame(), d.id))}>sell</button>}
                 </div>
                 );
               })}
@@ -730,8 +730,8 @@ function Fuse({ game }: { game: GameState }) {
         {slots.map((id, i) => {
           const d = game.droids.find((x) => x.id === id);
           return (
-            <div key={i} className="flex-1 rounded-sm border border-dashed border-line bg-raised p-2 text-center text-xs" onClick={() => clear(i)}>
-              {d ? <>{d.name}<br /><span className="text-mute">{d.rarity}</span></> : `Slot ${i + 1}`}
+            <div key={i} className="flex min-w-0 flex-1 items-center gap-1 truncate rounded-sm border border-dashed border-line bg-raised p-1 text-center text-[11px]" onClick={() => clear(i)}>
+              {d ? <><img src={droidPhoto(d.name, d.type)} alt="" className="h-6 w-6 shrink-0 rounded-sm object-contain bg-ink" /><span className="truncate">{d.name}</span></> : `Slot ${i + 1}`}
             </div>
           );
         })}
@@ -762,7 +762,7 @@ function Fuse({ game }: { game: GameState }) {
           );
         })}
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-y-auto pb-2 sm:grid-cols-3">
+      <div className="grid min-h-0 flex-1 grid-cols-3 gap-1 overflow-y-auto pb-2">
         {game.droids.filter((d) => !d.iconic).map((d) => {
           const picked = slots.includes(d.id);
           return (
@@ -770,15 +770,15 @@ function Fuse({ game }: { game: GameState }) {
               key={d.id}
               type="button"
               onClick={() => select(d.id)}
-              className="flex flex-col gap-1 rounded-sm p-2 text-left text-sm"
+              className="flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px]"
               style={{
                 background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`,
                 boxShadow: picked ? "0 0 0 2px #e2a14a" : VARIANT_GLOW[d.variant],
               }}
             >
-              <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-16 w-16 rounded-sm object-contain bg-ink" />
-              <span className="font-medium leading-tight">{d.name}</span>
-              <span className="text-xs capitalize text-mute">{d.rarity} · <VariantTag v={d.variant} /></span>
+              <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-10 w-10 rounded-sm object-contain bg-ink" />
+              <span className="truncate font-medium leading-tight">{d.name}</span>
+              <span className="truncate text-[10px] capitalize text-mute">{d.rarity}</span>
             </button>
           );
         })}
