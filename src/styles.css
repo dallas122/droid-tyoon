@@ -1,0 +1,132 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Figtree", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Newsreader", ui-serif, Georgia, serif;
+  --color-ink: #0c1020;
+  --color-panel: #171d33;
+  --color-raised: #222a48;
+  --color-line: #33406a;
+  --color-paper: #f7f4ef;
+  --color-mute: #c5c2d6;
+  --color-faint: #8f8ca3;
+  --color-steel: #7ee0ff;
+  --color-brass: #ffc857;
+  --color-rust: #ff7a8a;
+  --color-violet: #b388ff;
+  --radius-xs: 8px;
+  --radius-sm: 14px;
+  --radius-md: 18px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+}
+
+:root {
+  --motion-quick: 150ms;
+  --motion-fast: 250ms;
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  color-scheme: dark;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #0c1020;
+    color: var(--color-paper);
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-image: radial-gradient(circle at 20% 0%, #2a1f4a 0%, transparent 40%),
+      radial-gradient(circle at 90% 10%, #163a4a 0%, transparent 35%),
+      linear-gradient(#0c1020, #12182c);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background: var(--color-steel);
+    color: var(--color-ink);
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.modal-pop[data-state="open"] {
+  animation: modal-in var(--motion-fast) var(--ease-smooth);
+}
+
+.modal-pop[data-state="closed"] {
+  animation: modal-out var(--motion-quick) var(--ease-out);
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes modal-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.98);
+  }
+}
+
+.berth-dot {
+  animation: berth-work 2.6s var(--ease-smooth) infinite;
+}
+
+@keyframes berth-work {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.safe-dock {
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+}
+
+body {
+  padding-top: env(safe-area-inset-top);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-pop[data-state="open"],
+  .modal-pop[data-state="closed"],
+  .berth-dot {
+    animation: none;
+  }
+}
