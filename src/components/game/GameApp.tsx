@@ -5,7 +5,7 @@ import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity
 import {
   assignJob, buyOffer, buyIconic, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel, buyRebirthAlerts,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap,
 } from "@/game/sim";
 import { bootGame, commit, getGame, getSaveStatus, hardReset, startLoop, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
@@ -421,13 +421,6 @@ function Droids({ game }: { game: GameState }) {
   return (
     <Card title="Droids">
       <p className="text-sm font-medium text-brass">Total +{total.toFixed(1)} credits/s</p>
-      <div className="flex flex-wrap gap-1">
-        {(["output", "name", "variant", "rarity"] as const).map((by) => (
-          <button key={by} className="rounded-full bg-raised px-2 py-1 text-xs capitalize text-mute" onClick={() => commit(sortDroids(getGame(), by))}>
-            sort {by}
-          </button>
-        ))}
-      </div>
       {(game.minigames ?? []).map((m) => {
         const droid = game.droids.find((d) => m.assigned.includes(d.id));
         const pct = Math.max(0, 100 - (m.left / m.total) * 100);
@@ -439,26 +432,16 @@ function Droids({ game }: { game: GameState }) {
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink">
               <div className="h-full bg-steel" style={{ width: `${pct}%` }} />
             </div>
+            <button className="mt-2 rounded-sm bg-rust px-2 py-1 text-xs font-medium text-paper" onClick={() => commit(cancelMiniGame(getGame(), m.id))}>Cancel mission</button>
           </div>
         );
       })}
-      <div>
-        <p className="mb-1 text-xs text-mute">Send on mission</p>
-        {(["battle", "astro", "building"] as const).map((role) => {
-          const busy = (game.minigames ?? []).some((m) => m.role === role);
-          const ready = game.droids.filter((d) => d.type === role && d.duty === "floor" && !d.iconic);
-          return (
-            <div key={role} className="mb-2">
-              <p className="text-xs uppercase text-mute">{role} · {role === "battle" ? "Raid" : role === "astro" ? "Survey" : "Haul"}</p>
-              {ready.slice(0, 3).map((d) => (
-                <Button key={d.id} size="sm" disabled={busy} onClick={() => commit(startMiniGame(getGame(), role, d.id))}>
-                  {d.name} · {d.variant}
-                </Button>
-              ))}
-              {ready.length === 0 && <p className="text-xs text-faint">No free {role} droids</p>}
-            </div>
-          );
-        })}
+      <div className="flex flex-wrap gap-1">
+        {(["output", "name", "variant", "rarity"] as const).map((by) => (
+          <button key={by} className="rounded-full bg-raised px-2 py-1 text-xs capitalize text-mute" onClick={() => commit(sortDroids(getGame(), by))}>
+            sort {by}
+          </button>
+        ))}
       </div>
       <div className="flex flex-col gap-4">
         {[
@@ -484,6 +467,16 @@ function Droids({ game }: { game: GameState }) {
                     <button className="rounded-sm bg-raised px-1 py-0.5 text-[10px]" disabled={idx === 0} onClick={() => commit(moveDroid(getGame(), d.id, -1))}>up</button>
                     <button className="rounded-sm bg-raised px-1 py-0.5 text-[10px]" disabled={idx === list.length - 1} onClick={() => commit(moveDroid(getGame(), d.id, 1))}>down</button>
                   </div>
+                  {!d.iconic && d.duty === "floor" && (
+                    <button
+                      className="rounded-sm bg-steel px-1 py-0.5 text-[10px] font-medium text-ink disabled:opacity-40"
+                      disabled={(game.minigames ?? []).some((m) => m.role === d.type)}
+                      onClick={() => commit(startMiniGame(getGame(), d.type, d.id))}
+                    >
+                      Mission
+                    </button>
+                  )}
+                  {d.duty !== "floor" && <span className="text-[10px] text-mute">On mission</span>}
                   {!d.iconic && d.variant < 7 && (
                     <button
                       className="rounded-sm bg-violet px-1 py-0.5 text-[10px] font-medium text-ink disabled:opacity-40"
@@ -736,6 +729,13 @@ function Fuse({ game }: { game: GameState }) {
     <div className="flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden">
       <h2 className="shrink-0 text-base font-semibold text-brass">Fuse</h2>
       <p className="shrink-0 text-xs text-mute">Recipe works even if not bought. Same variant keeps that variant.</p>
+      <div className="flex shrink-0 flex-wrap gap-1">
+        {(["name", "rarity", "variant"] as const).map((by) => (
+          <button key={by} className="rounded-full bg-raised px-2 py-1 text-xs capitalize text-mute" onClick={() => commit(sortDroids(getGame(), by))}>
+            sort {by}
+          </button>
+        ))}
+      </div>
       <div className="flex shrink-0 gap-2">
         {slots.map((id, i) => {
           const d = game.droids.find((x) => x.id === id);
@@ -800,12 +800,11 @@ function Fuse({ game }: { game: GameState }) {
 
 function Index({ game }: { game: GameState }) {
   const regular = [...ALL_DROIDS, ...FUSION_ONLY];
-  const grouped = regular.reduce((acc, d) => {
-    const key = d.type;
-    if (!acc[key]) acc[key] = [];
-    acc[key].push(d);
-    return acc;
-  }, {} as Record<string, typeof regular>);
+  const rarityOrder = ["common", "uncommon", "rare", "epic", "legendary"];
+  const grouped = rarityOrder.map((rarity) => ({
+    rarity,
+    list: regular.filter((d) => d.rarity === rarity),
+  })).filter((g) => g.list.length > 0);
   const req = reforgeRequirements(game);
   return (
     <div className="flex flex-col gap-4">
@@ -864,16 +863,16 @@ function Index({ game }: { game: GameState }) {
         })}
       </Card>
       <Card title="Droid Index">
-        {Object.entries(grouped).map(([type, list]) => (
-          <div key={type}>
-            <p className="mb-1 text-xs uppercase text-mute">{TYPES[type as TypeId].name}</p>
+        {grouped.map(({ rarity, list }) => (
+          <div key={rarity}>
+            <p className="mb-1 text-xs uppercase text-mute">{rarity}</p>
             {list.map((d) => {
               const key = `${d.type}:${d.name}`;
               const seen = game.seen[key] ?? [];
               return (
                 <div key={d.name} className="py-1 text-sm">
                   <div className="flex justify-between">
-                    <span>{d.name}</span>
+                    <span>{d.name} <span className="text-xs capitalize text-mute">{TYPES[d.type].name}</span></span>
                     <span className="text-xs text-mute">{seen.length}/7</span>
                   </div>
                   <div className="mt-1 flex gap-1">

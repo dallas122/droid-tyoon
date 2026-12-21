@@ -161,7 +161,15 @@ function addShopOffer(s: GameState) {
   else if (vr < 0.11) variant = 4;
   else if (vr < 0.19) variant = 3;
   else if (vr < 0.35) variant = 2;
-  const priced = Math.floor(def.price * variantMult(variant));
+  const ranges: Partial<Record<Rarity, [number, number]>> = {
+    uncommon: [1000, 10000],
+    rare: [10000, 50000],
+    epic: [50000, 200000],
+    legendary: [250000, 1000000],
+  };
+  const range = ranges[rarity];
+  const base = range ? Math.floor(range[0] + rand(s) * (range[1] - range[0])) : def.price;
+  const priced = Math.floor(base * variantMult(variant));
   s.shop.offers.push({
     id: `o${s.serial++}`,
     type: def.type,
@@ -661,7 +669,7 @@ export function reforgeRequirements(s: GameState) {
   }
   const need = s.rebirthNeed;
   const have = need.filter((n) => s.droids.some((d) => d.name === n.name && d.variant >= n.variant));
-  const creditNeed = Math.floor(400 * Math.pow(3.4, s.rebirth));
+  const creditNeed = Math.floor(1200 * Math.pow(1.95, s.rebirth));
   const met = have.length === need.length && need.length > 0 && s.credits >= creditNeed;
   const text = need.map((n) => `${n.name} ${VARIANT_LABELS[n.variant] ?? "Default"}+`).join(", ");
   return { need, have, met, creditNeed, text: `Need: ${text} and ${creditNeed} credits` };
@@ -910,6 +918,21 @@ export function completeTutorial(prev: GameState): GameState {
   const s = structuredClone(prev);
   s.tutorialDone = true;
   s.seenIntro = true;
+  return s;
+}
+
+export function cancelMiniGame(prev: GameState, id: string): GameState {
+  const s = structuredClone(prev);
+  const mission = (s.minigames ?? []).find((m) => m.id === id);
+  if (!mission) return prev;
+  for (const droidId of mission.assigned) {
+    const d = s.droids.find((x) => x.id === droidId);
+    if (d) {
+      d.duty = "floor";
+      d.jobId = null;
+    }
+  }
+  s.minigames = (s.minigames ?? []).filter((m) => m.id !== id);
   return s;
 }
 
