@@ -44,7 +44,7 @@ export async function checkGithubUpdate(): Promise<string> {
     return text;
   };
   if (UPDATE.owner === "YOUR_GITHUB_NAME") return set("no github name");
-  if (!(await native())) return set("desktop, no phone update");
+  if (!(await native())) return set("not a phone app — install from Xcode");
   try {
     const updater = "@capgo/capacitor-updater";
     const { CapacitorUpdater } = await import(/* @vite-ignore */ updater);
