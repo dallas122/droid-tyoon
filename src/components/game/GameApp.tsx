@@ -305,6 +305,8 @@ function StationVideo() {
     />
   );
 }
+
+function Build({ game }: { game: GameState }) {
   const unlocked = Math.min(3, game.upgrades.slots ?? 1);
   const needFor = (i: number) => (i === 1 ? 1 : 3);
   return (
