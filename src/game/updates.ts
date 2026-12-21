@@ -10,10 +10,26 @@ const CapacitorUpdater = registerPlugin<{
   reload: () => Promise<void>;
 }>("CapacitorUpdater");
 
-const Preferences = registerPlugin<{
-  get: (opts: { key: string }) => Promise<{ value: string | null }>;
-  set: (opts: { key: string; value: string }) => Promise<void>;
-}>("Preferences");
+const Filesystem = registerPlugin<{
+  writeFile: (o: { path: string; data: string; directory: string; recursive?: boolean }) => Promise<void>;
+  getUri: (o: { path: string; directory: string }) => Promise<{ uri: string }>;
+}>("Filesystem");
+
+async function saveZip(url: string) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`zip ${res.status}`);
+  const buf = await res.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let binary = "";
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  const path = "update-dist.zip";
+  await Filesystem.writeFile({ path, data: btoa(binary), directory: "CACHE", recursive: true });
+  const uri = await Filesystem.getUri({ path, directory: "CACHE" });
+  return uri.uri;
+}
 
 function bundledVersion() {
   return "1.0.0";
@@ -67,28 +83,17 @@ export async function checkGithubUpdate(): Promise<string> {
     if (!res.ok) return set(`github ${res.status}`);
     const release = await res.json() as { tag_name?: string; assets?: { name: string; browser_download_url: string }[] };
     const tag = release.tag_name || "";
-    const local = await currentVersion();
+    const installed = await currentVersion();
     if (!tag) return set("no release");
-    if (!newer(tag, local)) return set(`up to date ${local}`);
+    if (!newer(tag, installed)) return set(`up to date ${installed}`);
     const asset = release.assets?.find((a) => a.name === "dist.zip");
     if (!asset) return set("no dist.zip");
     const url = `https://github.com/${UPDATE.owner}/${UPDATE.repo}/releases/download/${tag}/dist.zip`;
     const version = tag.replace(/^v/, "");
+    set(`saving ${version}`);
+    const local = await saveZip(url);
     set(`downloading ${version}`);
-    let bundle: { id: string };
-    try {
-      bundle = await CapacitorUpdater.download({ url, version });
-    } catch (first) {
-      const fallback = asset.browser_download_url;
-      set(`retry ${version}`);
-      try {
-        bundle = await CapacitorUpdater.download({ url: fallback, version });
-      } catch (second) {
-        const a = first instanceof Error ? first.message : String(first);
-        const b = second instanceof Error ? second.message : String(second);
-        return set(`${a || b}`.slice(0, 80));
-      }
-    }
+    const bundle = await CapacitorUpdater.download({ url: local, version });
     await CapacitorUpdater.next({ id: bundle.id });
     await Preferences.set({ key: VERSION_KEY, value: version });
     set(`reloading ${version}`);
@@ -97,6 +102,6 @@ export async function checkGithubUpdate(): Promise<string> {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.log("[update] skipped", err);
-    return set(message.slice(0, 80) || "update failed");
+    return set(message.slice(0, 140) || "update failed");
   }
 }
