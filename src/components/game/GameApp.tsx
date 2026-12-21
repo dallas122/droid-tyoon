@@ -172,7 +172,7 @@ export function GameApp() {
       )}
       <main
         className={`flex min-h-0 flex-1 flex-col p-3 ${tab === "shop" || tab === "yard" || tab === "build" ? "overflow-hidden overscroll-none" : "overflow-y-auto"} ${tab === "index" ? "" : "no-scrollbar"}`}
-        style={{ paddingBottom: "calc(10.5rem + env(safe-area-inset-bottom))" }}
+        style={{ paddingBottom: "calc(10.5rem + env(safe-area-inset-bottom))", WebkitOverflowScrolling: "touch" }}
         onTouchStart={(e) => { touchX.current = e.touches[0]?.clientX ?? 0; }}
         onTouchEnd={(e) => {
           const x = e.changedTouches[0]?.clientX ?? 0;
@@ -190,7 +190,7 @@ export function GameApp() {
         <div className="min-h-0 flex-1 overflow-hidden" style={{ display: tab === "yard" ? "flex" : "none" }}><Yard game={game} /></div>
         <div className="min-h-0 flex-1 overflow-hidden" style={{ display: tab === "build" ? "flex" : "none" }}><Build game={game} /></div>
         <div style={{ display: tab === "droids" ? "block" : "none" }}><Droids game={game} /></div>
-        <div className="min-h-0 flex-1 overflow-hidden overscroll-none" style={{ display: tab === "shop" ? "flex" : "none", touchAction: "none" }}><Shop game={game} /></div>
+        <div className="min-h-0 flex-1 overflow-hidden overscroll-none" style={{ display: tab === "shop" ? "flex" : "none", touchAction: "none" }}><Shop game={game} active={tab === "shop"} /></div>
         <div style={{ display: tab === "shards" ? "block" : "none" }}><ShardShop game={game} /></div>
         <div style={{ display: tab === "index" ? "block" : "none" }}><Index game={game} /></div>
       </main>
@@ -475,56 +475,55 @@ let shopLast = 0;
 let lastFirstId = "";
 let beltHeight = 480;
 
-function Shop({ game }: { game: GameState }) {
+function Shop({ game, active }: { game: GameState; active: boolean }) {
   const ITEM_H = 72;
   const beltRef = useRef<HTMLDivElement>(null);
   const [beltH, setBeltH] = useState(480);
-  const [, bump] = useState(0);
+  const [y, setY] = useState(shopScroll);
   useEffect(() => {
     const el = beltRef.current;
     if (!el) return;
     const measure = () => {
-      beltHeight = el.clientHeight || 480;
+      const h = el.clientHeight || el.getBoundingClientRect().height || window.innerHeight * 0.55;
+      beltHeight = h > 80 ? h : Math.max(320, window.innerHeight * 0.55);
       setBeltH(beltHeight);
-      const keep = Math.max(4, Math.ceil(beltHeight / 72));
-      const g = getGame();
-      if (g && g.shop.offers.length > keep) commit(rotateShop(g, keep));
     };
     measure();
     const obs = new ResizeObserver(measure);
     obs.observe(el);
-    return () => obs.disconnect();
-  }, []);
+    const again = window.setTimeout(measure, 300);
+    return () => {
+      obs.disconnect();
+      window.clearTimeout(again);
+    };
+  }, [active]);
   useEffect(() => {
-    let raf = 0;
-    shopLast = performance.now();
-    const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - shopLast) / 1000);
+    shopLast = Date.now();
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      const dt = Math.min(0.1, (now - shopLast) / 1000);
       shopLast = now;
-      shopScroll += dt * 40;
+      shopScroll += dt * 42;
       if (shopScroll >= 72) {
         shopScroll -= 72;
-        const keep = Math.max(4, Math.ceil(beltHeight / 72));
+        const keep = Math.max(8, Math.ceil((beltHeight || 480) / 72) + 3);
         commit(rotateShop(getGame(), keep));
       }
-      bump((n) => n + 1);
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+      setY(shopScroll);
+    }, 50);
+    return () => window.clearInterval(id);
   }, []);
 
   const offers = game.shop.offers;
-  const y = shopScroll;
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
       <h2 className="mb-2 shrink-0 text-base font-semibold text-brass">Shop</h2>
       <p className="text-xs text-mute">Conveyor keeps moving · buy before it scrolls off</p>
-      <div ref={beltRef} className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-line/70 bg-panel/80">
+      <div ref={beltRef} className="relative min-h-[320px] flex-1 overflow-hidden rounded-xl border border-line/70 bg-panel/80">
         {offers.map((offer, i) => {
           const top = i * ITEM_H - y;
-          if (top < 0 || top > beltH) return null;
+          if (top < -ITEM_H || top > (beltH || 480)) return null;
           const isRebirth = (game.rebirthNeed ?? []).some((n) => n.name === offer.name && offer.variant >= n.variant);
           const baseOut = findByName(offer.name)?.output ?? 2;
           const perSec = baseOut * variantMult(offer.variant) * 0.18;
@@ -536,7 +535,8 @@ function Shop({ game }: { game: GameState }) {
               onClick={() => commit(buyOffer(getGame(), offer.id))}
               className={`absolute left-0 right-0 mx-1 flex items-center gap-3 rounded-sm p-2 text-left text-xs disabled:opacity-50 ${isRebirth ? "ring-2 ring-brass" : ""}`}
               style={{
-                top,
+                top: 0,
+                transform: `translateY(${top}px)`,
                 height: ITEM_H - 6,
                 background: `${RARITY_COLORS[offer.rarity] ?? "#6b7280"}33`,
                 border: `3px solid ${VARIANT_COLORS[offer.variant] ?? "#6b7280"}`,
