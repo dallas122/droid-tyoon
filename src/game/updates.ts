@@ -73,7 +73,11 @@ export async function peekUpdate(): Promise<{ line: string; offer: UpdateOffer |
 }
 
 export async function downloadUpdate(offer: UpdateOffer): Promise<string> {
-  const bundle = await CapacitorUpdater.download({ url: offer.url, version: offer.version });
+  const bundle = await CapacitorUpdater.download({
+    url: offer.url,
+    version: offer.version,
+    checksum: offer.checksum,
+  });
   await CapacitorUpdater.next({ id: bundle.id });
   await Preferences.set({ key: VERSION_KEY, value: offer.version });
   await CapacitorUpdater.reload();
