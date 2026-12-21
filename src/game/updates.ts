@@ -8,6 +8,7 @@ const CapacitorUpdater = registerPlugin<{
   download: (opts: { url: string; version: string; checksum?: string }) => Promise<{ id: string }>;
   next: (opts: { id: string }) => Promise<void>;
   reload: () => Promise<void>;
+  reset: () => Promise<void>;
 }>("CapacitorUpdater");
 
 const Preferences = registerPlugin<{
@@ -50,6 +51,15 @@ function newer(remote: string, local: string) {
   return false;
 }
 
+export async function ensureBuiltin(): Promise<void> {
+  try {
+    const mark = await Preferences.get({ key: "native-fixed" });
+    if (mark.value === "10.9") return;
+    await Preferences.set({ key: "native-fixed", value: "10.9" });
+    await CapacitorUpdater.reset();
+  } catch {}
+}
+
 export async function peekUpdate(): Promise<{ line: string; offer: UpdateOffer | null }> {
   const info = phonePlatform();
   if (info.startsWith("web") || info === "no phone shell") {
@@ -61,7 +71,7 @@ export async function peekUpdate(): Promise<{ line: string; offer: UpdateOffer |
     if (!res.ok) return { line: `pages ${res.status}`, offer: null };
     const infoFile = await res.json() as { version?: string; url?: string; checksum?: string };
     const version = (infoFile.version || "").replace(/^v/, "");
-    const url = infoFile.url || `${UPDATE.pages}/dist.zip`;
+    const url = `${UPDATE.pages}/dist.zip`;
     const checksum = infoFile.checksum || "";
     if (!version) return { line: "no pages version", offer: null };
     if (!checksum) return { line: "pages file has no checksum", offer: null };

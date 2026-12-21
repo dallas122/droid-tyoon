@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { registerPlugin } from "@capacitor/core";
 import { GameApp } from "@/components/game/GameApp";
 import { bootGame, getGame, getSaveStatus, startLoop } from "@/game/store";
-import { downloadUpdate, peekUpdate, type UpdateOffer } from "@/game/updates";
+import { downloadUpdate, ensureBuiltin, peekUpdate, type UpdateOffer } from "@/game/updates";
 import "./styles.css";
 
 const AppState = registerPlugin<{
@@ -37,6 +37,7 @@ function Gate() {
     (async () => {
       await bootGame();
       if (!live) return;
+      await ensureBuiltin();
       const game = getGame();
       const status = getSaveStatus();
       setSaveLine(
