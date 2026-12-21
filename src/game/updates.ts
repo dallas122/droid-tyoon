@@ -1,29 +1,36 @@
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { UPDATE } from "./update-config";
 
 const VERSION_KEY = "droid-bundle-version";
+
+const CapacitorUpdater = registerPlugin<{
+  notifyAppReady: () => Promise<void>;
+  download: (opts: { url: string; version: string }) => Promise<{ id: string }>;
+  next: (opts: { id: string }) => Promise<void>;
+  reload: () => Promise<void>;
+}>("CapacitorUpdater");
+
+const Preferences = registerPlugin<{
+  get: (opts: { key: string }) => Promise<{ value: string | null }>;
+  set: (opts: { key: string; value: string }) => Promise<void>;
+}>("Preferences");
 
 function bundledVersion() {
   return "1.0.0";
 }
 
-async function phoneInfo() {
-  const bridge = (window as Window & { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor;
-  const platform = bridge?.getPlatform?.() || "";
-  if (bridge?.isNativePlatform?.() || platform === "android" || platform === "ios") return platform || "phone";
+function phonePlatform() {
   try {
-    const core = "@capacitor/core";
-    const { Capacitor } = await import(/* @vite-ignore */ core);
-    const got = Capacitor.getPlatform();
-    if (Capacitor.isNativePlatform() || got === "android" || got === "ios") return got;
-    return `web (${got})`;
-  } catch (err) {
-    return bridge ? `bridge ${platform || "unknown"}` : "no phone shell";
+    const platform = Capacitor.getPlatform();
+    if (Capacitor.isNativePlatform() || platform === "android" || platform === "ios") return platform;
+    return `web (${platform})`;
+  } catch {
+    return "no phone shell";
   }
 }
 
 async function currentVersion() {
   try {
-    const { Preferences } = await import(/* @vite-ignore */ "@capacitor/preferences");
     const got = await Preferences.get({ key: VERSION_KEY });
     return got.value || bundledVersion();
   } catch {
@@ -49,13 +56,11 @@ export async function checkGithubUpdate(): Promise<string> {
     return text;
   };
   if (UPDATE.owner === "YOUR_GITHUB_NAME") return set("no github name");
-  const info = await phoneInfo();
-  if (info === "web (web)" || info === "no phone shell" || info.startsWith("web")) {
+  const info = phonePlatform();
+  if (info.startsWith("web") || info === "no phone shell") {
     return set(`${info} — this is not the installed app`);
   }
   try {
-    const updater = "@capgo/capacitor-updater";
-    const { CapacitorUpdater } = await import(/* @vite-ignore */ updater);
     await CapacitorUpdater.notifyAppReady();
     set("checking github");
     const res = await fetch(`https://api.github.com/repos/${UPDATE.owner}/${UPDATE.repo}/releases/latest`);
@@ -71,7 +76,6 @@ export async function checkGithubUpdate(): Promise<string> {
     set(`downloading ${tag}`);
     const bundle = await CapacitorUpdater.download({ url, version: tag });
     await CapacitorUpdater.next({ id: bundle.id });
-    const { Preferences } = await import(/* @vite-ignore */ "@capacitor/preferences");
     await Preferences.set({ key: VERSION_KEY, value: tag });
     set(`reloading ${tag}`);
     await CapacitorUpdater.reload();

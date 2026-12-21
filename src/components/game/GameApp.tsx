@@ -731,7 +731,7 @@ function Fuse({ game }: { game: GameState }) {
           const d = game.droids.find((x) => x.id === id);
           return (
             <div key={i} className="flex min-w-0 flex-1 items-center gap-1 truncate rounded-sm border border-dashed border-line bg-raised p-1 text-center text-[11px]" onClick={() => clear(i)}>
-              {d ? <><img src={droidPhoto(d.name, d.type)} alt="" className="h-6 w-6 shrink-0 rounded-sm object-contain bg-ink" /><span className="truncate">{d.name}</span></> : `Slot ${i + 1}`}
+              {d ? <><img src={droidPhoto(d.name, d.type)} alt="" className="h-6 w-6 shrink-0 rounded-sm object-contain bg-ink" /><span className="truncate">{d.name}<br />{VARIANT_LABELS[d.variant] ?? "Default"}</span></> : `Slot ${i + 1}`}
             </div>
           );
         })}
@@ -779,6 +779,7 @@ function Fuse({ game }: { game: GameState }) {
               <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-10 w-10 rounded-sm object-contain bg-ink" />
               <span className="truncate font-medium leading-tight">{d.name}</span>
               <span className="truncate text-[10px] capitalize text-mute">{d.rarity}</span>
+              <span className="truncate text-[10px] text-brass">{VARIANT_LABELS[d.variant] ?? "Default"}</span>
             </button>
           );
         })}
