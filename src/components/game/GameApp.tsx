@@ -283,42 +283,50 @@ function BuildScene({ pct, name }: { pct: number; name?: string }) {
 }
 
 function Build({ game }: { game: GameState }) {
-  const maxSlots = game.upgrades.slots ?? 3;
+  const unlocked = Math.min(3, game.upgrades.slots ?? 1);
+  const needFor = (i: number) => (i === 1 ? 1 : 3);
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold text-brass">Build</h2>
-        <span className="text-xs text-mute">{game.builds.length}/{maxSlots} stations</span>
+        <span className="text-xs text-mute">{unlocked}/3 stations</span>
       </div>
       {game.combo > 1 && <p className="text-sm text-brass">Combo x{game.combo}</p>}
-      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${maxSlots}, minmax(0, 1fr))` }}>
-        {Array.from({ length: maxSlots }).map((_, i) => {
-          const b = game.builds[i];
+      <div className="grid grid-cols-3 gap-2">
+        {Array.from({ length: 3 }).map((_, i) => {
+          const locked = i >= unlocked;
+          const b = locked ? undefined : game.builds[i];
           const pct = b ? Math.max(0, 100 - (b.left / b.total) * 100) : 0;
           return (
-            <div key={i} className="overflow-hidden rounded-sm bg-raised text-xs">
-              {b ? (
-                <>
-                  <div className="relative h-20 w-full overflow-hidden bg-ink">
-                    <div className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${pct}%` }}>
-                      <video
-                        src="/droids/build-station.mp4"
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        className="h-full object-cover"
-                        style={{ width: "100%", minWidth: "160px" }}
-                      />
+            <div key={i} className="overflow-hidden rounded-sm border-2 border-steel/40 bg-ink text-xs">
+              {locked ? (
+                <div className="flex h-24 flex-col items-center justify-center px-1 text-center text-faint">
+                  <span className="text-base">🔒</span>
+                  <span>Locked</span>
+                  <span>Rebirth {needFor(i)}</span>
+                </div>
+              ) : b ? (
+                <div className="relative h-24 w-full overflow-hidden bg-ink">
+                  <video
+                    src="/droids/build-station.mp4"
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    className="h-full w-full object-cover"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 bg-ink/75 px-1 py-1">
+                    <div className="mb-1 h-1 overflow-hidden rounded-full bg-ink">
+                      <div className="h-full bg-brass" style={{ width: `${pct}%` }} />
                     </div>
-                    <div className="absolute inset-x-0 bottom-0 bg-ink/70 px-2 py-1">
-                      <p className="truncate font-medium text-paper">{b.name}</p>
-                      <p className="truncate text-mute"><VariantTag v={b.variant} /> · {formatTime(b.left)} · {Math.round(pct)}%</p>
-                    </div>
+                    <p className="truncate font-medium text-paper">{b.name}</p>
+                    <p className="truncate text-mute">{Math.round(pct)}%</p>
                   </div>
-                </>
+                </div>
               ) : (
-                <p className="py-3 text-center text-faint">Station {i + 1}<br />idle</p>
+                <div className="flex h-24 items-center justify-center border border-dashed border-line text-center text-faint">
+                  Station {i + 1}<br />idle
+                </div>
               )}
             </div>
           );

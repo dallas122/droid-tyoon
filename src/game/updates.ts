@@ -36,14 +36,15 @@ function newer(remote: string, local: string) {
   return false;
 }
 
-export async function checkGithubUpdate() {
+export async function checkGithubUpdate(): Promise<string> {
   const set = (text: string) => {
     const el = document.getElementById("update-status");
     if (el) el.textContent = text;
     console.log("[update]", text);
+    return text;
   };
   if (UPDATE.owner === "YOUR_GITHUB_NAME") return set("no github name");
-  if (!(await native())) return set("not a phone build");
+  if (!(await native())) return set("desktop, no phone update");
   try {
     const updater = "@capgo/capacitor-updater";
     const { CapacitorUpdater } = await import(/* @vite-ignore */ updater);
@@ -65,8 +66,9 @@ export async function checkGithubUpdate() {
     await Preferences.set({ key: VERSION_KEY, value: tag });
     set(`reloading ${tag}`);
     await CapacitorUpdater.reload();
+    return `reloading ${tag}`;
   } catch (err) {
-    set("update failed");
     console.log("[update] skipped", err);
+    return set("update failed");
   }
 }
