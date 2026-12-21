@@ -6,13 +6,16 @@ function bundledVersion() {
   return "1.0.0";
 }
 
-async function native() {
+async function phoneInfo() {
+  const bridge = (window as Window & { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor;
+  if (bridge?.isNativePlatform?.()) return bridge.getPlatform?.() || "phone";
   try {
     const core = "@capacitor/core";
     const { Capacitor } = await import(/* @vite-ignore */ core);
-    return Capacitor.isNativePlatform();
+    if (Capacitor.isNativePlatform()) return Capacitor.getPlatform();
+    return `web (${Capacitor.getPlatform()})`;
   } catch {
-    return false;
+    return bridge ? "bridge, not native" : "no phone shell";
   }
 }
 
@@ -44,7 +47,10 @@ export async function checkGithubUpdate(): Promise<string> {
     return text;
   };
   if (UPDATE.owner === "YOUR_GITHUB_NAME") return set("no github name");
-  if (!(await native())) return set("not a phone app — install from Xcode");
+  const info = await phoneInfo();
+  if (info === "web (web)" || info === "no phone shell" || info.startsWith("web")) {
+    return set(`${info} — this is not the installed app`);
+  }
   try {
     const updater = "@capgo/capacitor-updater";
     const { CapacitorUpdater } = await import(/* @vite-ignore */ updater);
