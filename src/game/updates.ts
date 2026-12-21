@@ -72,12 +72,26 @@ export async function checkGithubUpdate(): Promise<string> {
     if (!newer(tag, local)) return set(`up to date ${local}`);
     const asset = release.assets?.find((a) => a.name === "dist.zip");
     if (!asset) return set("no dist.zip");
-    const url = asset.browser_download_url || `https://github.com/${UPDATE.owner}/${UPDATE.repo}/releases/download/${tag}/dist.zip`;
-    set(`downloading ${tag}`);
-    const bundle = await CapacitorUpdater.download({ url, version: tag });
+    const url = `https://github.com/${UPDATE.owner}/${UPDATE.repo}/releases/download/${tag}/dist.zip`;
+    const version = tag.replace(/^v/, "");
+    set(`downloading ${version}`);
+    let bundle: { id: string };
+    try {
+      bundle = await CapacitorUpdater.download({ url, version });
+    } catch (first) {
+      const fallback = asset.browser_download_url;
+      set(`retry ${version}`);
+      try {
+        bundle = await CapacitorUpdater.download({ url: fallback, version });
+      } catch (second) {
+        const a = first instanceof Error ? first.message : String(first);
+        const b = second instanceof Error ? second.message : String(second);
+        return set(`${a || b}`.slice(0, 80));
+      }
+    }
     await CapacitorUpdater.next({ id: bundle.id });
-    await Preferences.set({ key: VERSION_KEY, value: tag });
-    set(`reloading ${tag}`);
+    await Preferences.set({ key: VERSION_KEY, value: version });
+    set(`reloading ${version}`);
     await CapacitorUpdater.reload();
     return `reloading ${tag}`;
   } catch (err) {
