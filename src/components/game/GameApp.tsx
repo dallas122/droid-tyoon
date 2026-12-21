@@ -475,7 +475,7 @@ let shopLast = 0;
 let lastFirstId = "";
 let beltHeight = 480;
 
-function Shop({ game, active }: { game: GameState; active: boolean }) {
+function Shop({ game }: { game: GameState }) {
   const ITEM_H = 72;
   const beltRef = useRef<HTMLDivElement>(null);
   const [beltH, setBeltH] = useState(480);
@@ -496,7 +496,6 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
     return () => obs.disconnect();
   }, []);
   useEffect(() => {
-    if (!active) return;
     let raf = 0;
     shopLast = performance.now();
     const tick = (now: number) => {
