@@ -61,6 +61,18 @@ function VariantTag({ v }: { v: number }) {
   );
 }
 
+function compact(n: number) {
+  const v = Math.floor(Math.abs(n));
+  const sign = n < 0 ? "-" : "";
+  const units = ["", "K", "M", "B", "T", "Qa", "Qi"];
+  let x = v;
+  let i = 0;
+  while (x >= 1000 && i < units.length - 1) { x /= 1000; i += 1; }
+  if (i === 0) return `${sign}${v}`;
+  const text = x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2);
+  return `${sign}${text.replace(/\.0+$/, "").replace(/(\.\d)0$/, "$1")}${units[i]}`;
+}
+
 function formatTime(sec: number) {
   const s = Math.max(0, Math.ceil(sec));
   const h = Math.floor(s / 3600);
@@ -130,7 +142,7 @@ export function GameApp() {
         <span className="flex items-center gap-1.5">
           <span className="flex items-center gap-1 rounded-full bg-brass px-2 py-1 text-sm font-bold text-ink shadow-lg">
             <svg viewBox="0 0 32 32" className="h-6 w-6" aria-label="credits"><circle cx="16" cy="16" r="14" fill="#e2a14a" /><circle cx="16" cy="16" r="10" fill="none" stroke="#0c1020" strokeWidth="2" /><text x="16" y="21" textAnchor="middle" fontSize="14" fontWeight="700" fill="#0c1020">C</text></svg>
-            {Math.floor(game.credits)}
+            {compact(game.credits)}
           </span>
           <span className="flex items-center gap-1 rounded-full bg-steel px-2 py-1 text-sm font-bold text-ink shadow-lg">
             <svg viewBox="0 0 32 32" className="h-6 w-6" aria-label="shards"><path d="M16 3 L26 13 L16 29 L6 13 Z" fill="#7ee0ff" /><path d="M16 3 L16 29 L6 13 Z" fill="#3a9bb5" /></svg>
@@ -140,7 +152,7 @@ export function GameApp() {
             <svg viewBox="0 0 32 32" className="h-6 w-6" aria-label="chips"><rect x="6" y="6" width="20" height="20" rx="3" fill="#b388ff" /><rect x="12" y="12" width="8" height="8" fill="#0c1020" /><path d="M16 6 V2 M16 30 V26 M6 16 H2 M30 16 H26" stroke="#b388ff" strokeWidth="2" /></svg>
             {game.chips ?? 0}
           </span>
-          <span className="rounded-full bg-raised px-2 py-1 text-xs font-medium text-brass">+{lineRates(game).toFixed(1)}/s</span>
+          <span className="rounded-full bg-raised px-2 py-1 text-xs font-medium text-brass">+{compact(lineRates(game))}/s</span>
         </span>
       </header>
       {menu && (
@@ -167,7 +179,7 @@ export function GameApp() {
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-6">
           <div className="w-full max-w-sm rounded-xl bg-panel p-6 text-center shadow-lg">
             <p className="text-lg font-semibold text-brass">While you were away</p>
-            <p className="mt-3 text-2xl font-bold">+{game.offlineEarned} credits</p>
+            <p className="mt-3 text-2xl font-bold">+{compact(game.offlineEarned)} credits</p>
             {(game.offlineBuilt ?? 0) > 0 && <p className="mt-1 text-sm text-mute">{game.offlineBuilt} droids built</p>}
             <button
               type="button"
@@ -597,7 +609,7 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
                 <div><VariantTag v={offer.variant} /> · {offer.rarity}</div>
                 <div className="text-brass">+{perSec.toFixed(1)}/s</div>
               </div>
-              <span className="rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink">{offer.price}</span>
+              <span className="rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink">{compact(offer.price)}</span>
             </button>
           );
         })}
@@ -775,7 +787,7 @@ function Fuse({ game }: { game: GameState }) {
       {sameNameVariant && !recipe && <p className="shrink-0 text-sm text-steel">Variant upgrade → {selected[0]?.name}</p>}
       {nextR && <p className="shrink-0 text-sm text-steel">Rarity upgrade → random {nextR}</p>}
       {!canFuse && selected.length === 3 && <p className="shrink-0 text-xs text-rust">These 3 cannot fuse. Need a recipe, same name+variant, or same rarity.</p>}
-      {canFuse && game.credits < cost && <p className="shrink-0 text-xs text-rust">Need {cost} credits.</p>}
+      {canFuse && game.credits < cost && <p className="shrink-0 text-xs text-rust">Need {compact(cost)} credits.</p>}
       <Button variant="primary" disabled={!canFuse || game.credits < cost} onClick={() => {
         const ids = slots.filter(Boolean) as string[];
         if (ids.length !== 3) return;
@@ -784,7 +796,7 @@ function Fuse({ game }: { game: GameState }) {
         playSfx("fuse");
         if (getGame().fusionBuilds.length > before) setSlots([null, null, null]);
       }}>
-        Fuse · {cost} credits
+        Fuse · {compact(cost)} credits
       </Button>
       <div className="shrink-0">
         <p className="mb-1 text-xs text-mute">Chambers {game.fusionBuilds.length}/{game.upgrades.fusionSlots ?? 1}</p>
@@ -818,15 +830,16 @@ function Fuse({ game }: { game: GameState }) {
               key={d.id}
               type="button"
               onClick={() => select(d.id)}
-              className="flex h-[92px] flex-col gap-0.5 overflow-hidden rounded-sm p-1 text-left text-[11px]"
+              className="flex min-h-[108px] flex-col gap-0.5 rounded-sm p-2 text-left text-[12px]"
               style={{
                 background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`,
                 boxShadow: picked ? "0 0 0 2px #e2a14a" : VARIANT_GLOW[d.variant],
               }}
             >
-              <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-10 w-10 shrink-0 rounded-sm object-contain bg-ink" />
+              <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-12 w-12 shrink-0 rounded-sm object-contain bg-ink" />
               <span className="truncate font-medium leading-tight">{d.name}</span>
-              <span className="truncate text-[10px] capitalize text-mute">{d.rarity} · {VARIANT_LABELS[d.variant] ?? "Default"}</span>
+              <span className="truncate text-[11px] capitalize text-mute">{d.rarity}</span>
+              <span className="truncate text-[11px] text-brass">{VARIANT_LABELS[d.variant] ?? "Default"}</span>
             </button>
           );
         })}
@@ -857,7 +870,7 @@ function Index({ game }: { game: GameState }) {
             );
           })}
         </div>
-        <p className="text-sm text-mute">Have {req.have.length}/{req.need.length} · {Math.floor(game.credits)}/{req.creditNeed} credits</p>
+        <p className="text-sm text-mute">Have {req.have.length}/{req.need.length} · {compact(game.credits)}/{compact(req.creditNeed)} credits</p>
         <Button variant="danger" disabled={!req.met} onClick={() => { playSfx("rebirth"); commit(reforge(getGame())); }}>Rebirth</Button>
         <div className="mt-3 rounded-sm bg-raised p-3 text-sm">
           <p>Super Rebirth</p>
@@ -871,7 +884,6 @@ function Index({ game }: { game: GameState }) {
         <Button size="sm" disabled={(game.daily.nextAt ?? 0) > Date.now()} onClick={() => commit(claimDaily(getGame()))}>
           Daily · +{2 + Math.floor(game.daily.streak * 0.8)} shards
         </Button>
-        <Button size="sm" variant="danger" onClick={() => { if (confirm("Reset all progress?")) hardReset(); }}>Reset Save</Button>
       </Card>
       <Card title="Fusion Recipes">
         {(game.unlockedRecipes ?? []).length === 0 && <p className="text-sm text-mute">No recipes yet. Buy them in the Shard Shop.</p>}

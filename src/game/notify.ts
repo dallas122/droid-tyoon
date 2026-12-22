@@ -75,15 +75,15 @@ export async function scheduleAlerts(game: GameState = getGame()) {
     }
   });
 
-  const dailyDue = game.daily?.done && game.daily.day === new Date().toISOString().slice(0, 10)
-    ? nextUtcMidnight()
-    : Date.now() + 60 * 1000;
-  notes.push({
-    id: IDS.daily,
-    title: "Daily reward ready",
-    body: "Your daily login reward is waiting.",
-    schedule: { at: at(dailyDue), allowWhileIdle: false },
-  });
+  const nextAt = game.daily?.nextAt ?? 0;
+  if (nextAt > Date.now() + 60 * 1000) {
+    notes.push({
+      id: IDS.daily,
+      title: "Daily reward ready",
+      body: "Your daily login reward is waiting.",
+      schedule: { at: new Date(nextAt), allowWhileIdle: false },
+    });
+  }
 
   const capMs = (game.offlineCap ?? 6 * 3600) * 1000;
   const fullAt = (game.lastWall || Date.now()) + capMs;

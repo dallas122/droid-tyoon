@@ -1,7 +1,7 @@
 import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid } from "./types";
 import { ALL_DROIDS, ICONIC_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, SHOP_OFFERS, rarityBuildTime, variantMult, VARIANT_LABELS, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
 
-export function createGame(seed: number, company = "Droid Tycoon"): GameState {
+export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company = "Droid Tycoon"): GameState {
   const s: GameState = {
     version: 5,
     company,
@@ -170,11 +170,12 @@ function addShopOffer(s: GameState) {
   const range = ranges[rarity];
   let base = def.price;
   if (range) {
-    const peers = ALL_DROIDS.filter((d) => d.rarity === rarity);
-    const minP = Math.min(...peers.map((d) => d.price));
-    const maxP = Math.max(...peers.map((d) => d.price));
-    const t = maxP === minP ? 0.5 : (def.price - minP) / (maxP - minP);
-    base = Math.floor(range[0] + t * (range[1] - range[0]));
+    let h = 0;
+    for (const ch of def.name) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
+    const curve = Math.pow((h % 1000) / 999, 1.7);
+    base = Math.floor(range[0] + curve * (range[1] - range[0]));
+    const step = rarity === "legendary" ? 5000 : rarity === "epic" ? 1000 : 50;
+    base = Math.max(range[0], Math.round(base / step) * step);
   }
   const priced = Math.floor(base * variantMult(variant));
   s.shop.offers.push({

@@ -240,7 +240,7 @@ export function startLoop() {
 export function hardReset() {
   try { localStorage.removeItem(KEY); } catch {}
   void phoneClear();
-  state = createGame();
+  state = createGame(Math.floor(Math.random() * 1e9) || Date.now());
   persist(true);
   listeners.forEach((fn) => fn());
 }
