@@ -752,6 +752,8 @@ export function superRebirth(prev: GameState): GameState {
   s.rebirthAlerts = false;
   s.chips = prev.chips ?? 0;
   s.daily = { ...prev.daily };
+  return s;
+}
 
 function maybeStartEvent(s: GameState, dt: number) {
   if (s.event) return;
