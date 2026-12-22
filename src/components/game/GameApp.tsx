@@ -463,7 +463,7 @@ function Droids({ game }: { game: GameState }) {
                   </div>
                   {!d.iconic && d.duty === "floor" && (
                     <button
-                      className="rounded-sm bg-steel px-1 py-0.5 text-[10px] font-medium text-ink disabled:opacity-40"
+                      className="mt-1 rounded-sm bg-steel px-3 py-2 text-sm font-semibold text-ink disabled:opacity-40"
                       disabled={(game.minigames ?? []).some((m) => m.role === d.type)}
                       onClick={() => commit(startMiniGame(getGame(), d.type, d.id))}
                     >
@@ -473,14 +473,14 @@ function Droids({ game }: { game: GameState }) {
                   {d.duty !== "floor" && <span className="text-[10px] text-mute">On mission</span>}
                   {!d.iconic && d.variant < 7 && (
                     <button
-                      className="rounded-sm bg-violet px-1 py-0.5 text-[10px] font-medium text-ink disabled:opacity-40"
+                      className="rounded-sm bg-violet px-3 py-2 text-sm font-semibold text-ink disabled:opacity-40"
                       disabled={(game.chips ?? 0) < chipCost(d.variant, d.rarity)}
                       onClick={() => commit(upgradeDroid(getGame(), d.id))}
                     >
                       Up · {chipCost(d.variant, d.rarity)}
                     </button>
                   )}
-                  {!d.iconic && <button className="rounded-sm bg-rust px-1 py-0.5 text-[10px] font-medium text-paper" onClick={() => commit(sellDroid(getGame(), d.id))}>sell</button>}
+                  {!d.iconic && <button className="rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper" onClick={() => commit(sellDroid(getGame(), d.id))}>Sell</button>}
                 </div>
                 );
               })}
