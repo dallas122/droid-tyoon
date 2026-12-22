@@ -447,7 +447,7 @@ function Droids({ game }: { game: GameState }) {
           return (
             <div key={section.title} className="rounded-sm bg-raised p-3">
               <p className="mb-2 text-xs uppercase tracking-wider text-mute">{section.title} · {list.length}</p>
-              <div className="grid grid-cols-3 gap-1">
+              <div className="grid grid-cols-2 gap-2">
               {list.map((d, idx) => {
                 const baseOut = findByName(d.name)?.output ?? findDroidDef(d.type, 1)?.output ?? 2;
                 const perSec = baseOut * variantMult(d.variant) * 0.09 * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
@@ -784,7 +784,7 @@ function Fuse({ game }: { game: GameState }) {
           </button>
         ))}
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-3 content-start gap-1 overflow-y-auto pb-2">
+      <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto pb-2">
         {list.map((d) => {
           const picked = slots.includes(d.id);
           return (
