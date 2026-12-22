@@ -822,7 +822,7 @@ function Fuse({ game }: { game: GameState }) {
           </button>
         ))}
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto pb-2">
+      <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto px-2 pt-2 pb-4">
         {list.map((d) => {
           const picked = slots.includes(d.id);
           return (
@@ -830,10 +830,10 @@ function Fuse({ game }: { game: GameState }) {
               key={d.id}
               type="button"
               onClick={() => select(d.id)}
-              className="flex min-h-[108px] flex-col gap-0.5 rounded-sm p-2 text-left text-[12px]"
+              className="flex min-h-[112px] flex-col gap-0.5 rounded-sm border border-white/10 p-2 text-left text-[12px]"
               style={{
                 background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`,
-                boxShadow: picked ? "0 0 0 2px #e2a14a" : VARIANT_GLOW[d.variant],
+                boxShadow: picked ? "inset 0 0 0 2px #e2a14a" : `inset 0 0 0 1px ${RARITY_COLORS[d.rarity] ?? "#6b7280"}55`,
               }}
             >
               <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-12 w-12 shrink-0 rounded-sm object-contain bg-ink" />
