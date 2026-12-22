@@ -62,7 +62,7 @@ export type GameState = {
   autoTapReady?: number;
   autoAcc?: number;
   seen: Record<string, number[]>; // type+name -> variants seen
-  daily: { day: string; done: boolean; streak: number; cycle: number };
+  daily: { day: string; done: boolean; streak: number; cycle: number; nextAt: number };
   jobs: { id: string; title: string; left: number; pay: number; assigned: string[]; shardChance?: number; failChance?: number }[];
   goals: { id: string; text: string; met: boolean }[];
   combo: number;

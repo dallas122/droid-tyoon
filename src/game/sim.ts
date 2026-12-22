@@ -33,7 +33,7 @@ export function createGame(seed: number, company = "Droid Tycoon"): GameState {
     autoTapReady: 0,
     autoAcc: 0,
     seen: {},
-    daily: { day: "", done: false, streak: 0, cycle: 0 },
+    daily: { day: "", done: false, streak: 0, cycle: 0, nextAt: 0 },
     jobs: [],
     minigames: [],
     goals: [
@@ -102,7 +102,7 @@ export function lineRates(s: GameState) {
   for (const d of s.droids) {
     if (d.duty !== "floor") continue;
     const def = findDroidDef(d.type, d.variant);
-    let out = (def?.output ?? 2) * 0.18;
+    let out = (def?.output ?? 2) * 0.09;
     if (d.boost === "double_credits" || d.boost === "credits") out *= 2;
     c += out;
   }
@@ -292,7 +292,7 @@ export function tapBuild(prev: GameState): GameState {
 export function tapAction(prev: GameState): GameState {
   const s = structuredClone(prev);
   const base = 1 + Math.floor(s.droids.length * 0.15);
-  const bonus = s.tapLevel * 3;
+  const bonus = s.tapLevel * 1;
   const amount = (base + bonus) * (s.droids.some((d) => d.boost === "double_tap_power") ? 2 : 1);
   const critChance = Math.min(1, (s.critLevel ?? 0) * 0.05) * (s.droids.some((d) => d.boost === "doubles_critical_chance") ? 2 : 1);
   const isCrit = rand(s) < Math.min(1, critChance);
@@ -583,17 +583,19 @@ function utcDay(offsetMs = 0) {
 
 export function claimDaily(prev: GameState): GameState {
   const s = structuredClone(prev);
-  const today = utcDay();
-  if (s.daily.day === today && s.daily.done) return prev;
-  const yesterday = utcDay(-86400000);
-  if (s.daily.day === yesterday) {
-    s.daily.streak = Math.min(30, s.daily.streak + 1);
-  } else if (s.daily.day !== today) {
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  if ((s.daily.nextAt ?? 0) > now) return prev;
+  const late = s.daily.nextAt && now - s.daily.nextAt > day;
+  if (!s.daily.nextAt || late) {
     s.daily.streak = 1;
-    if (s.daily.streak === 1 && s.daily.cycle > 0) s.daily.cycle = 0;
+    if (s.daily.cycle > 0 && late) s.daily.cycle = 0;
+  } else {
+    s.daily.streak = Math.min(30, (s.daily.streak || 0) + 1);
   }
-  s.daily.day = today;
+  s.daily.nextAt = now + day;
   s.daily.done = true;
+  s.daily.day = new Date(s.daily.nextAt).toISOString();
   const reward = 2 + Math.floor(s.daily.streak * 0.8) + (s.daily.streak >= 30 ? 10 : 0);
   s.shards += reward;
   if (s.daily.streak >= 30) {
@@ -723,6 +725,7 @@ export function reforge(prev: GameState): GameState {
   s.chips = prev.chips ?? 0;
   s.droids = structuredClone(prev.droids).map((d) => ({ ...d, duty: "floor", jobId: null }));
   s.storage = structuredClone(prev.storage);
+  s.daily = { ...prev.daily };
   return s;
 }
 
@@ -748,8 +751,7 @@ export function superRebirth(prev: GameState): GameState {
   s.tutorialDone = prev.tutorialDone !== false;
   s.rebirthAlerts = false;
   s.chips = prev.chips ?? 0;
-  return s;
-}
+  s.daily = { ...prev.daily };
 
 function maybeStartEvent(s: GameState, dt: number) {
   if (s.event) return;
@@ -844,10 +846,8 @@ export function step(prev: GameState, dt: number): GameState {
   } else {
     maybeStartEvent(s, dt);
   }
-  // daily resets at midnight UTC, not on tab changes
-  if (s.daily?.done && s.daily.day !== utcDay()) {
-    s.daily.done = false;
-  }
+  // daily unlocks 24 hours after the last claim, not on rebirth or midnight
+  if (s.daily) s.daily.done = (s.daily.nextAt ?? 0) > Date.now();
   if (!s.rebirthNeed || s.rebirthNeed.length === 0) rollRebirthNeed(s);
   // rebirth notify
   if (!s.notifiedRebirth && s.rebirthNeed.length) {
