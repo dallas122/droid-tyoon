@@ -5,7 +5,7 @@ import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity
 import {
   assignJob, buyOffer, buyIconic, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel, buyRebirthAlerts,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap,
 } from "@/game/sim";
 import { bootGame, commit, getGame, getSaveStatus, hardReset, startLoop, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
@@ -168,7 +168,7 @@ export function GameApp() {
         @keyframes shipFly { 0% { transform: translateX(0); } 50% { transform: translateX(48px) translateY(-8px); } 100% { transform: translateX(0); } }
         @keyframes laser { 0% { transform: scaleX(0.15); opacity: 0.3; } 50% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(0.15); opacity: 0.3; } }
         @keyframes botShake { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(6px); } }
-        @keyframes hammer { 0%, 100% { transform: rotate(-20deg); } 50% { transform: rotate(28deg); } }
+        @keyframes workBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
         @keyframes buildGrow { 0% { height: 10px; } 100% { height: 40px; } }
       `}</style>
       {game.event && (
@@ -269,6 +269,25 @@ function Tutorial({ step, onNext, onDone }: { step: number; onNext: () => void; 
   );
 }
 
+function WorkScene({ role, pct, name }: { role: string; pct: number; name?: string }) {
+  const fill = Math.max(0, Math.min(100, pct));
+  const accent = role === "astro" ? "#7ee0ff" : role === "battle" ? "#ff7a8a" : "#ffc857";
+  const icon = role === "astro" ? "🚀" : role === "battle" ? "💥" : "🔧";
+  return (
+    <div className="relative h-16 w-full overflow-hidden rounded-sm bg-ink">
+      <div className="absolute inset-y-0 left-0" style={{ width: `${fill}%`, background: `${accent}33` }} />
+      <div className="absolute inset-y-0 left-0 flex items-center gap-2 overflow-hidden px-2" style={{ width: `${Math.max(18, fill)}%` }}>
+        <span className="text-xl" style={{ animation: "workBob 1.2s ease-in-out infinite" }}>🤖</span>
+        <span className="text-lg" style={{ animation: "workBob 1.2s ease-in-out infinite", animationDelay: "0.2s" }}>{icon}</span>
+      </div>
+      <div className="absolute inset-x-2 bottom-1 h-1 overflow-hidden rounded-full bg-raised">
+        <div className="h-full" style={{ width: `${fill}%`, background: accent }} />
+      </div>
+      <div className="absolute right-2 top-1 text-[10px] text-paper">{Math.round(fill)}%{name ? ` · ${name}` : ""}</div>
+    </div>
+  );
+}
+
 function Yard({ game }: { game: GameState }) {
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
@@ -340,15 +359,8 @@ function Build({ game }: { game: GameState }) {
                   <span>Rebirth {needFor(i)}</span>
                 </div>
               ) : b ? (
-                <div className="relative h-28 w-full overflow-hidden bg-ink">
-                  <StationVideo />
-                  <div className="absolute inset-x-0 bottom-0 bg-ink/75 px-1 py-1">
-                    <div className="mb-1 h-1 overflow-hidden rounded-full bg-ink">
-                      <div className="h-full bg-brass" style={{ width: `${pct}%` }} />
-                    </div>
-                    <p className="truncate font-medium text-paper">{b.name}</p>
-                    <p className="truncate text-mute">{Math.round(pct)}%</p>
-                  </div>
+                <div className="relative h-20 w-full overflow-hidden bg-ink">
+                  <WorkScene role="building" pct={pct} name={b.name} />
                 </div>
               ) : (
                 <div className="flex h-24 items-center justify-center border border-dashed border-line text-center text-faint">
@@ -378,42 +390,7 @@ function Build({ game }: { game: GameState }) {
 }
 
 function MissionScene({ role, pct }: { role: string; pct: number }) {
-  const fill = Math.max(0, Math.min(100, pct));
-  if (role === "astro") {
-    return (
-      <div className="relative h-20 w-full overflow-hidden rounded-sm" style={{ background: "#070b16" }}>
-        <div className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${fill}%`, background: "radial-gradient(circle at 20% 30%, #1e3a5f, #070b16 70%)", backgroundImage: "radial-gradient(circle, #fff 1px, transparent 1px), radial-gradient(circle at 20% 30%, #1e3a5f, #070b16 70%)", backgroundSize: "18px 18px, 100% 100%" }}>
-          <div className="absolute text-2xl" style={{ left: `${Math.min(70, fill)}%`, top: 16, animation: "shipFly 2.4s ease-in-out infinite" }}>🚀</div>
-          <div className="absolute right-4 top-2 text-lg opacity-80">🪐</div>
-        </div>
-        <div className="absolute bottom-1 right-2 text-[10px] text-paper">{Math.round(fill)}%</div>
-      </div>
-    );
-  }
-  if (role === "battle") {
-    return (
-      <div className="relative h-20 w-full overflow-hidden rounded-sm bg-[#1a1020]">
-        <div className="absolute inset-y-0 left-0 flex items-center overflow-hidden px-3" style={{ width: `${fill}%`, background: "linear-gradient(90deg, #3b1020, #1a1020)" }}>
-          <div className="text-2xl">🤖</div>
-          <div className="mx-2 h-1 flex-1 origin-left rounded-full bg-red-400" style={{ transform: `scaleX(${fill / 100})`, animation: "laser 0.8s ease-in-out infinite" }} />
-          <div className="flex gap-1 text-lg" style={{ animation: "botShake 0.4s ease-in-out infinite" }}>
-            <span>👾</span><span>👾</span><span>👾</span>
-          </div>
-        </div>
-        <div className="absolute bottom-1 right-2 text-[10px] text-paper">{Math.round(fill)}%</div>
-      </div>
-    );
-  }
-  return (
-    <div className="relative h-20 w-full overflow-hidden rounded-sm bg-[#10160e]">
-      <div className="absolute inset-y-0 left-0 flex items-end gap-3 overflow-hidden px-4 pb-2" style={{ width: `${fill}%`, background: "#1c2418" }}>
-        <div className="text-2xl" style={{ transformOrigin: "70% 80%", animation: "hammer 0.7s ease-in-out infinite" }}>🔨</div>
-        <div className="text-2xl">🤖</div>
-        <div className="mb-1 rounded-sm bg-brass" style={{ width: 12, height: 8 + fill * 0.4 }} />
-      </div>
-      <div className="absolute bottom-1 right-2 text-[10px] text-paper">{Math.round(fill)}%</div>
-    </div>
-  );
+  return <WorkScene role={role} pct={pct} />;
 }
 
 function Droids({ game }: { game: GameState }) {
@@ -428,7 +405,7 @@ function Droids({ game }: { game: GameState }) {
           <div key={m.id} className="mb-2 overflow-hidden rounded-sm bg-raised p-3 text-sm">
             <MissionScene role={m.role} pct={pct} />
             <p className="mt-2">{m.title} · {droid?.name ?? m.role}</p>
-            <p className="text-xs text-mute">{formatTime(m.left)} · pays {m.reward} · 2–5 chips</p>
+            <p className="text-xs text-mute">{formatTime(m.left)} · pays {m.reward} · {chipRange(droid?.rarity ?? "common")} chips</p>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink">
               <div className="h-full bg-steel" style={{ width: `${pct}%` }} />
             </div>
@@ -699,6 +676,8 @@ function ShardShop({ game }: { game: GameState }) {
 
 function Fuse({ game }: { game: GameState }) {
   const [slots, setSlots] = useState<(string | null)[]>([null, null, null]);
+  const [sortBy, setSortBy] = useState<"name" | "rarity" | "variant">("name");
+  const [typeFilter, setTypeFilter] = useState<"all" | TypeId>("all");
   const selected = slots.map((id) => game.droids.find((d) => d.id === id)).filter(Boolean);
   const names = selected.map((d) => d!.name);
   const recipe = names.length === 3 ? findRecipe(names) : null;
@@ -711,6 +690,17 @@ function Fuse({ game }: { game: GameState }) {
   const nextR = sameRarity && !recipe && !sameNameVariant ? nextRarity(rarityOf(selected[0]!) as Rarity) : null;
   const canFuse = (recipe || sameNameVariant || nextR) && game.fusionBuilds.length < (game.upgrades.fusionSlots ?? 1);
   const cost = selected.reduce((sum, d) => sum + (findDroidDef(d!.type, d!.variant)?.price ?? 0), 0);
+  const rank: Record<string, number> = { common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5 };
+  const seen = new Set<string>();
+  const list = game.droids.filter((d) => {
+    if (d.iconic || seen.has(d.id)) return false;
+    seen.add(d.id);
+    return typeFilter === "all" || d.type === typeFilter;
+  }).sort((a, b) => {
+    if (sortBy === "variant") return b.variant - a.variant;
+    if (sortBy === "rarity") return (rank[b.rarity] ?? 0) - (rank[a.rarity] ?? 0);
+    return a.name.localeCompare(b.name);
+  });
 
   const select = (id: string) => {
     const idx = slots.indexOf(null);
@@ -734,7 +724,7 @@ function Fuse({ game }: { game: GameState }) {
           const d = game.droids.find((x) => x.id === id);
           return (
             <div key={i} className="flex min-w-0 flex-1 items-center gap-1 truncate rounded-sm border border-dashed border-line bg-raised p-1 text-center text-[11px]" onClick={() => clear(i)}>
-              {d ? <><img src={droidPhoto(d.name, d.type)} alt="" className="h-6 w-6 shrink-0 rounded-sm object-contain bg-ink" /><span className="truncate">{d.name}<br />{VARIANT_LABELS[d.variant] ?? "Default"}</span></> : `Slot ${i + 1}`}
+              {d ? <><img src={droidPhoto(d.name, d.type)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-contain bg-ink" /><span className="truncate">{d.name}<br />{VARIANT_LABELS[d.variant] ?? "Default"}</span></> : `Slot ${i + 1}`}
             </div>
           );
         })}
@@ -759,37 +749,41 @@ function Fuse({ game }: { game: GameState }) {
           const pct = Math.max(0, 100 - (b.left / b.total) * 100);
           return (
             <div key={i} className="mb-1 overflow-hidden rounded-sm bg-raised text-xs">
-              <BuildScene pct={pct} name={b.name} />
+              <WorkScene role="building" pct={pct} name={b.name} />
               <p className="px-2 py-1 text-mute"><VariantTag v={b.variant} /> · {formatTime(b.left)}</p>
             </div>
           );
         })}
       </div>
       <div className="flex shrink-0 flex-wrap gap-1">
+        {(["all", "battle", "astro", "building"] as const).map((t) => (
+          <button key={t} className={`rounded-full px-2 py-1 text-xs capitalize ${typeFilter === t ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => setTypeFilter(t)}>
+            {t === "building" ? "worker" : t}
+          </button>
+        ))}
         {(["name", "rarity", "variant"] as const).map((by) => (
-          <button key={by} className="rounded-full bg-raised px-2 py-1 text-xs capitalize text-mute" onClick={() => commit(sortDroids(getGame(), by))}>
+          <button key={by} className={`rounded-full px-2 py-1 text-xs capitalize ${sortBy === by ? "bg-brass text-ink" : "bg-raised text-mute"}`} onClick={() => setSortBy(by)}>
             sort {by}
           </button>
         ))}
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-3 gap-1 overflow-y-auto pb-2">
-        {game.droids.filter((d) => !d.iconic).map((d) => {
+      <div className="grid min-h-0 flex-1 grid-cols-3 content-start gap-1 overflow-y-auto pb-2">
+        {list.map((d) => {
           const picked = slots.includes(d.id);
           return (
             <button
               key={d.id}
               type="button"
               onClick={() => select(d.id)}
-              className="flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px]"
+              className="flex h-[92px] flex-col gap-0.5 overflow-hidden rounded-sm p-1 text-left text-[11px]"
               style={{
                 background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`,
                 boxShadow: picked ? "0 0 0 2px #e2a14a" : VARIANT_GLOW[d.variant],
               }}
             >
-              <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-10 w-10 rounded-sm object-contain bg-ink" />
+              <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-10 w-10 shrink-0 rounded-sm object-contain bg-ink" />
               <span className="truncate font-medium leading-tight">{d.name}</span>
-              <span className="truncate text-[10px] capitalize text-mute">{d.rarity}</span>
-              <span className="truncate text-[10px] text-brass">{VARIANT_LABELS[d.variant] ?? "Default"}</span>
+              <span className="truncate text-[10px] capitalize text-mute">{d.rarity} · {VARIANT_LABELS[d.variant] ?? "Default"}</span>
             </button>
           );
         })}

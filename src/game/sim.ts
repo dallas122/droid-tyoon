@@ -168,7 +168,14 @@ function addShopOffer(s: GameState) {
     legendary: [250000, 1000000],
   };
   const range = ranges[rarity];
-  const base = range ? Math.floor(range[0] + rand(s) * (range[1] - range[0])) : def.price;
+  let base = def.price;
+  if (range) {
+    const peers = ALL_DROIDS.filter((d) => d.rarity === rarity);
+    const minP = Math.min(...peers.map((d) => d.price));
+    const maxP = Math.max(...peers.map((d) => d.price));
+    const t = maxP === minP ? 0.5 : (def.price - minP) / (maxP - minP);
+    base = Math.floor(range[0] + t * (range[1] - range[0]));
+  }
   const priced = Math.floor(base * variantMult(variant));
   s.shop.offers.push({
     id: `o${s.serial++}`,
@@ -318,6 +325,29 @@ export function tapAction(prev: GameState): GameState {
   }
   s.feedback.push({ text: (isCrit ? "CRIT +" : "+") + finalAmount + buildNote + shardNote, amount: finalAmount, at: Date.now(), crit: isCrit });
   return s;
+}
+
+function chipRoll(rarity: string, s: GameState) {
+  const ranges: Record<string, [number, number]> = {
+    common: [2, 5],
+    uncommon: [5, 10],
+    rare: [10, 15],
+    epic: [15, 20],
+    legendary: [20, 25],
+  };
+  const [lo, hi] = ranges[rarity] ?? [2, 5];
+  return lo + Math.floor(rand(s) * (hi - lo + 1));
+}
+
+export function chipRange(rarity: string) {
+  const ranges: Record<string, string> = {
+    common: "2–5",
+    uncommon: "5–10",
+    rare: "10–15",
+    epic: "15–20",
+    legendary: "20–25",
+  };
+  return ranges[rarity] ?? "2–5";
 }
 
 export function chipCost(variant: number, rarity: string) {
@@ -773,7 +803,9 @@ export function step(prev: GameState, dt: number): GameState {
     m.left = Math.max(0, m.left - dt);
     if (m.left <= 0) {
       s.credits += m.reward;
-      const chips = 2 + Math.floor(rand(s) * 4);
+      const assigned = m.assigned.map((id) => s.droids.find((d) => d.id === id)).filter(Boolean);
+      const rarity = assigned[0]?.rarity ?? "common";
+      const chips = chipRoll(rarity, s);
       s.chips = (s.chips ?? 0) + chips;
       if (m.role === "astro" && rand(s) < 0.4) s.shards += 1;
       for (const id of m.assigned) {
