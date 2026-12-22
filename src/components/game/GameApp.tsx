@@ -96,6 +96,13 @@ export function GameApp() {
     return () => document.removeEventListener("visibilitychange", onHide);
   }, []);
 
+  const wasDone = useRef(game?.tutorialDone !== false);
+  useEffect(() => {
+    const open = game?.tutorialDone === false;
+    if (open && wasDone.current) setTutorialStep(0);
+    wasDone.current = !open;
+  }, [game?.tutorialDone]);
+
   useEffect(() => {
     if (!game?.rebirthPing) return;
     const label = game.rebirthPing.split("|")[0];
@@ -234,6 +241,8 @@ export function GameApp() {
         <Tutorial
           step={tutorialStep}
           onNext={() => setTutorialStep((s) => s + 1)}
+          onBack={() => setTutorialStep((s) => Math.max(0, s - 1))}
+          onTab={setTab}
           onDone={() => commit(completeTutorial(getGame()))}
         />
       )}
@@ -241,29 +250,37 @@ export function GameApp() {
   );
 }
 
-function Tutorial({ step, onNext, onDone }: { step: number; onNext: () => void; onDone: () => void }) {
-  const steps = [
-    { title: "Welcome to Droid Tycoon", body: "Build droids, earn credits, and grow your company. This short tour is required before you start." },
-    { title: "TAP", body: "The TAP button is always at the bottom. It gives credits and speeds up any active builds." },
-    { title: "Yard", body: "The Yard is fusion. Pick 3 droids to fuse." },
-    { title: "Build", body: "The Build tab has your stations and storage. Start a bought droid from storage." },
-    { title: "Shop", body: "The Shop conveyor sells droids for credits. Higher variants are rarer and cost more. Buy before they scroll off." },
-    { title: "Shards", body: "The Shard Shop is separate. Spend shards on crit chance, build stations, instant finishes, and more." },
-    { title: "Fuse", body: "Fuse 3 droids. A recipe makes a unique droid. Same name + variant upgrades the variant. Same rarity gives a random next rarity." },
-    { title: "Index", body: "The Index tracks every droid you have seen. Rebirth and Super Rebirth live here." },
-    { title: "You are ready", body: "Daily login gives shards. Builds continue while you are away. Have fun." },
+function Tutorial({ step, onNext, onBack, onTab, onDone }: { step: number; onNext: () => void; onBack: () => void; onTab: (t: "yard" | "build" | "droids" | "shop" | "shards" | "index") => void; onDone: () => void }) {
+  const steps: { title: string; body: string; tab?: "yard" | "build" | "droids" | "shop" | "shards" | "index" }[] = [
+    { title: "Welcome to Droid Tycoon", body: "This tour shows how the game works. It runs the first time you play, and again after a full reset. Tap Next to move through each screen." },
+    { title: "Credits, shards, and chips", body: "The bar at the top is always there. Credits buy droids. Shards buy upgrades. Chips raise a droid to the next variant." },
+    { title: "The TAP button", body: "TAP sits above the tabs on every page. Each tap gives credits and speeds up any build or fusion. Higher tap levels add 1 credit per tap. Crits multiply it." },
+    { title: "Shop", body: "The shop is a moving belt. Buy a droid before it scrolls off. Price comes from that droid, its rarity, and its variant. Higher variants are rarer and cost more.", tab: "shop" },
+    { title: "Build", body: "Bought droids wait in storage. Tap one to start it on a station. You start with 1 station. Rebirth unlocks more, up to 3. Scrap sells a droid you have not started.", tab: "build" },
+    { title: "Droids", body: "Finished droids earn credits every second while they are on the floor. Send one on a mission for credits and chips. Higher rarity missions pay more chips. Upgrade a droid with chips.", tab: "droids" },
+    { title: "Fuse", body: "Pick 3 droids. A recipe makes a unique droid. Three of the same name and variant raise that variant. Three of the same rarity make a random droid of the next rarity. Filter and sort sit just above the list.", tab: "yard" },
+    { title: "Shards", body: "The shard shop is separate from the credit shop. Spend shards on crit chance, crit multiplier, tap level, iconics, and fusion recipes. Iconics are unique and have no variants.", tab: "shards" },
+    { title: "Index and rebirth", body: "The index tracks every droid and variant you have owned. Rebirth is here too. It asks for specific droids and credits, then boosts your earnings. Super rebirth is a bigger reset that pays more shards.", tab: "index" },
+    { title: "Daily, events, and offline", body: "Claim daily shards once every 24 hours. Rebirth does not reset that timer. Events pop up and boost credits, shop odds, build speed, shards, or chips. The game keeps earning while it is closed." },
+    { title: "You are ready", body: "Buy from the shop, build it, and let it earn. Fuse to climb rarities. Rebirth when you can afford the requirements. Have fun." },
   ];
   const current = steps[Math.min(step, steps.length - 1)];
   const last = step >= steps.length - 1;
+  useEffect(() => {
+    if (current.tab) onTab(current.tab);
+  }, [step]);
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 pb-28">
-      <div className="w-full max-w-md rounded-sm bg-panel p-4 text-paper">
-        <p className="text-xs text-mute">{step + 1} / {steps.length}</p>
-        <h2 className="mt-1 text-lg font-medium">{current.title}</h2>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-4" style={{ paddingBottom: "calc(6.5rem + env(safe-area-inset-bottom))" }}>
+      <div className="w-full max-w-md rounded-sm border border-line bg-panel p-4 text-paper">
+        <p className="text-xs text-mute">{step + 1} / {steps.length}{current.tab ? ` · ${current.tab}` : ""}</p>
+        <h2 className="mt-1 text-lg font-medium text-brass">{current.title}</h2>
         <p className="mt-2 text-sm text-mute">{current.body}</p>
-        <Button className="mt-4 w-full" variant="primary" onClick={last ? onDone : onNext}>
-          {last ? "Start playing" : "Next"}
-        </Button>
+        <div className="mt-4 flex gap-2">
+          {step > 0 && <Button className="flex-1" onClick={onBack}>Back</Button>}
+          <Button className="flex-1" variant="primary" onClick={last ? onDone : onNext}>
+            {last ? "Start playing" : "Next"}
+          </Button>
+        </div>
       </div>
     </div>
   );
