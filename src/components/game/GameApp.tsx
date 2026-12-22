@@ -9,6 +9,7 @@ import {
 } from "@/game/sim";
 import { bootGame, commit, getGame, getSaveStatus, hardReset, startLoop, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
+import { unlockAudio, playSfx, getAudioSettings, setSfxVolume, setMusicVolume } from "@/game/sound";
 import type { GameState, TypeId, Rarity } from "@/game/types";
 
 const VARIANT_COLORS: Record<number, string> = {
@@ -82,7 +83,8 @@ export function GameApp() {
   const [tab, setTab] = useState<"yard" | "build" | "droids" | "shop" | "shards" | "index">("yard");
   const tabs = ["yard", "build", "droids", "shop", "shards", "index"] as const;
   const touchX = useRef(0);
-  const [tutorialStep, setTutorialStep] = useState(0);
+  const [menu, setMenu] = useState(false);
+  const [audio, setAudio] = useState(getAudioSettings());
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -115,14 +117,15 @@ export function GameApp() {
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-ink text-paper" style={{ touchAction: tab === "shop" ? "none" : "auto", overscrollBehavior: "none" }}>
-      <header className="relative z-50 flex items-center justify-between border-b border-line bg-ink px-4 py-3" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
+      <header className="relative z-50 flex items-center justify-between border-b border-line bg-ink px-3 py-3" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
         <span className="flex items-center gap-2 font-display text-lg">
+          <button type="button" aria-label="Settings" className="flex h-9 w-9 flex-col items-center justify-center gap-1 rounded-sm bg-raised" onClick={() => { unlockAudio(); setMenu((v) => !v); }}>
+            <span className="block h-0.5 w-4 bg-paper" />
+            <span className="block h-0.5 w-4 bg-paper" />
+            <span className="block h-0.5 w-4 bg-paper" />
+          </button>
           <img src="/icon-only.png" alt="" className="h-7 w-7 rounded-sm object-cover" />
           Droid Tycoon
-          <span className="ml-2 text-[10px] text-mute">
-            {(window as Window & { droidSave?: unknown }).droidSave ? "saved" : getSaveStatus()}
-            <span id="update-status" className="ml-2" />
-          </span>
         </span>
         <span className="flex items-center gap-1.5">
           <span className="flex items-center gap-1 rounded-full bg-brass px-2 py-1 text-sm font-bold text-ink shadow-lg">
@@ -140,6 +143,26 @@ export function GameApp() {
           <span className="rounded-full bg-raised px-2 py-1 text-xs font-medium text-brass">+{lineRates(game).toFixed(1)}/s</span>
         </span>
       </header>
+      {menu && (
+        <div className="absolute left-3 z-[70] w-64 rounded-sm border border-line bg-panel p-3 shadow-lg" style={{ top: "calc(4.2rem + env(safe-area-inset-top))" }}>
+          <p className="mb-2 text-sm font-medium text-brass">Settings</p>
+          <label className="mb-2 block text-xs text-mute">
+            Effects {Math.round(audio.sfx * 100)}%
+            <input className="mt-1 w-full" type="range" min="0" max="100" value={Math.round(audio.sfx * 100)} onChange={(e) => { const v = Number(e.target.value) / 100; setSfxVolume(v); setAudio(getAudioSettings()); playSfx("ui"); }} />
+          </label>
+          <label className="mb-3 block text-xs text-mute">
+            Music {Math.round(audio.music * 100)}%
+            <input className="mt-1 w-full" type="range" min="0" max="100" value={Math.round(audio.music * 100)} onChange={(e) => { const v = Number(e.target.value) / 100; setMusicVolume(v); setAudio(getAudioSettings()); }} />
+          </label>
+          <button
+            type="button"
+            className="w-full rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper"
+            onClick={() => { if (confirm("Reset all progress?")) { setMenu(false); hardReset(); } }}
+          >
+            Reset game
+          </button>
+        </div>
+      )}
       {game.offlineEarned > 0 && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-6">
           <div className="w-full max-w-sm rounded-xl bg-panel p-6 text-center shadow-lg">
@@ -218,6 +241,8 @@ export function GameApp() {
           if (!game.multiTap && !e.isPrimary) return;
           e.preventDefault();
           if (navigator.vibrate) navigator.vibrate(18);
+          unlockAudio();
+          playSfx("tap");
           commit(tapAction(getGame()));
         }}
         className="fixed left-4 right-4 z-30 rounded-full bg-gradient-to-r from-brass to-steel py-5 text-lg font-bold text-ink shadow-lg active:scale-95 active:shadow-[0_0_24px_#7ee0ff]"
@@ -396,7 +421,7 @@ function Build({ game }: { game: GameState }) {
             <div key={item.id} className="mb-1 flex items-center gap-2 rounded-sm bg-raised px-2 py-2 text-sm">
               <img src={droidPhoto(item.name, item.type)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-contain bg-ink" />
               <span className="min-w-0 flex-1 truncate">{item.name ?? item.type}<br /><span className="text-xs text-mute"><VariantTag v={item.variant} /></span></span>
-              <button className="shrink-0 rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink" onClick={() => commit(startBuild(getGame(), item.id, 0))}>Build</button>
+              <button className="shrink-0 rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink" onClick={() => { playSfx("build"); commit(startBuild(getGame(), item.id, 0)); }}>Build</button>
               {!item.iconic && <button className="shrink-0 rounded-sm bg-rust px-3 py-2 text-sm font-medium text-paper" onClick={() => commit(scrapStorage(getGame(), item.id))}>Scrap</button>}
             </div>
           ))}
@@ -465,7 +490,7 @@ function Droids({ game }: { game: GameState }) {
                     <button
                       className="mt-1 rounded-sm bg-steel px-3 py-2 text-sm font-semibold text-ink disabled:opacity-40"
                       disabled={(game.minigames ?? []).some((m) => m.role === d.type)}
-                      onClick={() => commit(startMiniGame(getGame(), d.type, d.id))}
+                      onClick={() => { playSfx("mission"); commit(startMiniGame(getGame(), d.type, d.id)); }}
                     >
                       Mission
                     </button>
@@ -480,7 +505,7 @@ function Droids({ game }: { game: GameState }) {
                       Up · {chipCost(d.variant, d.rarity)}
                     </button>
                   )}
-                  {!d.iconic && <button className="rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper" onClick={() => commit(sellDroid(getGame(), d.id))}>Sell</button>}
+                  {!d.iconic && <button className="rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper" onClick={() => { playSfx("ui"); commit(sellDroid(getGame(), d.id)); }}>Sell</button>}
                 </div>
                 );
               })}
@@ -555,7 +580,7 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
               key={offer.id}
               type="button"
               disabled={game.credits < offer.price}
-              onClick={() => commit(buyOffer(getGame(), offer.id))}
+              onClick={() => { playSfx("buy"); commit(buyOffer(getGame(), offer.id)); }}
               className={`absolute left-0 right-0 mx-1 flex items-center gap-3 rounded-sm p-2 text-left text-xs disabled:opacity-50 ${isRebirth ? "ring-2 ring-brass" : ""}`}
               style={{
                 top: 0,
@@ -756,6 +781,7 @@ function Fuse({ game }: { game: GameState }) {
         if (ids.length !== 3) return;
         const before = getGame().fusionBuilds.length;
         commit(fuseDroids(getGame(), ids as [string, string, string]));
+        playSfx("fuse");
         if (getGame().fusionBuilds.length > before) setSlots([null, null, null]);
       }}>
         Fuse · {cost} credits
@@ -832,7 +858,7 @@ function Index({ game }: { game: GameState }) {
           })}
         </div>
         <p className="text-sm text-mute">Have {req.have.length}/{req.need.length} · {Math.floor(game.credits)}/{req.creditNeed} credits</p>
-        <Button variant="danger" disabled={!req.met} onClick={() => commit(reforge(getGame()))}>Rebirth</Button>
+        <Button variant="danger" disabled={!req.met} onClick={() => { playSfx("rebirth"); commit(reforge(getGame())); }}>Rebirth</Button>
         <div className="mt-3 rounded-sm bg-raised p-3 text-sm">
           <p>Super Rebirth</p>
           <p className="text-xs text-mute">
