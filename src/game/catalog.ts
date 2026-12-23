@@ -32,8 +32,22 @@ export const VARIANT_MULTIPLIER: Record<number, number> = {
   7: 16.0,
 };
 
+export const VARIANT_INCOME: Record<number, number> = {
+  1: 1,
+  2: 3,
+  3: 8,
+  4: 20,
+  5: 50,
+  6: 120,
+  7: 300,
+};
+
 export function variantMult(v: number): number {
   return VARIANT_MULTIPLIER[v] ?? 1;
+}
+
+export function variantIncome(v: number): number {
+  return VARIANT_INCOME[v] ?? 1;
 }
 
 export const ALL_DROIDS: DroidDef[] = [
