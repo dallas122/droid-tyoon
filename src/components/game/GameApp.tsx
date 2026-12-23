@@ -604,7 +604,7 @@ function Droids({ game }: { game: GameState }) {
               <div className="grid grid-cols-2 gap-2">
               {list.map((d, idx) => {
                 const baseOut = findByName(d.name)?.output ?? findDroidDef(d.type, 1)?.output ?? 2;
-                const perSec = baseOut * variantMult(d.variant) * 0.035 * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
+                const perSec = baseOut * variantMult(d.variant) * 0.18 * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
                 return (
                 <div key={d.id} className="flex flex-col gap-0.5 rounded-sm p-1 text-[11px]" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`, boxShadow: VARIANT_GLOW[d.variant] }}>
                   <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-10 w-10 rounded-sm object-contain bg-ink" />
@@ -704,7 +704,7 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
           if (top < -ITEM_H || top > (beltH || 480)) return null;
           const isRebirth = (game.rebirthNeed ?? []).some((n) => n.name === offer.name && offer.variant >= n.variant);
           const baseOut = findByName(offer.name)?.output ?? 2;
-          const perSec = baseOut * variantMult(offer.variant) * 0.035;
+          const perSec = baseOut * variantMult(offer.variant) * 0.18;
           return (
             <button
               key={offer.id}

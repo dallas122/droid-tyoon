@@ -104,13 +104,13 @@ export function lineRates(s: GameState) {
     if (d.duty !== "floor") continue;
     const named = findByName(d.name);
     const def = named ?? findDroidDef(d.type, d.variant);
-    let out = (named ? named.output * variantMult(d.variant) : def?.output ?? 2) * 0.035;
+    let out = (named ? named.output * variantMult(d.variant) : def?.output ?? 2) * 0.18;
     if (d.boost === "double_credits" || d.boost === "credits") out *= 2;
     c += out;
   }
   c *= 1 + (s.upgrades?.money ?? 0) * 0.03;
   c *= 1 + (s.archive ?? 0) * 0.04;
-  c *= 1 + (s.rebirth ?? 0) * 0.12;
+  c *= 1 + (s.rebirth ?? 0) * 0.25;
   if (s.event?.kind === "credits") c *= s.event.multiplier;
   return c;
 }
@@ -365,7 +365,7 @@ export function tapBuild(prev: GameState): GameState {
 
 export function tapAction(prev: GameState): GameState {
   const s = structuredClone(prev);
-  const base = 1 + Math.floor(s.droids.length * 0.04);
+  const base = 1 + Math.floor(s.droids.length * 0.15);
   const bonus = s.tapLevel * 1;
   const amount = (base + bonus) * (s.droids.some((d) => d.boost === "double_tap_power") ? 2 : 1);
   const critChance = Math.min(1, (s.critLevel ?? 0) * 0.05) * (s.droids.some((d) => d.boost === "doubles_critical_chance") ? 2 : 1);
@@ -490,7 +490,15 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
 
   const names = droids.map((d) => d.name);
   const recipeResult = findRecipe(names);
-  const cost = droids.reduce((sum, d) => sum + (findByName(d.name)?.price ?? findDroidDef(d.type, d.variant)?.price ?? 0), 0);
+  const fusionPrice = (d: Droid) => {
+    const named = findByName(d.name);
+    const rarity = d.rarity || named?.rarity || "common";
+    const floors: Record<string, number> = { common: 400, uncommon: 5000, rare: 30000, epic: 125000, legendary: 600000, iconic: 250000 };
+    const listed = named?.price ?? findDroidDef(d.type, d.variant)?.price ?? 0;
+    const base = Math.max(listed, floors[rarity] ?? 400);
+    return Math.floor(base * variantMult(d.variant));
+  };
+  const cost = droids.reduce((sum, d) => sum + fusionPrice(d), 0);
 
   let resultName = "";
   let resultType: TypeId = "battle";
