@@ -219,6 +219,15 @@ function typeOwned(s: GameState, type: TypeId) {
 
 export const GACHA_COST = 2_500_000;
 export const GACHA_FIVE = 11_000_000;
+export const BELT_COST = 500_000;
+export const BELT_FIVE = 2_200_000;
+export const ICONIC_PULL_COST = 250;
+
+export function beltPullCost(variant: Variant, count: 1 | 5) {
+  const base = count === 5 ? BELT_FIVE : BELT_COST;
+  const scale: Record<number, number> = { 1: 1, 2: 4, 3: 10, 4: 22, 5: 50, 6: 110, 7: 250 };
+  return Math.floor(base * (scale[variant] ?? 1));
+}
 
 const STORAGE_MAX = 100;
 
@@ -278,6 +287,91 @@ export function gachaPull(prev: GameState, count: 1 | 5): { state: GameState; pu
     pulls.push(item);
   }
   return { state: s, pulls };
+}
+
+function rollVariant(s: GameState): Variant {
+  const vr = rand(s);
+  if (vr < 0.01) return 7;
+  if (vr < 0.03) return 6;
+  if (vr < 0.06) return 5;
+  if (vr < 0.11) return 4;
+  if (vr < 0.19) return 3;
+  if (vr < 0.35) return 2;
+  return 1;
+}
+
+export function beltPull(prev: GameState, count: 1 | 5, variant: Variant = 1): { state: GameState; pulls: StoredDroid[] } {
+  const cost = beltPullCost(variant, count);
+  if (prev.credits < cost) return { state: prev, pulls: [] };
+  if (prev.storage.length + count > STORAGE_MAX) {
+    const s = structuredClone(prev);
+    s.feedback.push({ text: "Storage full. Build or scrap first.", amount: 0, at: Date.now() });
+    return { state: s, pulls: [] };
+  }
+  const s = structuredClone(prev);
+  s.credits -= cost;
+  const pulls: StoredDroid[] = [];
+  const odds: [Rarity, number][] = [
+    ["legendary", 0.01],
+    ["epic", 0.08],
+    ["rare", 0.12],
+    ["uncommon", 0.23],
+    ["common", 1],
+  ];
+  for (let i = 0; i < count; i++) {
+    let rarity: Rarity = "common";
+    const r = rand(s);
+    let acc = 0;
+    for (const [rar, o] of odds) {
+      acc += o;
+      if (r <= acc) { rarity = rar; break; }
+    }
+    const pool = ALL_DROIDS.filter((d) => d.rarity === rarity && !d.gachaOnly && !d.fusionOnly && !d.iconic);
+    if (!pool.length) continue;
+    const def = pool[Math.floor(rand(s) * pool.length)]!;
+    const item: StoredDroid = {
+      id: `b${s.serial++}`,
+      type: def.type,
+      variant,
+      rarity: def.rarity,
+      price: 0,
+      name: def.name,
+      boughtAt: Date.now(),
+    };
+    s.storage.push(item);
+    pulls.push(item);
+  }
+  return { state: s, pulls };
+}
+
+export function iconicPull(prev: GameState): { state: GameState; pulls: StoredDroid[] } {
+  const s = structuredClone(prev);
+  const owned = new Set([
+    ...s.droids.filter((d) => d.iconic).map((d) => d.name),
+    ...s.storage.filter((d) => d.iconic).map((d) => d.name),
+  ]);
+  const pool = ICONIC_DROIDS.filter((d) => !owned.has(d.name));
+  if (!pool.length) {
+    s.feedback.push({ text: "You own every iconic.", amount: 0, at: Date.now() });
+    return { state: s, pulls: [] };
+  }
+  if (s.shards < ICONIC_PULL_COST) return { state: prev, pulls: [] };
+  if (storageFull(s)) return { state: s, pulls: [] };
+  s.shards -= ICONIC_PULL_COST;
+  const def = pool[Math.floor(rand(s) * pool.length)]!;
+  const item: StoredDroid = {
+    id: `ic${s.serial++}`,
+    type: def.type,
+    variant: 1,
+    rarity: "iconic",
+    price: ICONIC_PULL_COST,
+    name: def.name,
+    iconic: true,
+    boost: def.boost,
+    boughtAt: Date.now(),
+  };
+  s.storage.push(item);
+  return { state: s, pulls: [item] };
 }
 
 export function buyIconic(prev: GameState, name: string): GameState {

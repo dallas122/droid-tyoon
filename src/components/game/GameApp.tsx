@@ -5,12 +5,12 @@ import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity
 import {
   assignJob, buyOffer, buyIconic, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel, buyRebirthAlerts,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, recallDroid, freeStuckDroids, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, recallDroid, freeStuckDroids, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, beltPull, beltPullCost, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, BELT_COST, BELT_FIVE, ICONIC_PULL_COST,
 } from "@/game/sim";
 import { bootGame, commit, getGame, getSaveStatus, hardReset, startLoop, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
 import { unlockAudio, playSfx, getAudioSettings, setSfxVolume, setMusicVolume } from "@/game/sound";
-import type { GameState, TypeId, Rarity, StoredDroid } from "@/game/types";
+import type { GameState, TypeId, Rarity, StoredDroid, Variant } from "@/game/types";
 
 const VARIANT_COLORS: Record<number, string> = {
   1: "#6b7280",
@@ -337,43 +337,134 @@ function MarketHub({ game, mode, onMode, active }: { game: GameState; mode: "sho
 
 function Gacha({ game }: { game: GameState }) {
   const [results, setResults] = useState<StoredDroid[]>([]);
-  const pull = (count: 1 | 5) => {
-    const { state, pulls } = gachaPull(getGame(), count);
+  const [reel, setReel] = useState<StoredDroid[]>([]);
+  const [spinning, setSpinning] = useState(false);
+  const [shown, setShown] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const reelRef = useRef<number>(0);
+  const finish = (pulls: StoredDroid[], state: GameState) => {
     if (!pulls.length) return;
-    playSfx(pulls.some((p) => p.rarity === "legendary") ? "rebirth" : "buy");
-    if (navigator.vibrate) navigator.vibrate(pulls.some((p) => p.rarity === "legendary" || p.rarity === "epic") ? 40 : 18);
+    playSfx(pulls.some((p) => p.rarity === "legendary" || p.iconic) ? "rebirth" : "buy");
+    if (navigator.vibrate) navigator.vibrate(pulls.some((p) => p.rarity === "legendary" || p.rarity === "epic" || p.iconic) ? 40 : 18);
     commit(state);
     setResults(pulls);
+    setShown(0);
+    startReel(pulls[0]);
   };
+  const startReel = (hit: StoredDroid) => {
+    const pool = hit.iconic ? ICONIC_DROIDS : hit.id.startsWith("b") ? ALL_DROIDS : GACHA_DROIDS;
+    const cards: StoredDroid[] = [];
+    for (let i = 0; i < 28; i++) {
+      const def = pool[Math.floor(Math.random() * pool.length)] ?? hit;
+      cards.push({
+        id: `reel${i}`,
+        type: def.type,
+        variant: hit.variant,
+        rarity: def.rarity,
+        price: 0,
+        name: def.name,
+        iconic: !!def.iconic,
+        boost: def.boost,
+        boughtAt: 0,
+      });
+    }
+    cards[22] = { ...hit, id: `reel-hit-${hit.id}` };
+    setReel(cards);
+    setOffset(0);
+    setSpinning(true);
+    requestAnimationFrame(() => {
+      reelRef.current = window.setTimeout(() => setOffset(22 * 92), 30);
+    });
+    window.setTimeout(() => {
+      setSpinning(false);
+      if (navigator.vibrate) navigator.vibrate(20);
+    }, 2400);
+  };
+  const nextReel = () => {
+    const next = shown + 1;
+    if (next >= results.length) return;
+    setShown(next);
+    startReel(results[next]);
+  };
+  const pull = (count: 1 | 5) => {
+    const { state, pulls } = gachaPull(getGame(), count);
+    finish(pulls, state);
+  };
+  const pullBelt = (count: 1 | 5, variant: Variant) => {
+    const { state, pulls } = beltPull(getGame(), count, variant);
+    finish(pulls, state);
+  };
+  const pullIconic = () => {
+    const { state, pulls } = iconicPull(getGame());
+    finish(pulls, state);
+  };
+  const ownedIconics = ICONIC_DROIDS.filter((d) => game.droids.some((x) => x.name === d.name && x.iconic) || game.storage.some((x) => x.name === d.name && x.iconic)).length;
+  const current = results[shown];
   return (
     <div className="flex flex-col gap-3">
       <h2 className="text-base font-semibold text-brass">Pull</h2>
-      <p className="text-xs text-mute">Spend credits for a random gacha droid. It goes to storage and still has to be built. Storage holds 100.</p>
+      <p className="text-xs text-mute">All pulls go to storage and still have to be built. Storage holds 100.</p>
       <Card title="Capsule">
-        <p className="text-xs text-mute">Common 55% · Uncommon 26% · Rare 13% · Epic 5.5% · Legendary 0.5%</p>
+        <p className="text-xs text-mute">Gacha-only droids. Common 55% · Uncommon 26% · Rare 13% · Epic 5.5% · Legendary 0.5%</p>
         <button type="button" disabled={game.credits < GACHA_COST || game.storage.length >= 100} className="rounded-full bg-brass py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={() => pull(1)}>
           Pull 1 · {compact(GACHA_COST)}
         </button>
         <button type="button" disabled={game.credits < GACHA_FIVE || game.storage.length > 95} className="rounded-full bg-steel py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={() => pull(5)}>
           Pull 5 · {compact(GACHA_FIVE)}
         </button>
-        {game.storage.length >= 100 && <p className="text-xs text-rust">Storage full. Build or scrap droids first.</p>}
       </Card>
+      <Card title="Belt pull">
+        <p className="text-xs text-mute">Pick a variant. Higher variants cost more. Common 56% · Uncommon 23% · Rare 12% · Epic 8% · Legendary 1%</p>
+        <div className="grid grid-cols-2 gap-2">
+          {([1, 2, 3, 4, 5, 6, 7] as Variant[]).map((v) => (
+            <div key={v} className="rounded-sm bg-raised p-2 text-xs">
+              <p className="font-semibold text-brass">{VARIANT_LABELS[v]}</p>
+              <p className="text-mute">1 · {compact(beltPullCost(v, 1))}</p>
+              <p className="text-mute">5 · {compact(beltPullCost(v, 5))}</p>
+              <div className="mt-1 flex gap-1">
+                <button type="button" disabled={game.credits < beltPullCost(v, 1) || game.storage.length >= 100} className="flex-1 rounded-full bg-brass py-2 font-bold text-ink disabled:opacity-40" onClick={() => pullBelt(1, v)}>1</button>
+                <button type="button" disabled={game.credits < beltPullCost(v, 5) || game.storage.length > 95} className="flex-1 rounded-full bg-steel py-2 font-bold text-ink disabled:opacity-40" onClick={() => pullBelt(5, v)}>5</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+      <Card title="Iconic pull">
+        <p className="text-xs text-mute">Spend shards for a random iconic you do not own. One of each. {ownedIconics}/{ICONIC_DROIDS.length} owned.</p>
+        <button type="button" disabled={game.shards < ICONIC_PULL_COST || ownedIconics >= ICONIC_DROIDS.length || game.storage.length >= 100} className="rounded-full bg-violet py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={pullIconic}>
+          {ownedIconics >= ICONIC_DROIDS.length ? "All iconics owned" : `Pull iconic · ${ICONIC_PULL_COST} shards`}
+        </button>
+      </Card>
+      {game.storage.length >= 100 && <p className="text-xs text-rust">Storage full. Build or scrap droids first.</p>}
       {results.length > 0 && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4">
-          <div className="max-h-[80vh] w-full max-w-sm overflow-y-auto rounded-xl bg-panel p-4">
-            <p className="mb-3 text-center text-lg font-semibold text-brass">You pulled</p>
-            <div className="grid grid-cols-2 gap-2">
-              {results.map((d) => (
-                <div key={d.id} className="rounded-sm p-2 text-center text-xs" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33` }}>
-                  <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-12 w-12 rounded-sm object-contain bg-ink" />
-                  <p className="truncate font-medium">{d.name}</p>
-                  <p className="capitalize text-mute">{d.rarity}</p>
-                  <p className="text-brass">{VARIANT_LABELS[d.variant] ?? "Default"}</p>
-                </div>
-              ))}
+          <div className="w-full max-w-sm rounded-xl bg-panel p-4">
+            <p className="mb-3 text-center text-lg font-semibold text-brass">{spinning ? "Pulling..." : `Pull ${shown + 1} of ${results.length}`}</p>
+            <div className="relative h-28 overflow-hidden rounded-lg border border-line bg-ink">
+              <div className="pointer-events-none absolute inset-y-0 left-1/2 z-10 w-24 -translate-x-1/2 border-x-2 border-brass bg-brass/10" />
+              <div className="flex h-full items-center" style={{ transform: `translateX(calc(50% - 46px - ${offset}px))`, transition: spinning ? "transform 2.3s cubic-bezier(.12,.72,.12,1)" : "none" }}>
+                {reel.map((d) => (
+                  <div key={d.id} className="mx-1 flex h-24 w-[84px] shrink-0 flex-col items-center justify-center rounded-sm p-1 text-[10px]" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}55` }}>
+                    <img src={droidPhoto(d.name, d.type)} alt="" className="h-10 w-10 rounded-sm object-contain bg-ink" />
+                    <span className="mt-1 w-full truncate text-center">{d.name}</span>
+                  </div>
+                ))}
+              </div>
             </div>
-            <button type="button" className="mt-4 w-full rounded-full bg-brass py-3 font-bold text-ink" onClick={() => setResults([])}>Close</button>
+            {!spinning && current && (
+              <div className="mt-3 text-center">
+                <p className="text-base font-semibold">{current.name}</p>
+                <p className="capitalize text-sm text-mute">{current.rarity} · {current.iconic ? current.boost : VARIANT_LABELS[current.variant]}</p>
+              </div>
+            )}
+            <div className="mt-4 flex gap-2">
+              {!spinning && shown < results.length - 1 && (
+                <button type="button" className="flex-1 rounded-full bg-steel py-3 font-bold text-ink" onClick={nextReel}>Next</button>
+              )}
+              {!spinning && (
+                <button type="button" className="flex-1 rounded-full bg-brass py-3 font-bold text-ink" onClick={() => setResults([])}>Close</button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -811,29 +902,8 @@ function ShardShop({ game }: { game: GameState }) {
         })()}
       </div>
       <div className="mt-4 rounded-sm bg-raised p-3">
-        <p className="mb-2 text-xs uppercase tracking-wider text-mute">Iconic droids</p>
-        <div className="flex flex-col gap-2">
-          {ICONIC_DROIDS.map((d) => {
-            const owned = game.droids.some((x) => x.name === d.name && x.iconic) || game.storage.some((x) => x.name === d.name && x.iconic);
-            const cost = d.shardPrice ?? 200;
-            return (
-              <button
-                key={d.name}
-                type="button"
-                disabled={owned || game.shards < cost}
-                onClick={() => commit(buyIconic(getGame(), d.name))}
-                className="flex items-center gap-2 rounded-sm bg-panel p-2 text-left text-sm disabled:opacity-50"
-              >
-                <img src={droidPhoto(d.name, d.type)} alt="" className="h-10 w-10 rounded-sm object-contain bg-ink" />
-                <span className="flex-1">
-                  <span className="block font-medium">{d.name} ★</span>
-                  <span className="text-xs text-mute">{d.boost}</span>
-                </span>
-                <span className="text-xs text-brass">{owned ? "owned" : `${cost} sh`}</span>
-              </button>
-            );
-          })}
-        </div>
+        <p className="mb-1 text-xs uppercase tracking-wider text-mute">Iconic droids</p>
+        <p className="text-sm text-mute">Iconics are pulled in the Pull tab for {ICONIC_PULL_COST} shards. You get a random one you do not own.</p>
       </div>
       <div className="mt-4 rounded-sm bg-raised p-3">
         <p className="mb-1 text-xs uppercase tracking-wider text-mute">Fusion recipes</p>
