@@ -481,11 +481,20 @@ export function sortDroids(prev: GameState, by: "name" | "output" | "variant" | 
 export function sellDroid(prev: GameState, id: string): GameState {
   const s = structuredClone(prev);
   const d = s.droids.find((x) => x.id === id);
-  if (!d || d.iconic) return prev;
+  if (!d) return prev;
   const def = findDroidDef(d.type, d.variant);
   s.credits += Math.floor((def?.price ?? 50) * 0.35);
   s.droids = s.droids.filter((x) => x.id !== id);
   return s;
+}
+
+export function fusionPriceOf(d: { name: string; type: TypeId; variant: Variant; rarity?: string }) {
+  const named = findByName(d.name);
+  const rarity = d.rarity || named?.rarity || "common";
+  const floors: Record<string, number> = { common: 800, uncommon: 8000, rare: 40000, epic: 160000, legendary: 750000, iconic: 300000 };
+  const listed = named?.price ?? 0;
+  const base = Math.max(listed, floors[rarity] ?? 800);
+  return Math.floor(base * variantMult(d.variant));
 }
 
 export function fuseDroids(prev: GameState, ids: [string, string, string]): GameState {
@@ -498,15 +507,7 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
 
   const names = droids.map((d) => d.name);
   const recipeResult = findRecipe(names);
-  const fusionPrice = (d: Droid) => {
-    const named = findByName(d.name);
-    const rarity = d.rarity || named?.rarity || "common";
-    const floors: Record<string, number> = { common: 400, uncommon: 5000, rare: 30000, epic: 125000, legendary: 600000, iconic: 250000 };
-    const listed = named?.price ?? findDroidDef(d.type, d.variant)?.price ?? 0;
-    const base = Math.max(listed, floors[rarity] ?? 400);
-    return Math.floor(base * variantMult(d.variant));
-  };
-  const cost = droids.reduce((sum, d) => sum + fusionPrice(d), 0);
+  const cost = droids.reduce((sum, d) => sum + fusionPriceOf(d), 0);
 
   let resultName = "";
   let resultType: TypeId = "battle";
@@ -557,8 +558,14 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
     resultOutput = def.output;
   }
 
-  if (s.credits < cost) return prev;
-  if (typeOwned(s, resultType) >= 20) return prev;
+  if (s.credits < cost) {
+    s.feedback.push({ text: `Need ${cost.toLocaleString()} credits to fuse`, amount: cost, at: Date.now() });
+    return s;
+  }
+  if (typeOwned(s, resultType) >= 20) {
+    s.feedback.push({ text: `${resultType} is full. Sell one first.`, amount: 0, at: Date.now() });
+    return s;
+  }
   s.credits -= cost;
   for (const id of ids) {
     s.droids = s.droids.filter((d) => d.id !== id);
@@ -1044,6 +1051,30 @@ export function completeTutorial(prev: GameState): GameState {
   s.tutorialDone = true;
   s.seenIntro = true;
   return s;
+}
+
+export function recallDroid(prev: GameState, id: string): GameState {
+  const s = structuredClone(prev);
+  const d = s.droids.find((x) => x.id === id);
+  if (!d) return prev;
+  d.duty = "floor";
+  d.jobId = null;
+  s.minigames = (s.minigames ?? []).filter((m) => !m.assigned.includes(id));
+  return s;
+}
+
+export function freeStuckDroids(prev: GameState): GameState {
+  const s = structuredClone(prev);
+  const busy = new Set((s.minigames ?? []).flatMap((m) => m.assigned));
+  let changed = false;
+  for (const d of s.droids) {
+    if (d.duty !== "floor" && !busy.has(d.id)) {
+      d.duty = "floor";
+      d.jobId = null;
+      changed = true;
+    }
+  }
+  return changed ? s : prev;
 }
 
 export function cancelMiniGame(prev: GameState, id: string): GameState {

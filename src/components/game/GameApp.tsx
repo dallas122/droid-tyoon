@@ -5,7 +5,7 @@ import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity
 import {
   assignJob, buyOffer, buyIconic, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel, buyRebirthAlerts,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, GACHA_COST, GACHA_FIVE,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, recallDroid, freeStuckDroids, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, fusionPriceOf, GACHA_COST, GACHA_FIVE,
 } from "@/game/sim";
 import { bootGame, commit, getGame, getSaveStatus, hardReset, startLoop, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
@@ -625,6 +625,11 @@ function Droids({ game }: { game: GameState }) {
                     </button>
                   )}
                   {d.duty !== "floor" && <span className="text-[10px] text-mute">On mission</span>}
+                  {d.duty !== "floor" && (
+                    <button className="rounded-sm bg-brass px-3 py-2 text-sm font-semibold text-ink" onClick={() => { playSfx("ui"); commit(recallDroid(getGame(), d.id)); }}>
+                      Recall
+                    </button>
+                  )}
                   {!d.iconic && d.variant < 7 && (
                     <button
                       className="rounded-sm bg-violet px-3 py-2 text-sm font-semibold text-ink disabled:opacity-40"
@@ -634,7 +639,7 @@ function Droids({ game }: { game: GameState }) {
                       Up · {chipCost(d.variant, d.rarity)}
                     </button>
                   )}
-                  {!d.iconic && <button className="rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper" onClick={() => { playSfx("ui"); commit(sellDroid(getGame(), d.id)); }}>Sell</button>}
+                  <button className="rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper" onClick={() => { playSfx("ui"); commit(sellDroid(getGame(), d.id)); }}>Sell</button>
                 </div>
                 );
               })}
@@ -863,7 +868,7 @@ function Fuse({ game }: { game: GameState }) {
   const sameRarity = selected.length === 3 && new Set(selected.map((d) => rarityOf(d!))).size === 1;
   const nextR = sameRarity && !recipe && !sameNameVariant ? nextRarity(rarityOf(selected[0]!) as Rarity) : null;
   const canFuse = (recipe || sameNameVariant || nextR) && game.fusionBuilds.length < (game.upgrades.fusionSlots ?? 1);
-  const cost = selected.reduce((sum, d) => sum + (findDroidDef(d!.type, d!.variant)?.price ?? 0), 0);
+  const cost = selected.reduce((sum, d) => sum + fusionPriceOf(d!), 0);
   const rank: Record<string, number> = { common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5 };
   const seen = new Set<string>();
   const list = game.droids.filter((d) => {
@@ -895,7 +900,7 @@ function Fuse({ game }: { game: GameState }) {
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden">
       <h2 className="shrink-0 text-base font-semibold text-brass">Fuse</h2>
-      <p className="shrink-0 text-xs text-mute">Recipe works even if not bought. Same variant keeps that variant.</p>
+      <p className="shrink-0 text-xs text-mute">Shop and gacha fuse together if they share a rarity. Cost uses each droid's own price.</p>
       <div className="flex shrink-0 gap-2">
         {slots.map((id, i) => {
           const d = game.droids.find((x) => x.id === id);
