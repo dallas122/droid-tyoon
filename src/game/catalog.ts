@@ -10,6 +10,7 @@ export type DroidDef = {
   iconic?: boolean;
   boost?: string;
   fusionOnly?: boolean;
+  gachaOnly?: boolean;
   shardPrice?: number;
 };
 
@@ -182,7 +183,32 @@ export function findRecipe(names: string[]): string | null {
   return null;
 }
 
-export const ICONIC_DROIDS: DroidDef[] = [
+export const GACHA_DROIDS: DroidDef[] = [
+  { name: "VEX-9", type: "battle", variant: 1, rarity: "common", price: 0, output: 6.4, gachaOnly: true },
+  { name: "ARC-LITE", type: "battle", variant: 1, rarity: "common", price: 0, output: 7.1, gachaOnly: true },
+  { name: "SHLD-1", type: "battle", variant: 1, rarity: "uncommon", price: 0, output: 42, gachaOnly: true },
+  { name: "RAV-7", type: "battle", variant: 1, rarity: "uncommon", price: 0, output: 48, gachaOnly: true },
+  { name: "HEX-BOLT", type: "battle", variant: 1, rarity: "rare", price: 0, output: 150, gachaOnly: true },
+  { name: "NOVA-R", type: "battle", variant: 1, rarity: "rare", price: 0, output: 168, gachaOnly: true },
+  { name: "WAR-CORE", type: "battle", variant: 1, rarity: "epic", price: 0, output: 420, gachaOnly: true },
+  { name: "APEX-X", type: "battle", variant: 1, rarity: "legendary", price: 0, output: 1400, gachaOnly: true },
+  { name: "ORB-1", type: "astro", variant: 1, rarity: "common", price: 0, output: 6.8, gachaOnly: true },
+  { name: "NAV-BIT", type: "astro", variant: 1, rarity: "common", price: 0, output: 7.4, gachaOnly: true },
+  { name: "STAR-4", type: "astro", variant: 1, rarity: "uncommon", price: 0, output: 46, gachaOnly: true },
+  { name: "LUME", type: "astro", variant: 1, rarity: "uncommon", price: 0, output: 52, gachaOnly: true },
+  { name: "PULSE-R", type: "astro", variant: 1, rarity: "rare", price: 0, output: 160, gachaOnly: true },
+  { name: "SKY-9", type: "astro", variant: 1, rarity: "rare", price: 0, output: 176, gachaOnly: true },
+  { name: "COMET", type: "astro", variant: 1, rarity: "epic", price: 0, output: 480, gachaOnly: true },
+  { name: "ORION", type: "astro", variant: 1, rarity: "legendary", price: 0, output: 1550, gachaOnly: true },
+  { name: "WELD-3", type: "building", variant: 1, rarity: "common", price: 0, output: 6.2, gachaOnly: true },
+  { name: "BOLT", type: "building", variant: 1, rarity: "common", price: 0, output: 6.9, gachaOnly: true },
+  { name: "CRANE-R", type: "building", variant: 1, rarity: "uncommon", price: 0, output: 40, gachaOnly: true },
+  { name: "RIV-1", type: "building", variant: 1, rarity: "uncommon", price: 0, output: 50, gachaOnly: true },
+  { name: "FORGE", type: "building", variant: 1, rarity: "rare", price: 0, output: 145, gachaOnly: true },
+  { name: "STACK-9", type: "building", variant: 1, rarity: "rare", price: 0, output: 170, gachaOnly: true },
+  { name: "TITAN-W", type: "building", variant: 1, rarity: "epic", price: 0, output: 510, gachaOnly: true },
+  { name: "PRIME-L", type: "building", variant: 1, rarity: "legendary", price: 0, output: 1600, gachaOnly: true },
+];
   { name: "R2-D2", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_job_rewards", shardPrice: 200 },
   { name: "BB-8", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_building_speed", shardPrice: 200 },
   { name: "C-3PO", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_credits", shardPrice: 200 },
@@ -213,6 +239,7 @@ export function findDroidDef(type: TypeId, variant: Variant): DroidDef | undefin
 
 export function findByName(name: string): DroidDef | undefined {
   return ALL_DROIDS.find((d) => d.name === name)
+    || GACHA_DROIDS.find((d) => d.name === name)
     || ICONIC_DROIDS.find((d) => d.name === name)
     || FUSION_ONLY.find((d) => d.name === name);
 }

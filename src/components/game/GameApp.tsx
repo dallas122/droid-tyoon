@@ -1,16 +1,16 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity, ALL_DROIDS, ICONIC_DROIDS, FUSION_ONLY, FUSION_RECIPES, variantMult } from "@/game/catalog";
+import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity, ALL_DROIDS, ICONIC_DROIDS, FUSION_ONLY, FUSION_RECIPES, GACHA_DROIDS, variantMult } from "@/game/catalog";
 import {
   assignJob, buyOffer, buyIconic, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel, buyRebirthAlerts,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, GACHA_COST, GACHA_TEN, GACHA_PITY,
 } from "@/game/sim";
 import { bootGame, commit, getGame, getSaveStatus, hardReset, startLoop, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
 import { unlockAudio, playSfx, getAudioSettings, setSfxVolume, setMusicVolume } from "@/game/sound";
-import type { GameState, TypeId, Rarity } from "@/game/types";
+import type { GameState, TypeId, Rarity, StoredDroid } from "@/game/types";
 
 const VARIANT_COLORS: Record<number, string> = {
   1: "#6b7280",
@@ -92,10 +92,13 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 
 export function GameApp() {
   const game = useSyncExternalStore(subscribe, getGame);
-  const [tab, setTab] = useState<"yard" | "build" | "droids" | "shop" | "shards" | "index">("yard");
-  const tabs = ["yard", "build", "droids", "shop", "shards", "index"] as const;
+  const [tab, setTab] = useState<"work" | "droids" | "shop" | "shards" | "index">("work");
+  const tabs = ["work", "droids", "shop", "shards", "index"] as const;
+  const [workMode, setWorkMode] = useState<"build" | "fuse">("build");
+  const [marketMode, setMarketMode] = useState<"shop" | "pull">("shop");
   const touchX = useRef(0);
   const [menu, setMenu] = useState(false);
+  const [askReset, setAskReset] = useState(false);
   const [audio, setAudio] = useState(getAudioSettings());
   const [toast, setToast] = useState<string | null>(null);
 
@@ -128,7 +131,7 @@ export function GameApp() {
   if (!game) return <div className="flex h-dvh items-center justify-center bg-ink text-paper">Loading...</div>;
 
   return (
-    <div className="fixed inset-0 flex flex-col overflow-hidden bg-ink text-paper" style={{ touchAction: tab === "shop" ? "none" : "auto", overscrollBehavior: "none" }}>
+    <div className="fixed inset-0 flex flex-col overflow-hidden bg-ink text-paper" style={{ touchAction: tab === "shop" && marketMode === "shop" ? "none" : "auto", overscrollBehavior: "none" }}>
       <header className="relative z-50 flex items-center justify-between border-b border-line bg-ink px-3 py-3" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
         <span className="flex items-center gap-2 font-display text-lg">
           <button type="button" aria-label="Settings" className="flex h-9 w-9 flex-col items-center justify-center gap-1 rounded-sm bg-raised" onClick={() => { unlockAudio(); setMenu((v) => !v); }}>
@@ -155,6 +158,30 @@ export function GameApp() {
           <span className="rounded-full bg-raised px-2 py-1 text-xs font-medium text-brass">+{compact(lineRates(game))}/s</span>
         </span>
       </header>
+      {askReset && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-6">
+          <div className="w-full max-w-sm rounded-xl bg-panel p-6 text-center shadow-lg">
+            <p className="text-lg font-semibold text-brass">Reset game?</p>
+            <p className="mt-2 text-sm text-mute">This clears all progress and starts the tutorial again.</p>
+            <div className="mt-5 flex gap-2">
+              <button type="button" className="flex-1 rounded-full bg-raised py-3 text-sm font-semibold" onClick={() => setAskReset(false)}>Cancel</button>
+              <button
+                type="button"
+                className="flex-1 rounded-full bg-rust py-3 text-sm font-semibold text-paper"
+                onClick={() => {
+                  setAskReset(false);
+                  setMenu(false);
+                  setTutorialStep(0);
+                  setTab("work");
+                  hardReset();
+                }}
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {menu && (
         <div className="absolute left-3 z-[70] w-64 rounded-sm border border-line bg-panel p-3 shadow-lg" style={{ top: "calc(4.2rem + env(safe-area-inset-top))" }}>
           <p className="mb-2 text-sm font-medium text-brass">Settings</p>
@@ -169,7 +196,7 @@ export function GameApp() {
           <button
             type="button"
             className="w-full rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper"
-            onClick={() => { if (confirm("Reset all progress?")) { setMenu(false); hardReset(); } }}
+            onClick={() => setAskReset(true)}
           >
             Reset game
           </button>
@@ -224,7 +251,7 @@ export function GameApp() {
         </div>
       )}
       <main
-        className={`flex min-h-0 flex-1 flex-col p-3 ${tab === "shop" || tab === "yard" || tab === "build" ? "overflow-hidden overscroll-none" : "overflow-y-auto"} ${tab === "index" ? "" : "no-scrollbar"}`}
+        className={`flex min-h-0 flex-1 flex-col p-3 ${tab === "shop" || tab === "work" ? "overflow-hidden overscroll-none" : "overflow-y-auto"} ${tab === "index" ? "" : "no-scrollbar"}`}
         style={{ paddingBottom: "calc(10.5rem + env(safe-area-inset-bottom))", WebkitOverflowScrolling: "touch" }}
         onTouchStart={(e) => { touchX.current = e.touches[0]?.clientX ?? 0; }}
         onTouchEnd={(e) => {
@@ -240,10 +267,9 @@ export function GameApp() {
           if (dx > 0 && i > 0) setTab(tabs[i - 1]);
         }}
       >
-        <div className="min-h-0 flex-1 overflow-hidden" style={{ display: tab === "yard" ? "flex" : "none" }}><Yard game={game} /></div>
-        <div className="min-h-0 flex-1 overflow-hidden" style={{ display: tab === "build" ? "flex" : "none" }}><Build game={game} /></div>
+        <div className="min-h-0 flex-1 overflow-hidden" style={{ display: tab === "work" ? "flex" : "none" }}><WorkHub game={game} mode={workMode} onMode={setWorkMode} /></div>
         <div style={{ display: tab === "droids" ? "block" : "none" }}><Droids game={game} /></div>
-        <div className="min-h-0 flex-1 overflow-hidden overscroll-none" style={{ display: tab === "shop" ? "flex" : "none", touchAction: "none" }}><Shop game={game} active={tab === "shop"} /></div>
+        <div className="min-h-0 flex-1 overflow-hidden overscroll-none" style={{ display: tab === "shop" ? "flex" : "none", touchAction: marketMode === "shop" ? "none" : "auto" }}><MarketHub game={game} mode={marketMode} onMode={setMarketMode} active={tab === "shop"} /></div>
         <div style={{ display: tab === "shards" ? "block" : "none" }}><ShardShop game={game} /></div>
         <div style={{ display: tab === "index" ? "block" : "none" }}><Index game={game} /></div>
       </main>
@@ -263,12 +289,12 @@ export function GameApp() {
         {(game.autoTapUntil ?? 0) > Date.now() ? `AUTO ${Math.ceil(((game.autoTapUntil ?? 0) - Date.now()) / 1000)}s` : game.multiTap ? "TAP · multi" : "TAP"}
       </button>
       <nav className="fixed bottom-0 left-0 right-0 flex gap-1 border-t border-line bg-panel/95 px-2 pt-2 backdrop-blur" style={{ paddingBottom: "calc(0.4rem + env(safe-area-inset-bottom))" }}>
-        {(["yard", "build", "droids", "shop", "shards", "index"] as const).map((t) => (
+        {(["work", "droids", "shop", "shards", "index"] as const).map((t) => (
           <button
             key={t}
             type="button"
             onClick={() => setTab(t)}
-            className={`flex-1 rounded-full py-3 text-xs font-medium capitalize ${tab === t ? "bg-steel text-ink" : "text-mute"}`}
+            className={`flex-1 rounded-full py-3 text-[10px] font-medium capitalize ${tab === t ? "bg-steel text-ink" : "text-mute"}`}
           >
             {t}
           </button>
@@ -279,9 +305,69 @@ export function GameApp() {
           step={tutorialStep}
           onNext={() => setTutorialStep((s) => s + 1)}
           onBack={() => setTutorialStep((s) => Math.max(0, s - 1))}
-          onTab={setTab}
+          onTab={(t) => { setTab(t === "yard" ? "work" : t); if (t === "yard") setWorkMode("fuse"); if (t === "build") setWorkMode("build"); }}
           onDone={() => commit(completeTutorial(getGame()))}
         />
+      )}
+    </div>
+  );
+}
+
+function MarketHub({ game, mode, onMode, active }: { game: GameState; mode: "shop" | "pull"; onMode: (m: "shop" | "pull") => void; active: boolean }) {
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+      <div className="mb-2 flex shrink-0 gap-2">
+        <button type="button" className={`flex-1 rounded-full py-2 text-sm font-semibold ${mode === "shop" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => onMode("shop")}>Shop</button>
+        <button type="button" className={`flex-1 rounded-full py-2 text-sm font-semibold ${mode === "pull" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => onMode("pull")}>Pull</button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-hidden" style={{ display: mode === "shop" ? "flex" : "none" }}><Shop game={game} active={active && mode === "shop"} /></div>
+      <div className="min-h-0 flex-1 overflow-y-auto" style={{ display: mode === "pull" ? "block" : "none" }}><Gacha game={game} /></div>
+    </div>
+  );
+}
+
+function Gacha({ game }: { game: GameState }) {
+  const [results, setResults] = useState<StoredDroid[]>([]);
+  const pity = game.gachaPity ?? 0;
+  const pull = (count: 1 | 10) => {
+    const { state, pulls } = gachaPull(getGame(), count);
+    if (!pulls.length) return;
+    playSfx(pulls.some((p) => p.rarity === "legendary") ? "rebirth" : "buy");
+    if (navigator.vibrate) navigator.vibrate(pulls.some((p) => p.rarity === "legendary" || p.rarity === "epic") ? 40 : 18);
+    commit(state);
+    setResults(pulls);
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <h2 className="text-base font-semibold text-brass">Pull</h2>
+      <p className="text-xs text-mute">Spend credits for a random droid from the gacha roster. It goes to storage and still has to be built. These droids never appear on the belt.</p>
+      <Card title="Capsule">
+        <p className="text-sm">Pity {pity}/{GACHA_PITY} · legendary is guaranteed at {GACHA_PITY}</p>
+        <p className="text-xs text-mute">Common 52% · Uncommon 26% · Rare 14% · Epic 6% · Legendary 2%</p>
+        <button type="button" disabled={game.credits < GACHA_COST} className="rounded-full bg-brass py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={() => pull(1)}>
+          Pull 1 · {compact(GACHA_COST)}
+        </button>
+        <button type="button" disabled={game.credits < GACHA_TEN} className="rounded-full bg-steel py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={() => pull(10)}>
+          Pull 10 · {compact(GACHA_TEN)}
+        </button>
+      </Card>
+      {results.length > 0 && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4">
+          <div className="max-h-[80vh] w-full max-w-sm overflow-y-auto rounded-xl bg-panel p-4">
+            <p className="mb-3 text-center text-lg font-semibold text-brass">You pulled</p>
+            <div className="grid grid-cols-2 gap-2">
+              {results.map((d) => (
+                <div key={d.id} className="rounded-sm p-2 text-center text-xs" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33` }}>
+                  <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-12 w-12 rounded-sm object-contain bg-ink" />
+                  <p className="truncate font-medium">{d.name}</p>
+                  <p className="capitalize text-mute">{d.rarity}</p>
+                  <p className="text-brass">{VARIANT_LABELS[d.variant] ?? "Default"}</p>
+                </div>
+              ))}
+            </div>
+            <button type="button" className="mt-4 w-full rounded-full bg-brass py-3 font-bold text-ink" onClick={() => setResults([])}>Close</button>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -338,6 +424,19 @@ function WorkScene({ role, pct, name }: { role: string; pct: number; name?: stri
         <div className="h-full" style={{ width: `${fill}%`, background: accent }} />
       </div>
       <div className="absolute right-2 top-1 text-[10px] text-paper">{Math.round(fill)}%{name ? ` · ${name}` : ""}</div>
+    </div>
+  );
+}
+
+function WorkHub({ game, mode, onMode }: { game: GameState; mode: "build" | "fuse"; onMode: (m: "build" | "fuse") => void }) {
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+      <div className="mb-2 flex shrink-0 gap-2">
+        <button type="button" className={`flex-1 rounded-full py-2 text-sm font-semibold ${mode === "build" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => onMode("build")}>Build</button>
+        <button type="button" className={`flex-1 rounded-full py-2 text-sm font-semibold ${mode === "fuse" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => onMode("fuse")}>Fuse</button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-hidden" style={{ display: mode === "build" ? "flex" : "none" }}><Build game={game} /></div>
+      <div className="min-h-0 flex-1 overflow-hidden" style={{ display: mode === "fuse" ? "flex" : "none" }}><Fuse game={game} /></div>
     </div>
   );
 }
@@ -896,6 +995,18 @@ function Index({ game }: { game: GameState }) {
               <p className="font-medium">{rec.inputs.join(" + ")}</p>
               <p className="text-brass">→ {name}</p>
               <p className="text-xs capitalize text-mute">{def?.rarity ?? ""}</p>
+            </div>
+          );
+        })}
+      </Card>
+      <Card title="Gacha Pool">
+        <p className="text-xs text-mute">These droids only come from Pull. They never appear on the belt.</p>
+        {GACHA_DROIDS.map((d) => {
+          const owned = (game.seen[`${d.type}:${d.name}`] ?? []).length > 0;
+          return (
+            <div key={d.name} className="flex justify-between py-1 text-sm">
+              <span>{d.name} <span className="text-xs capitalize text-mute">{TYPES[d.type].name}</span></span>
+              <span className="text-xs capitalize text-mute">{owned ? d.rarity : "—"}</span>
             </div>
           );
         })}

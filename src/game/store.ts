@@ -191,7 +191,7 @@ export async function bootGame() {
         if (loaded.multiTap === undefined) loaded.multiTap = false;
         if (loaded.autoTapUntil === undefined) loaded.autoTapUntil = 0;
         if (loaded.autoTapReady === undefined) loaded.autoTapReady = 0;
-        if (!loaded.unlockedRecipes) loaded.unlockedRecipes = [];
+        if (loaded.gachaPity === undefined) loaded.gachaPity = 0;
         const away = Math.max(0, (Date.now() - (loaded.lastWall || Date.now())) / 1000);
         try {
           state = applyOffline(loaded as GameState, away);
@@ -240,7 +240,12 @@ export function startLoop() {
 export function hardReset() {
   try { localStorage.removeItem(KEY); } catch {}
   void phoneClear();
-  state = createGame(Math.floor(Math.random() * 1e9) || Date.now());
+  try {
+    state = createGame(Math.floor(Math.random() * 1e9) || Date.now());
+  } catch (err) {
+    console.error("[save] reset failed", err);
+    state = createGame(1);
+  }
   persist(true);
   listeners.forEach((fn) => fn());
 }

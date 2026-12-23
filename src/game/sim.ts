@@ -1,5 +1,5 @@
 import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid } from "./types";
-import { ALL_DROIDS, ICONIC_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, SHOP_OFFERS, rarityBuildTime, variantMult, VARIANT_LABELS, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
+import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, SHOP_OFFERS, rarityBuildTime, variantMult, VARIANT_LABELS, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
 
 export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company = "Droid Tycoon"): GameState {
   const s: GameState = {
@@ -56,6 +56,7 @@ export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company 
     notifiedIconic: false,
     feedback: [],
     eventCooldown: 600 + Math.floor(Math.random() * 300),
+    gachaPity: 0,
   };
   rollRebirthNeed(s);
   fillShop(s);
@@ -101,8 +102,9 @@ export function lineRates(s: GameState) {
   let c = 0;
   for (const d of s.droids) {
     if (d.duty !== "floor") continue;
-    const def = findDroidDef(d.type, d.variant);
-    let out = (def?.output ?? 2) * 0.09;
+    const named = findByName(d.name);
+    const def = named ?? findDroidDef(d.type, d.variant);
+    let out = (named ? named.output * variantMult(d.variant) : def?.output ?? 2) * 0.09;
     if (d.boost === "double_credits" || d.boost === "credits") out *= 2;
     c += out;
   }
@@ -151,6 +153,7 @@ function addShopOffer(s: GameState) {
     if (r <= acc) { rarity = rar; break; }
   }
   const pool = ALL_DROIDS.filter((d) => d.rarity === rarity);
+  if (!pool.length) return;
   const def = pool[Math.floor(rand(s) * pool.length)]!;
   // v2 16%, v3 8%, v4 5%, v5 3%, v6 2%, v7 1%
   const vr = rand(s);
@@ -207,6 +210,63 @@ function fillShop(s: GameState, keep = 8) {
     return need.name === o.name && (o.variant ?? 1) >= (need.variant ?? 1);
   }));
   if (hit && s.rebirthAlerts) s.rebirthPing = `${hit.name} ${VARIANT_LABELS[hit.variant] ?? ""}|${Date.now()}`.trim();
+}
+
+export const GACHA_COST = 25000;
+export const GACHA_TEN = 225000;
+export const GACHA_PITY = 40;
+
+export function gachaPull(prev: GameState, count: 1 | 10): { state: GameState; pulls: StoredDroid[] } {
+  const cost = count === 10 ? GACHA_TEN : GACHA_COST;
+  if (prev.credits < cost) return { state: prev, pulls: [] };
+  const s = structuredClone(prev);
+  s.credits -= cost;
+  s.gachaPity = s.gachaPity ?? 0;
+  const pulls: StoredDroid[] = [];
+  const odds: [Rarity, number][] = [
+    ["legendary", 0.02],
+    ["epic", 0.06],
+    ["rare", 0.14],
+    ["uncommon", 0.26],
+    ["common", 1],
+  ];
+  for (let i = 0; i < count; i++) {
+    s.gachaPity += 1;
+    let rarity: Rarity = "common";
+    if (s.gachaPity >= GACHA_PITY) rarity = "legendary";
+    else {
+      const r = rand(s);
+      let acc = 0;
+      for (const [rar, o] of odds) {
+        acc += o;
+        if (r <= acc) { rarity = rar; break; }
+      }
+    }
+    if (rarity === "legendary") s.gachaPity = 0;
+    const pool = GACHA_DROIDS.filter((d) => d.rarity === rarity);
+    if (!pool.length) continue;
+    const def = pool[Math.floor(rand(s) * pool.length)]!;
+    const vr = rand(s);
+    let variant: Variant = 1;
+    if (vr < 0.01) variant = 7;
+    else if (vr < 0.03) variant = 6;
+    else if (vr < 0.06) variant = 5;
+    else if (vr < 0.11) variant = 4;
+    else if (vr < 0.19) variant = 3;
+    else if (vr < 0.35) variant = 2;
+    const item: StoredDroid = {
+      id: `g${s.serial++}`,
+      type: def.type,
+      variant,
+      rarity: def.rarity,
+      price: 0,
+      name: def.name,
+      boughtAt: Date.now(),
+    };
+    s.storage.push(item);
+    pulls.push(item);
+  }
+  return { state: s, pulls };
 }
 
 export function buyIconic(prev: GameState, name: string): GameState {

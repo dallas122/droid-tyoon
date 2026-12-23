@@ -82,6 +82,7 @@ export type GameState = {
   notifiedIconic: boolean;
   feedback: { text: string; amount: number; at: number }[];
   eventCooldown: number;
+  gachaPity?: number;
 };
 
 export type MiniGame = {
