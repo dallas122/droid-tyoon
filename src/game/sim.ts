@@ -963,8 +963,11 @@ export function step(prev: GameState, dt: number): GameState {
 
 export function applyOffline(prev: GameState, seconds: number): GameState {
   const s = structuredClone(prev);
-  const capped = Math.min(seconds, s.offlineCap ?? 21600);
-  const earned = lineRates(s) * capped * 0.55;
+  const capped = Math.min(Math.max(0, seconds), s.offlineCap ?? 21600);
+  const live = lineRates(s);
+  const eventBoost = s.event?.kind === "credits" ? (s.event.multiplier || 1) : 1;
+  const baseRate = eventBoost > 0 ? live / eventBoost : live;
+  const earned = baseRate * capped * 0.25;
   if (capped > 8) {
     s.credits += earned;
     s.offlineEarned = Math.floor(earned);
