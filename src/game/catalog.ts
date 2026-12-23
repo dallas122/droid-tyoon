@@ -209,6 +209,8 @@ export const GACHA_DROIDS: DroidDef[] = [
   { name: "TITAN-W", type: "building", variant: 1, rarity: "epic", price: 0, output: 510, gachaOnly: true },
   { name: "PRIME-L", type: "building", variant: 1, rarity: "legendary", price: 0, output: 1600, gachaOnly: true },
 ];
+
+export const ICONIC_DROIDS: DroidDef[] = [
   { name: "R2-D2", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_job_rewards", shardPrice: 200 },
   { name: "BB-8", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_building_speed", shardPrice: 200 },
   { name: "C-3PO", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_credits", shardPrice: 200 },
