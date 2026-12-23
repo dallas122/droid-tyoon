@@ -675,20 +675,22 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
     };
   }, [active]);
   useEffect(() => {
-    shopLast = Date.now();
-    const id = window.setInterval(() => {
-      const now = Date.now();
-      const dt = Math.min(0.1, (now - shopLast) / 1000);
+    shopLast = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - shopLast) / 1000);
       shopLast = now;
-      shopScroll += dt * 42;
+      shopScroll += dt * 16;
       if (shopScroll >= 72) {
         shopScroll -= 72;
         const keep = Math.max(8, Math.ceil((beltHeight || 480) / 72) + 3);
         commit(rotateShop(getGame(), keep));
       }
       setY(shopScroll);
-    }, 50);
-    return () => window.clearInterval(id);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, []);
 
   const offers = game.shop.offers;
@@ -868,10 +870,13 @@ function Fuse({ game }: { game: GameState }) {
     if (d.iconic || seen.has(d.id)) return false;
     seen.add(d.id);
     return typeFilter === "all" || d.type === typeFilter;
-  }).sort((a, b) => {
-    if (sortBy === "variant") return b.variant - a.variant;
-    if (sortBy === "rarity") return (rank[b.rarity] ?? 0) - (rank[a.rarity] ?? 0);
-    return a.name.localeCompare(b.name);
+  });
+  const sorted = [...list].sort((a, b) => {
+    let cmp = 0;
+    if (sortBy === "variant") cmp = b.variant - a.variant;
+    else if (sortBy === "rarity") cmp = (rank[b.rarity] ?? 0) - (rank[a.rarity] ?? 0);
+    else cmp = a.name.localeCompare(b.name);
+    return cmp || a.id.localeCompare(b.id);
   });
 
   const select = (id: string) => {
@@ -941,7 +946,7 @@ function Fuse({ game }: { game: GameState }) {
         ))}
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto px-2 pt-2 pb-4">
-        {list.map((d) => {
+        {sorted.map((d) => {
           const picked = slots.includes(d.id);
           return (
             <button

@@ -460,12 +460,20 @@ export function sortDroids(prev: GameState, by: "name" | "output" | "variant" | 
   const s = structuredClone(prev);
   const rank: Record<string, number> = { common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5, iconic: 6 };
   const out = (d: Droid) => (findByName(d.name)?.output ?? 2) * variantMult(d.variant);
+  const seen = new Set<string>();
+  s.droids = s.droids.filter((d) => {
+    if (seen.has(d.id)) return false;
+    seen.add(d.id);
+    return true;
+  });
   s.droids.sort((a, b) => {
     if (a.type !== b.type) return a.type.localeCompare(b.type);
-    if (by === "name") return a.name.localeCompare(b.name);
-    if (by === "variant") return b.variant - a.variant;
-    if (by === "rarity") return (rank[b.rarity] ?? 0) - (rank[a.rarity] ?? 0);
-    return out(b) - out(a);
+    let cmp = 0;
+    if (by === "name") cmp = a.name.localeCompare(b.name);
+    else if (by === "variant") cmp = b.variant - a.variant;
+    else if (by === "rarity") cmp = (rank[b.rarity] ?? 0) - (rank[a.rarity] ?? 0);
+    else cmp = out(b) - out(a);
+    return cmp || a.id.localeCompare(b.id);
   });
   return s;
 }
