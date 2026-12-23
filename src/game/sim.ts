@@ -104,13 +104,13 @@ export function lineRates(s: GameState) {
     if (d.duty !== "floor") continue;
     const named = findByName(d.name);
     const def = named ?? findDroidDef(d.type, d.variant);
-    let out = (named ? named.output * variantMult(d.variant) : def?.output ?? 2) * 0.09;
+    let out = (named ? named.output * variantMult(d.variant) : def?.output ?? 2) * 0.035;
     if (d.boost === "double_credits" || d.boost === "credits") out *= 2;
     c += out;
   }
   c *= 1 + (s.upgrades?.money ?? 0) * 0.03;
   c *= 1 + (s.archive ?? 0) * 0.04;
-  c *= 1 + (s.rebirth ?? 0) * 0.25;
+  c *= 1 + (s.rebirth ?? 0) * 0.12;
   if (s.event?.kind === "credits") c *= s.event.multiplier;
   return c;
 }
@@ -212,37 +212,47 @@ function fillShop(s: GameState, keep = 8) {
   if (hit && s.rebirthAlerts) s.rebirthPing = `${hit.name} ${VARIANT_LABELS[hit.variant] ?? ""}|${Date.now()}`.trim();
 }
 
-export const GACHA_COST = 25000;
-export const GACHA_TEN = 225000;
-export const GACHA_PITY = 40;
+function typeOwned(s: GameState, type: TypeId) {
+  return s.droids.filter((d) => d.type === type).length;
+}
 
-export function gachaPull(prev: GameState, count: 1 | 10): { state: GameState; pulls: StoredDroid[] } {
-  const cost = count === 10 ? GACHA_TEN : GACHA_COST;
+export const GACHA_COST = 75000;
+export const GACHA_FIVE = 340000;
+
+const STORAGE_MAX = 100;
+
+function storageFull(s: GameState) {
+  if (s.storage.length < STORAGE_MAX) return false;
+  s.feedback.push({ text: "Storage full. Build or scrap first.", amount: 0, at: Date.now() });
+  return true;
+}
+
+export function gachaPull(prev: GameState, count: 1 | 5): { state: GameState; pulls: StoredDroid[] } {
+  const cost = count === 5 ? GACHA_FIVE : GACHA_COST;
   if (prev.credits < cost) return { state: prev, pulls: [] };
+  if (prev.storage.length + count > STORAGE_MAX) {
+    const s = structuredClone(prev);
+    s.feedback.push({ text: "Storage full. Build or scrap first.", amount: 0, at: Date.now() });
+    return { state: s, pulls: [] };
+  }
   const s = structuredClone(prev);
   s.credits -= cost;
-  s.gachaPity = s.gachaPity ?? 0;
   const pulls: StoredDroid[] = [];
   const odds: [Rarity, number][] = [
-    ["legendary", 0.02],
-    ["epic", 0.06],
-    ["rare", 0.14],
+    ["legendary", 0.005],
+    ["epic", 0.055],
+    ["rare", 0.13],
     ["uncommon", 0.26],
     ["common", 1],
   ];
   for (let i = 0; i < count; i++) {
-    s.gachaPity += 1;
     let rarity: Rarity = "common";
-    if (s.gachaPity >= GACHA_PITY) rarity = "legendary";
-    else {
-      const r = rand(s);
-      let acc = 0;
-      for (const [rar, o] of odds) {
-        acc += o;
-        if (r <= acc) { rarity = rar; break; }
-      }
+    const r = rand(s);
+    let acc = 0;
+    for (const [rar, o] of odds) {
+      acc += o;
+      if (r <= acc) { rarity = rar; break; }
     }
-    if (rarity === "legendary") s.gachaPity = 0;
     const pool = GACHA_DROIDS.filter((d) => d.rarity === rarity);
     if (!pool.length) continue;
     const def = pool[Math.floor(rand(s) * pool.length)]!;
@@ -275,6 +285,7 @@ export function buyIconic(prev: GameState, name: string): GameState {
   if (!def) return prev;
   const owned = s.droids.some((d) => d.name === name && d.iconic) || s.storage.some((d) => d.name === name && d.iconic);
   if (owned) return prev;
+  if (storageFull(s)) return s;
   const cost = def.shardPrice ?? 200;
   if (s.shards < shardCost(cost)) return prev;
   s.shards -= shardCost(cost);
@@ -296,6 +307,7 @@ export function buyOffer(prev: GameState, offerId: string): GameState {
   const s = structuredClone(prev);
   const offer = s.shop.offers.find((o) => o.id === offerId);
   if (!offer) return prev;
+  if (storageFull(s)) return s;
   if (s.credits < offer.price) return prev;
   s.credits -= offer.price;
   s.storage.push({ ...offer, boughtAt: Date.now() });
@@ -308,6 +320,7 @@ export function startBuild(prev: GameState, storageId: string, station: number):
   const s = structuredClone(prev);
   const item = s.storage.find((x) => x.id === storageId);
   if (!item) return prev;
+  if (typeOwned(s, item.type) >= 20) return prev;
   const maxSlots = s.upgrades.slots ?? 3;
   if (s.builds.length >= maxSlots) return prev;
   const baseOut = ALL_DROIDS.find((d) => d.name === item.name)?.output ?? findDroidDef(item.type, 1)?.output ?? 5;
@@ -352,7 +365,7 @@ export function tapBuild(prev: GameState): GameState {
 
 export function tapAction(prev: GameState): GameState {
   const s = structuredClone(prev);
-  const base = 1 + Math.floor(s.droids.length * 0.15);
+  const base = 1 + Math.floor(s.droids.length * 0.04);
   const bonus = s.tapLevel * 1;
   const amount = (base + bonus) * (s.droids.some((d) => d.boost === "double_tap_power") ? 2 : 1);
   const critChance = Math.min(1, (s.critLevel ?? 0) * 0.05) * (s.droids.some((d) => d.boost === "doubles_critical_chance") ? 2 : 1);
@@ -529,6 +542,7 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
   }
 
   if (s.credits < cost) return prev;
+  if (typeOwned(s, resultType) >= 20) return prev;
   s.credits -= cost;
   for (const id of ids) {
     s.droids = s.droids.filter((d) => d.id !== id);

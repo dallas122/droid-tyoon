@@ -5,7 +5,7 @@ import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity
 import {
   assignJob, buyOffer, buyIconic, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel, buyRebirthAlerts,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, GACHA_COST, GACHA_TEN, GACHA_PITY,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, GACHA_COST, GACHA_FIVE,
 } from "@/game/sim";
 import { bootGame, commit, getGame, getSaveStatus, hardReset, startLoop, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
@@ -132,31 +132,33 @@ export function GameApp() {
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-ink text-paper" style={{ touchAction: tab === "shop" && marketMode === "shop" ? "none" : "auto", overscrollBehavior: "none" }}>
-      <header className="relative z-50 flex items-center justify-between border-b border-line bg-ink px-3 py-3" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
-        <span className="flex items-center gap-2 font-display text-lg">
-          <button type="button" aria-label="Settings" className="flex h-9 w-9 flex-col items-center justify-center gap-1 rounded-sm bg-raised" onClick={() => { unlockAudio(); setMenu((v) => !v); }}>
-            <span className="block h-0.5 w-4 bg-paper" />
-            <span className="block h-0.5 w-4 bg-paper" />
-            <span className="block h-0.5 w-4 bg-paper" />
-          </button>
-          <img src="/icon-only.png" alt="" className="h-7 w-7 rounded-sm object-cover" />
-          Droid Tycoon
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="flex items-center gap-1 rounded-full bg-brass px-2 py-1 text-sm font-bold text-ink shadow-lg">
-            <svg viewBox="0 0 32 32" className="h-6 w-6" aria-label="credits"><circle cx="16" cy="16" r="14" fill="#e2a14a" /><circle cx="16" cy="16" r="10" fill="none" stroke="#0c1020" strokeWidth="2" /><text x="16" y="21" textAnchor="middle" fontSize="14" fontWeight="700" fill="#0c1020">C</text></svg>
+      <header className="relative z-50 border-b border-line bg-ink px-2 py-2" style={{ paddingTop: "calc(0.4rem + env(safe-area-inset-top))" }}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-2 font-display text-base">
+            <button type="button" aria-label="Settings" className="flex h-8 w-8 shrink-0 flex-col items-center justify-center gap-1 rounded-sm bg-raised" onClick={() => { unlockAudio(); setMenu((v) => !v); }}>
+              <span className="block h-0.5 w-4 bg-paper" />
+              <span className="block h-0.5 w-4 bg-paper" />
+              <span className="block h-0.5 w-4 bg-paper" />
+            </button>
+            <img src="/icon-only.png" alt="" className="h-6 w-6 shrink-0 rounded-sm object-cover" />
+            <span className="truncate">Droid Tycoon</span>
+          </span>
+        </div>
+        <div className="mt-2 flex items-center justify-between gap-1">
+          <span className="flex min-w-0 items-center gap-1 rounded-full bg-brass px-2 py-1 text-xs font-bold text-ink">
+            <svg viewBox="0 0 32 32" className="h-4 w-4 shrink-0" aria-label="credits"><circle cx="16" cy="16" r="14" fill="#e2a14a" /><circle cx="16" cy="16" r="10" fill="none" stroke="#0c1020" strokeWidth="2" /><text x="16" y="21" textAnchor="middle" fontSize="14" fontWeight="700" fill="#0c1020">C</text></svg>
             {compact(game.credits)}
           </span>
-          <span className="flex items-center gap-1 rounded-full bg-steel px-2 py-1 text-sm font-bold text-ink shadow-lg">
-            <svg viewBox="0 0 32 32" className="h-6 w-6" aria-label="shards"><path d="M16 3 L26 13 L16 29 L6 13 Z" fill="#7ee0ff" /><path d="M16 3 L16 29 L6 13 Z" fill="#3a9bb5" /></svg>
+          <span className="flex items-center gap-1 rounded-full bg-steel px-2 py-1 text-xs font-bold text-ink">
+            <svg viewBox="0 0 32 32" className="h-4 w-4 shrink-0" aria-label="shards"><path d="M16 3 L26 13 L16 29 L6 13 Z" fill="#7ee0ff" /><path d="M16 3 L16 29 L6 13 Z" fill="#3a9bb5" /></svg>
             {game.shards}
           </span>
-          <span className="flex items-center gap-1 rounded-full bg-violet px-2 py-1 text-sm font-bold text-ink shadow-lg">
-            <svg viewBox="0 0 32 32" className="h-6 w-6" aria-label="chips"><rect x="6" y="6" width="20" height="20" rx="3" fill="#b388ff" /><rect x="12" y="12" width="8" height="8" fill="#0c1020" /><path d="M16 6 V2 M16 30 V26 M6 16 H2 M30 16 H26" stroke="#b388ff" strokeWidth="2" /></svg>
+          <span className="flex items-center gap-1 rounded-full bg-violet px-2 py-1 text-xs font-bold text-ink">
+            <svg viewBox="0 0 32 32" className="h-4 w-4 shrink-0" aria-label="chips"><rect x="6" y="6" width="20" height="20" rx="3" fill="#b388ff" /><rect x="12" y="12" width="8" height="8" fill="#0c1020" /><path d="M16 6 V2 M16 30 V26 M6 16 H2 M30 16 H26" stroke="#b388ff" strokeWidth="2" /></svg>
             {game.chips ?? 0}
           </span>
-          <span className="rounded-full bg-raised px-2 py-1 text-xs font-medium text-brass">+{compact(lineRates(game))}/s</span>
-        </span>
+          <span className="shrink-0 rounded-full bg-raised px-2 py-1 text-[11px] font-medium text-brass">+{compact(lineRates(game))}/s</span>
+        </div>
       </header>
       {askReset && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-6">
@@ -335,8 +337,7 @@ function MarketHub({ game, mode, onMode, active }: { game: GameState; mode: "sho
 
 function Gacha({ game }: { game: GameState }) {
   const [results, setResults] = useState<StoredDroid[]>([]);
-  const pity = game.gachaPity ?? 0;
-  const pull = (count: 1 | 10) => {
+  const pull = (count: 1 | 5) => {
     const { state, pulls } = gachaPull(getGame(), count);
     if (!pulls.length) return;
     playSfx(pulls.some((p) => p.rarity === "legendary") ? "rebirth" : "buy");
@@ -347,16 +348,16 @@ function Gacha({ game }: { game: GameState }) {
   return (
     <div className="flex flex-col gap-3">
       <h2 className="text-base font-semibold text-brass">Pull</h2>
-      <p className="text-xs text-mute">Spend credits for a random droid from the gacha roster. It goes to storage and still has to be built. These droids never appear on the belt.</p>
+      <p className="text-xs text-mute">Spend credits for a random gacha droid. It goes to storage and still has to be built. Storage holds 100.</p>
       <Card title="Capsule">
-        <p className="text-sm">Pity {pity}/{GACHA_PITY} · legendary is guaranteed at {GACHA_PITY}</p>
-        <p className="text-xs text-mute">Common 52% · Uncommon 26% · Rare 14% · Epic 6% · Legendary 2%</p>
-        <button type="button" disabled={game.credits < GACHA_COST} className="rounded-full bg-brass py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={() => pull(1)}>
+        <p className="text-xs text-mute">Common 55% · Uncommon 26% · Rare 13% · Epic 5.5% · Legendary 0.5%</p>
+        <button type="button" disabled={game.credits < GACHA_COST || game.storage.length >= 100} className="rounded-full bg-brass py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={() => pull(1)}>
           Pull 1 · {compact(GACHA_COST)}
         </button>
-        <button type="button" disabled={game.credits < GACHA_TEN} className="rounded-full bg-steel py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={() => pull(10)}>
-          Pull 10 · {compact(GACHA_TEN)}
+        <button type="button" disabled={game.credits < GACHA_FIVE || game.storage.length > 95} className="rounded-full bg-steel py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={() => pull(5)}>
+          Pull 5 · {compact(GACHA_FIVE)}
         </button>
+        {game.storage.length >= 100 && <p className="text-xs text-rust">Storage full. Build or scrap droids first.</p>}
       </Card>
       {results.length > 0 && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4">
@@ -499,6 +500,8 @@ function StationVideo() {
 function Build({ game }: { game: GameState }) {
   const unlocked = Math.min(3, game.upgrades.slots ?? 1);
   const needFor = (i: number) => (i === 1 ? 1 : 3);
+  const [storeFilter, setStoreFilter] = useState<"all" | TypeId>("all");
+  const stored = game.storage.filter((item) => storeFilter === "all" || item.type === storeFilter);
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden">
       <div className="flex items-center justify-between">
@@ -533,14 +536,21 @@ function Build({ game }: { game: GameState }) {
         })}
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
-        <p className="mb-1 text-xs text-mute">Storage · {game.storage.length}</p>
+        <p className="mb-1 text-xs text-mute">Storage · {game.storage.length}/100</p>
+        <div className="mb-1 flex flex-wrap gap-1">
+          {(["all", "battle", "astro", "building"] as const).map((t) => (
+            <button key={t} className={`rounded-full px-2 py-1 text-xs capitalize ${storeFilter === t ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => setStoreFilter(t)}>
+              {t === "building" ? "worker" : t}
+            </button>
+          ))}
+        </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {game.storage.length === 0 && <p className="text-xs text-faint">No droids waiting</p>}
-          {game.storage.map((item) => (
+          {stored.length === 0 && <p className="text-xs text-faint">No droids waiting</p>}
+          {stored.map((item) => (
             <div key={item.id} className="mb-1 flex items-center gap-2 rounded-sm bg-raised px-2 py-2 text-sm">
               <img src={droidPhoto(item.name, item.type)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-contain bg-ink" />
               <span className="min-w-0 flex-1 truncate">{item.name ?? item.type}<br /><span className="text-xs text-mute"><VariantTag v={item.variant} /></span></span>
-              <button className="shrink-0 rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink" onClick={() => { playSfx("build"); commit(startBuild(getGame(), item.id, 0)); }}>Build</button>
+              <button className="shrink-0 rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink disabled:opacity-40" disabled={game.droids.filter((d) => d.type === item.type).length >= 20} onClick={() => { playSfx("build"); commit(startBuild(getGame(), item.id, 0)); }}>Build</button>
               {!item.iconic && <button className="shrink-0 rounded-sm bg-rust px-3 py-2 text-sm font-medium text-paper" onClick={() => commit(scrapStorage(getGame(), item.id))}>Scrap</button>}
             </div>
           ))}
@@ -590,11 +600,11 @@ function Droids({ game }: { game: GameState }) {
           const list = game.droids.filter((d) => section.types.includes(d.type));
           return (
             <div key={section.title} className="rounded-sm bg-raised p-3">
-              <p className="mb-2 text-xs uppercase tracking-wider text-mute">{section.title} · {list.length}</p>
+              <p className="mb-2 text-xs uppercase tracking-wider text-mute">{section.title} · {list.length}/20</p>
               <div className="grid grid-cols-2 gap-2">
               {list.map((d, idx) => {
                 const baseOut = findByName(d.name)?.output ?? findDroidDef(d.type, 1)?.output ?? 2;
-                const perSec = baseOut * variantMult(d.variant) * 0.09 * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
+                const perSec = baseOut * variantMult(d.variant) * 0.035 * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
                 return (
                 <div key={d.id} className="flex flex-col gap-0.5 rounded-sm p-1 text-[11px]" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`, boxShadow: VARIANT_GLOW[d.variant] }}>
                   <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-10 w-10 rounded-sm object-contain bg-ink" />
@@ -686,14 +696,15 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
       <h2 className="mb-2 shrink-0 text-base font-semibold text-brass">Shop</h2>
-      <p className="text-xs text-mute">Conveyor keeps moving · buy before it scrolls off</p>
+      <p className="text-xs text-mute">Conveyor keeps moving · buy before it scrolls off · storage {game.storage.length}/100</p>
+      {game.storage.length >= 100 && <p className="text-xs text-rust">Storage full. Build or scrap droids first.</p>}
       <div ref={beltRef} className="relative min-h-[320px] flex-1 overflow-hidden rounded-xl border border-line/70 bg-panel/80">
         {offers.map((offer, i) => {
           const top = i * ITEM_H - y;
           if (top < -ITEM_H || top > (beltH || 480)) return null;
           const isRebirth = (game.rebirthNeed ?? []).some((n) => n.name === offer.name && offer.variant >= n.variant);
           const baseOut = findByName(offer.name)?.output ?? 2;
-          const perSec = baseOut * variantMult(offer.variant) * 0.09;
+          const perSec = baseOut * variantMult(offer.variant) * 0.035;
           return (
             <button
               key={offer.id}
