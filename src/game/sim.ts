@@ -110,7 +110,7 @@ export function lineRates(s: GameState) {
   }
   c *= 1 + (s.upgrades?.money ?? 0) * 0.03;
   c *= 1 + (s.archive ?? 0) * 0.04;
-  c *= 1 + (s.rebirth ?? 0) * 0.25;
+  c *= 1 + (s.rebirth ?? 0) * 0.12;
   if (s.event?.kind === "credits") c *= s.event.multiplier;
   return c;
 }
