@@ -239,9 +239,10 @@ export function startLoop() {
 
 export function hardReset() {
   try { localStorage.removeItem(KEY); } catch {}
-  void phoneClear();
+  void phoneClear().finally(() => persist(true));
   try {
     state = createGame(Math.floor(Math.random() * 1e9) || Date.now());
+    state.tutorialDone = false;
   } catch (err) {
     console.error("[save] reset failed", err);
     state = createGame(1);

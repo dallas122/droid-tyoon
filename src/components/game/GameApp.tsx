@@ -305,7 +305,14 @@ export function GameApp() {
           step={tutorialStep}
           onNext={() => setTutorialStep((s) => s + 1)}
           onBack={() => setTutorialStep((s) => Math.max(0, s - 1))}
-          onTab={(t) => { setTab(t === "yard" ? "work" : t); if (t === "yard") setWorkMode("fuse"); if (t === "build") setWorkMode("build"); }}
+          onTab={(t) => {
+            if (t === "yard" || t === "build") {
+              setTab("work");
+              setWorkMode(t === "yard" ? "fuse" : "build");
+              return;
+            }
+            setTab(t);
+          }}
           onDone={() => commit(completeTutorial(getGame()))}
         />
       )}
@@ -400,6 +407,7 @@ function Tutorial({ step, onNext, onBack, onTab, onDone }: { step: number; onNex
         <p className="mt-2 text-sm text-mute">{current.body}</p>
         <div className="mt-4 flex gap-2">
           {step > 0 && <Button className="flex-1" onClick={onBack}>Back</Button>}
+          <Button className="flex-1" onClick={onDone}>Skip</Button>
           <Button className="flex-1" variant="primary" onClick={last ? onDone : onNext}>
             {last ? "Start playing" : "Next"}
           </Button>
