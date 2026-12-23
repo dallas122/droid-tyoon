@@ -5,7 +5,7 @@ import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity
 import {
   assignJob, buyOffer, buyIconic, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel, buyRebirthAlerts,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, recallDroid, freeStuckDroids, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, fusionPriceOf, GACHA_COST, GACHA_FIVE,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, recallDroid, freeStuckDroids, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE,
 } from "@/game/sim";
 import { bootGame, commit, getGame, getSaveStatus, hardReset, startLoop, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
@@ -757,13 +757,13 @@ function ShardShop({ game }: { game: GameState }) {
       <p className="text-sm text-mute">{game.shards} shards</p>
       <div className="flex flex-col gap-2">
         <Button disabled={game.shards < 15} onClick={() => commit(buyShardPack(getGame(), "credits_s"))}>
-          Credit pack · 500+ · 15 shards
+          Credit pack · {compact(creditPackAmount("credits_s", game.rebirth))} · 15 shards
         </Button>
         <Button disabled={game.shards < 50} onClick={() => commit(buyShardPack(getGame(), "credits_m"))}>
-          Credit pack · 2500+ · 50 shards
+          Credit pack · {compact(creditPackAmount("credits_m", game.rebirth))} · 50 shards
         </Button>
         <Button disabled={game.shards < 300} onClick={() => commit(buyShardPack(getGame(), "credits_l"))}>
-          Credit pack · 12000+ · 300 shards
+          Credit pack · {compact(creditPackAmount("credits_l", game.rebirth))} · 300 shards
         </Button>
         <Button disabled={game.shards < 800 || (game.builds.length + game.fusionBuilds.length) === 0} onClick={() => commit(buyShardPack(getGame(), "instant"))}>
           Finish all builds · 800 shards
@@ -774,7 +774,7 @@ function ShardShop({ game }: { game: GameState }) {
           </Button>
         )}
         <Button disabled={game.credits < tapCost} onClick={() => commit(buyTapLevel(getGame()))}>
-          Tap level {game.tapLevel} · +{game.tapLevel} per tap · {tapCost} credits
+          Tap level {game.tapLevel} · +{6 + game.tapLevel * 4} base · {tapCost} credits
         </Button>
         <Button disabled={game.shards < critCost || (game.critLevel ?? 0) >= 20} onClick={() => commit(buyCritLevel(getGame()))}>
           Crit chance lv{game.critLevel ?? 0}/20 · {Math.min(100, (game.critLevel ?? 0) * 5)}% · {critCost} shards

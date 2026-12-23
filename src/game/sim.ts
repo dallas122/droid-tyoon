@@ -366,13 +366,13 @@ export function tapBuild(prev: GameState): GameState {
 
 export function tapAction(prev: GameState): GameState {
   const s = structuredClone(prev);
-  const base = 1 + Math.floor(s.droids.length * 0.15);
-  const bonus = s.tapLevel * 1;
-  const amount = (base + bonus) * (s.droids.some((d) => d.boost === "double_tap_power") ? 2 : 1);
+  const base = 6 + s.tapLevel * 4;
+  const progress = 1 + (s.rebirth ?? 0) * 0.55;
+  const amount = Math.floor(base * progress * (s.droids.some((d) => d.boost === "double_tap_power") ? 2 : 1));
   const critChance = Math.min(1, (s.critLevel ?? 0) * 0.05) * (s.droids.some((d) => d.boost === "doubles_critical_chance") ? 2 : 1);
   const isCrit = rand(s) < Math.min(1, critChance);
   const critMult = 1 + (s.critMultLevel ?? 0) * 0.4;
-  const finalAmount = isCrit ? amount * critMult : amount;
+  const finalAmount = isCrit ? Math.floor(amount * critMult * 3) : amount;
   s.credits += finalAmount;
   s.combo = Math.min(20, (s.combo || 0) + 1);
   s.comboTimer = 2.5;
@@ -1005,17 +1005,27 @@ export function clearOfflineNotice(prev: GameState): GameState {
   return s;
 }
 
+export function creditPackAmount(kind: "credits_s" | "credits_m" | "credits_l", rebirth: number) {
+  const r = Math.max(0, rebirth);
+  if (kind === "credits_s") return Math.floor(8_000 * Math.pow(2.5, r));
+  if (kind === "credits_m") return Math.floor(60_000 * Math.pow(2.8, r));
+  return Math.floor(400_000 * Math.pow(3.2, r));
+}
+
 export function buyShardPack(prev: GameState, kind: "credits_s" | "credits_m" | "credits_l" | "instant" | "offline"): GameState {
   const s = structuredClone(prev);
   if (kind === "credits_s") {
+    if (s.shards < 15) return prev;
     s.shards -= 15;
-    s.credits += 500 + s.rebirth * 100;
+    s.credits += creditPackAmount("credits_s", s.rebirth);
   } else if (kind === "credits_m") {
+    if (s.shards < 50) return prev;
     s.shards -= 50;
-    s.credits += 2500 + s.rebirth * 400;
+    s.credits += creditPackAmount("credits_m", s.rebirth);
   } else if (kind === "credits_l") {
+    if (s.shards < 300) return prev;
     s.shards -= 300;
-    s.credits += 12000 + s.rebirth * 1500;
+    s.credits += creditPackAmount("credits_l", s.rebirth);
   } else if (kind === "instant") {
     if (s.builds.length === 0 && s.fusionBuilds.length === 0) return prev;
     s.shards -= 800;
