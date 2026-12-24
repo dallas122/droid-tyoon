@@ -215,14 +215,14 @@ export function lineRates(s: GameState) {
     const named = findByName(d.name);
     const def = named ?? findDroidDef(d.type, d.variant);
     const rarity = d.rarity || named?.rarity || def?.rarity || "common";
-    let out = (named ? named.output * variantIncome(d.variant) : def?.output ?? 2) * rarityIncome(rarity) * 0.44;
+    let out = (named ? named.output * variantIncome(d.variant) : def?.output ?? 2) * rarityIncome(rarity) * 0.22;
     if (named?.gachaOnly) out *= 1.75;
     if (d.boost === "double_credits" || d.boost === "credits") out *= 2;
     c += out;
   }
-  c *= 1 + (s.upgrades?.money ?? 0) * 0.03;
-  c *= 1 + (s.archive ?? 0) * 0.04;
-  c *= 1 + (s.rebirth ?? 0) * 0.12;
+  c *= 1 + (s.upgrades?.money ?? 0) * 0.02;
+  c *= 1 + (s.archive ?? 0) * 0.03;
+  c *= 1 + (s.rebirth ?? 0) * 0.06;
   if (s.event?.kind === "credits") c *= s.event.multiplier;
   const companion = s.droids.find((d) => d.id === s.companion);
   if (companion?.type === "astro") c *= 1.15;
@@ -587,8 +587,8 @@ export function tapBuild(prev: GameState): GameState {
 
 export function tapAction(prev: GameState): GameState {
   const s = structuredClone(prev);
-  const base = 6 + s.tapLevel * 4;
-  const progress = 1 + (s.rebirth ?? 0) * 0.55;
+  const base = 4 + s.tapLevel * 2;
+  const progress = 1 + (s.rebirth ?? 0) * 0.28;
   const amount = Math.floor(base * progress * (s.droids.some((d) => d.boost === "double_tap_power") ? 2 : 1));
   const critChance = Math.min(1, (s.critLevel ?? 0) * 0.05) * (s.droids.some((d) => d.boost === "doubles_critical_chance") ? 2 : 1);
   const isCrit = rand(s) < Math.min(1, critChance);
@@ -1067,6 +1067,7 @@ export function reforge(prev: GameState): GameState {
   s.stats = structuredClone(prev.stats ?? s.stats);
   s.stats!.rebirths = (s.stats!.rebirths ?? 0) + 1;
   s.achievements = [...(prev.achievements ?? [])];
+  s.claimedAchievements = [...(prev.claimedAchievements ?? [])];
   s.ownedIconics = [...(prev.ownedIconics ?? [])];
   s.companion = prev.companion ?? null;
   checkAchievements(s);
@@ -1099,6 +1100,7 @@ export function superRebirth(prev: GameState): GameState {
   s.stats!.superIncome = [...(s.stats!.superIncome ?? []), Math.floor(prev.stats?.periodIncome ?? 0)];
   s.stats!.periodIncome = 0;
   s.achievements = [...(prev.achievements ?? [])];
+  s.claimedAchievements = [...(prev.claimedAchievements ?? [])];
   s.ownedIconics = [...(prev.ownedIconics ?? [])];
   return s;
 }

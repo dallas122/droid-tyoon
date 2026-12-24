@@ -1296,7 +1296,7 @@ function ShardShop({ game }: { game: GameState }) {
           </Button>
         )}
         <Button onClick={() => tryBuy(tapCost, () => commit(buyTapLevel(getGame())), "credits")}>
-          Tap level {game.tapLevel} · +{compact(6 + game.tapLevel * 4)} base · {compact(tapCost)} credits
+          Tap level {game.tapLevel} · +{compact(4 + game.tapLevel * 2)} base · {compact(tapCost)} credits
         </Button>
         <Button disabled={(game.critLevel ?? 0) >= 20} onClick={() => tryBuy(critCost, () => commit(buyCritLevel(getGame())))}>
           Crit chance lv{game.critLevel ?? 0}/20 · {Math.min(100, (game.critLevel ?? 0) * 5)}% · {critCost} shards
@@ -1309,9 +1309,6 @@ function ShardShop({ game }: { game: GameState }) {
         </Button>
         <Button disabled={game.upgrades.shop >= 5} onClick={() => tryBuy(shopCost, () => commit(buyUpgrade(getGame(), "shop")))}>
           Shop boost lv{game.upgrades.shop}/5 · better rarities · {shopCost} shards
-        </Button>
-        <Button disabled={game.rebirthAlerts}>
-          {game.rebirthAlerts ? "Rebirth alerts on" : "Rebirth shop alerts"}
         </Button>
         <Button disabled={game.multiTap} onClick={() => tryBuy(100, () => commit(buyMultiTap(getGame())))}>
           {game.multiTap ? "Multi-finger tap owned" : "Multi-finger tap · 100 shards"}

@@ -194,6 +194,7 @@ export async function bootGame() {
         if (loaded.gachaPity === undefined) loaded.gachaPity = 0;
         if (!loaded.stats) loaded.stats = { lifetimeCredits: 0, periodIncome: 0, superIncome: [], rebirths: loaded.rebirth ?? 0, fusions: 0, missions: 0 };
         if (!loaded.achievements) loaded.achievements = [];
+        if (!loaded.claimedAchievements) loaded.claimedAchievements = [];
         if (!loaded.buildQueue) loaded.buildQueue = [];
         if (!loaded.missionQueue) loaded.missionQueue = [];
         if (!loaded.ownedIconics) loaded.ownedIconics = [];
