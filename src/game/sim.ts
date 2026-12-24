@@ -602,7 +602,7 @@ export function tapAction(prev: GameState): GameState {
   s.comboTimer = 3.2;
   bumpQuest(s, "tap");
   // also speed up any active builds
-  const gain = (0.9 + s.tapLevel * 0.22) * (isCrit ? critMult * 0.45 : 1);
+  const gain = (6 + s.tapLevel * 1.4) * (isCrit ? critMult * 1.6 : 1);
   for (const b of s.builds) b.left = Math.max(0, b.left - gain);
   for (const b of s.fusionBuilds) b.left = Math.max(0, b.left - gain * 0.75);
   const buildNote = (s.builds.length + s.fusionBuilds.length) > 0 ? " +build" : "";
