@@ -516,10 +516,10 @@ function WorkScene({ role, pct, name }: { role: string; pct: number; name?: stri
   const icon = role === "astro" ? "🚀" : role === "battle" ? "💥" : "🔧";
   return (
     <div className="relative h-16 w-full overflow-hidden rounded-sm bg-ink">
-      <div className="absolute inset-y-0 left-0" style={{ width: `${fill}%`, background: `${accent}33` }} />
-      <div className="absolute inset-y-0 left-0 flex items-center gap-2 overflow-hidden px-2" style={{ width: `${Math.max(18, fill)}%` }}>
-        <span className="text-xl" style={{ animation: "workBob 1.2s ease-in-out infinite" }}>🤖</span>
-        <span className="text-lg" style={{ animation: "workBob 1.2s ease-in-out infinite", animationDelay: "0.2s" }}>{icon}</span>
+      <div className="absolute inset-0" style={{ background: `linear-gradient(90deg, ${accent}22, transparent 70%)` }} />
+      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center gap-2 px-2" style={{ animation: "workBob 1.2s ease-in-out infinite" }}>
+        <span className="text-xl">🤖</span>
+        <span className="text-lg">{icon}</span>
       </div>
       <div className="absolute inset-x-2 bottom-1 h-1 overflow-hidden rounded-full bg-raised">
         <div className="h-full" style={{ width: `${fill}%`, background: accent }} />
@@ -652,9 +652,9 @@ function Build({ game }: { game: GameState }) {
   );
 }
 
-function MissionScene({ role, pct }: { role: string; pct: number }) {
-  return <WorkScene role={role} pct={pct} />;
-}
+const MissionScene = React.memo(function MissionScene({ role, pct }: { role: string; pct: number }) {
+  return <WorkScene role={role} pct={Math.round(pct)} />;
+});
 
 function Droids({ game }: { game: GameState }) {
   const total = lineRates(game);
@@ -826,6 +826,7 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
               <img src={droidPhoto(offer.name, offer.type)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover" />
               <div className="flex-1 min-w-0">
                 <div className="truncate">{offer.name}</div>
+                <div className="capitalize text-brass">{offer.type === "astro" ? "Astro" : offer.type === "battle" ? "Battle" : "Worker"}</div>
                 <div><VariantTag v={offer.variant} /> · {offer.rarity}</div>
                 <div className="text-brass">+{perSec.toFixed(1)}/s</div>
               </div>

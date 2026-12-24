@@ -280,14 +280,14 @@ export const SHOP_REROLL_PRICE = 40;
 
 export function rarityBuildTime(rarity: Rarity, variant: Variant, output = 5): number {
   const base: Record<Rarity, number> = {
-    common: 90,
-    uncommon: 240,
-    rare: 720,
-    epic: 1800,
-    legendary: 3600,
-    iconic: 1200,
+    common: 300,
+    uncommon: 900,
+    rare: 2700,
+    epic: 7200,
+    legendary: 14400,
+    iconic: 3600,
   };
-  const variantMultFactor = 1 + (variant - 1) * 0.45;
-  const outputMult = 1 + Math.log10(Math.max(1, output)) * 0.85;
-  return Math.floor((base[rarity] ?? 120) * variantMultFactor * outputMult);
+  const variantMultFactor = 1 + (variant - 1) * 0.55;
+  const outputMult = 1 + Math.log10(Math.max(1, output)) * 1.1;
+  return Math.floor((base[rarity] ?? 300) * variantMultFactor * outputMult);
 }

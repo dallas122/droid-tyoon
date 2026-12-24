@@ -452,7 +452,7 @@ export function scrapStorage(prev: GameState, id: string): GameState {
 export function tapBuild(prev: GameState): GameState {
   const s = structuredClone(prev);
   if (s.builds.length === 0 && s.fusionBuilds.length === 0) return prev;
-  const gain = 1.8 + s.tapLevel * 0.4;
+  const gain = 0.45 + s.tapLevel * 0.1;
   for (const b of s.builds) b.left = Math.max(0, b.left - gain);
   for (const b of s.fusionBuilds) b.left = Math.max(0, b.left - gain * 0.7);
   s.feedback.push({ text: "Build", amount: Math.round(gain), at: Date.now() });
@@ -472,7 +472,7 @@ export function tapAction(prev: GameState): GameState {
   s.combo = Math.min(20, (s.combo || 0) + 1);
   s.comboTimer = 2.5;
   // also speed up any active builds
-  const gain = (2.2 + s.tapLevel * 0.5) * (isCrit ? critMult * 0.5 : 1);
+  const gain = (0.55 + s.tapLevel * 0.12) * (isCrit ? critMult * 0.35 : 1);
   for (const b of s.builds) b.left = Math.max(0, b.left - gain);
   for (const b of s.fusionBuilds) b.left = Math.max(0, b.left - gain * 0.75);
   const buildNote = (s.builds.length + s.fusionBuilds.length) > 0 ? " +build" : "";
@@ -913,6 +913,11 @@ export function reforge(prev: GameState): GameState {
   s.upgrades = { ...prev.upgrades, slots: s.rebirth >= 3 ? 3 : s.rebirth >= 1 ? 2 : 1 };
   s.seen = prev.seen ?? {};
   s.tapLevel = 0;
+  s.critLevel = prev.critLevel ?? 0;
+  s.critMultLevel = prev.critMultLevel ?? 0;
+  s.unlockedRecipes = [...(prev.unlockedRecipes ?? [])];
+  s.multiTap = prev.multiTap ?? false;
+  s.autoTapReady = prev.autoTapReady ?? 0;
   s.seenIntro = true;
   s.tutorialDone = prev.tutorialDone !== false;
   s.rebirthAlerts = prev.rebirthAlerts ?? false;

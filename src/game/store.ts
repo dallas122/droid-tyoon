@@ -226,7 +226,7 @@ export function startLoop() {
     last = now;
     try {
       step(state, dt);
-      if (now - lastPaint > 100) {
+      if (now - lastPaint > 250) {
         lastPaint = now;
         listeners.forEach((fn) => fn());
         persist();
