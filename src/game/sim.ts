@@ -128,6 +128,13 @@ function checkAchievements(s: GameState) {
   if (seen >= 300) grant("dex_300");
 }
 
+export function restoreAchievements(s: GameState): GameState {
+  ensureMeta(s);
+  if (!s.claimedAchievements) s.claimedAchievements = [];
+  checkAchievements(s);
+  return s;
+}
+
 export function claimAchievement(prev: GameState, id: string): GameState {
   const s = structuredClone(prev);
   ensureMeta(s);
@@ -208,6 +215,43 @@ function addDroid(s: GameState, type: TypeId, variant: Variant, name?: string, i
   markSeen(s, type, d.name, variant);
 }
 
+export function companionBonus(d: { type: string; rarity: string; variant: number; iconic?: boolean }) {
+  if (d.iconic) return 1;
+  const rarityScale: Record<string, number> = { common: 1, uncommon: 1.2, rare: 1.45, epic: 1.75, legendary: 2.15 };
+  const base: Record<string, number> = { building: 0.12, astro: 0.1, battle: 0.15 };
+  const variantScale = 1 + (Math.max(1, d.variant) - 1) * 0.08;
+  const amount = (base[d.type] ?? 0.1) * (rarityScale[d.rarity] ?? 1) * variantScale;
+  return 1 + amount;
+}
+
+const ICONIC_TRAITS: Record<string, string> = {
+  double_job_rewards: "Mission rewards x2",
+  double_building_speed: "Build speed x2",
+  double_credits: "Credits x2",
+  shards: "Missions always drop shards",
+  gives_shards_from_jobs: "Missions always drop shards",
+  double_tap_power: "Tap power x2",
+  double_fusion_building_speed: "Fusion builds x2",
+  halves_job_speed: "Missions finish twice as fast",
+  doubles_critical_chance: "Crit chance x2",
+  halves_shop_price: "Shop prices halved",
+};
+
+export function companionLabel(d: { type: string; rarity: string; variant: number; iconic?: boolean; boost?: string; name?: string }) {
+  if (d.iconic) {
+    const trait = ICONIC_TRAITS[d.boost ?? ""] ?? findByName(d.name ?? "")?.boost;
+    return ICONIC_TRAITS[trait ?? ""] ?? "Iconic trait";
+  }
+  const bonus = Math.round((companionBonus(d) - 1) * 100);
+  const kind = d.type === "building" ? "Build speed" : d.type === "astro" ? "Credits" : "Mission pay";
+  return `${kind} +${bonus}%`;
+}
+
+function companionHas(s: GameState, boost: string) {
+  const c = s.droids.find((d) => d.id === s.companion);
+  return !!c?.iconic && c.boost === boost;
+}
+
 export function lineRates(s: GameState) {
   let c = 0;
   for (const d of s.droids) {
@@ -217,7 +261,7 @@ export function lineRates(s: GameState) {
     const rarity = d.rarity || named?.rarity || def?.rarity || "common";
     let out = (named ? named.output * variantIncome(d.variant) : def?.output ?? 2) * rarityIncome(rarity) * 0.22;
     if (named?.gachaOnly) out *= 1.75;
-    if (d.boost === "double_credits" || d.boost === "credits") out *= 2;
+    if (companionHas(s, "double_credits") || d.boost === "credits") out *= 2;
     c += out;
   }
   c *= 1 + (s.upgrades?.money ?? 0) * 0.02;
@@ -225,7 +269,7 @@ export function lineRates(s: GameState) {
   c *= 1 + (s.rebirth ?? 0) * 0.06;
   if (s.event?.kind === "credits") c *= s.event.multiplier;
   const companion = s.droids.find((d) => d.id === s.companion);
-  if (companion?.type === "astro") c *= 1.15;
+  if (companion?.type === "astro") c *= companionBonus(companion);
   return c;
 }
 
@@ -285,9 +329,9 @@ function addShopOffer(s: GameState) {
   const ranges: Partial<Record<Rarity, [number, number]>> = {
     common: tutorial ? [25, 80] : [400, 2_500],
     uncommon: [3_000, 22_000],
-    rare: [28_000, 220_000],
-    epic: [280_000, 2_400_000],
-    legendary: [3_000_000, 40_000_000],
+    rare: [120_000, 1_200_000],
+    epic: [2_000_000, 28_000_000],
+    legendary: [40_000_000, 600_000_000],
   };
   const range = ranges[rarity];
   let base = def.price;
@@ -296,7 +340,7 @@ function addShopOffer(s: GameState) {
     for (const ch of def.name) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
     const curve = (h % 1000) / 999;
     base = Math.floor(range[0] + curve * (range[1] - range[0]));
-    const step = tutorial ? 5 : rarity === "legendary" ? 100_000 : rarity === "epic" ? 10_000 : rarity === "rare" ? 1_000 : 50;
+    const step = tutorial ? 5 : rarity === "legendary" ? 1_000_000 : rarity === "epic" ? 100_000 : rarity === "rare" ? 5_000 : 50;
     base = Math.max(range[0], Math.round(base / step) * step);
   }
   const priced = Math.floor(base * variantMult(variant));
@@ -305,7 +349,7 @@ function addShopOffer(s: GameState) {
     type: def.type,
     variant,
     rarity: def.rarity,
-    price: Math.floor(priced * (s.droids.some((d) => d.boost === "halves_shop_price") ? 0.5 : 1)),
+    price: Math.floor(priced * (companionHas(s, "halves_shop_price") ? 0.5 : 1)),
     name: def.name,
     seq: s.serial,
   });
@@ -338,10 +382,10 @@ function typeOwned(s: GameState, type: TypeId) {
   return s.droids.filter((d) => d.type === type).length;
 }
 
-export const GACHA_COST = 2_500_000;
-export const GACHA_FIVE = 11_000_000;
-export const BELT_COST = 500_000;
-export const BELT_FIVE = 2_200_000;
+export const GACHA_COST = 8_000_000;
+export const GACHA_FIVE = 35_000_000;
+export const BELT_COST = 1_500_000;
+export const BELT_FIVE = 6_500_000;
 export const ICONIC_PULL_COST = 250;
 
 export function beltPullCost(variant: Variant, count: 1 | 5) {
@@ -550,7 +594,7 @@ export function startBuild(prev: GameState, storageId: string, station: number):
   let speed = 1 + (s.rebirth ?? 0) * 0.25;
   if (s.event?.kind === "build") speed *= s.event.multiplier;
   for (const d of s.droids) {
-    if (d.boost === "double_building_speed" || d.boost === "build_speed") speed *= 2;
+    if (companionHas(s, "double_building_speed")) speed *= 2;
   }
   s.builds.push({
     type: item.type,
@@ -589,8 +633,8 @@ export function tapAction(prev: GameState): GameState {
   const s = structuredClone(prev);
   const base = 4 + s.tapLevel * 2;
   const progress = 1 + (s.rebirth ?? 0) * 0.28;
-  const amount = Math.floor(base * progress * (s.droids.some((d) => d.boost === "double_tap_power") ? 2 : 1));
-  const critChance = Math.min(1, (s.critLevel ?? 0) * 0.05) * (s.droids.some((d) => d.boost === "doubles_critical_chance") ? 2 : 1);
+  const amount = Math.floor(base * progress * (companionHas(s, "double_tap_power") ? 2 : 1));
+  const critChance = Math.min(1, (s.critLevel ?? 0) * 0.05) * (companionHas(s, "doubles_critical_chance") ? 2 : 1);
   const isCrit = rand(s) < Math.min(1, critChance);
   const critMult = 1 + (s.critMultLevel ?? 0) * 0.4;
   const combo = Math.min(12, (s.combo || 0) + 1);
@@ -663,7 +707,7 @@ export function upgradeDroid(prev: GameState, id: string): GameState {
   const cost = chipCost(d.variant, d.rarity);
   if ((s.chips ?? 0) < cost) return prev;
   s.chips -= cost;
-  const success = rand(s) < 0.1;
+  const success = rand(s) < 0.15;
   s.upgradeRoll = { name: d.name, success, at: Date.now() };
   if (!success) {
     s.feedback.push({ text: `${d.name} upgrade failed`, amount: cost, at: Date.now() });
@@ -805,7 +849,7 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
     s.droids = s.droids.filter((d) => d.id !== id);
   }
   const total = rarityBuildTime(resultRarity, resultVariant, resultOutput) * 0.6;
-  const fusionSpeed = (s.droids.some((d) => d.boost === "double_fusion_building_speed") ? 2 : 1) * (1 + (s.rebirth ?? 0) * 0.25);
+  const fusionSpeed = (companionHas(s, "double_fusion_building_speed") ? 2 : 1) * (1 + (s.rebirth ?? 0) * 0.25);
   s.fusionBuilds.push({
     type: resultType,
     variant: resultVariant,
@@ -948,9 +992,9 @@ export function assignJob(prev: GameState, droidId: string): GameState {
     building: { title: "Construct", base: 28, shard: 0.12 },
   };
   const role = roles[d.type] ?? { title: "Contract", base: 30, shard: 0.15 };
-  const hasDoubleJob = s.droids.some((x) => x.boost === "double_job_rewards");
-  const hasHalfSpeed = s.droids.some((x) => x.boost === "halves_job_speed");
-  const hasShardJobs = s.droids.some((x) => x.boost === "gives_shards_from_jobs" || x.boost === "shards");
+  const hasDoubleJob = companionHas(s, "double_job_rewards");
+  const hasHalfSpeed = companionHas(s, "halves_job_speed");
+  const hasShardJobs = companionHas(s, "gives_shards_from_jobs") || companionHas(s, "shards");
   const pay = (role.base + Math.floor(rand(s) * 25)) * (hasDoubleJob ? 2 : 1);
   s.jobs.push({
     id: `j${s.serial++}`,
@@ -1066,11 +1110,11 @@ export function reforge(prev: GameState): GameState {
   ensureMeta(s);
   s.stats = structuredClone(prev.stats ?? s.stats);
   s.stats!.rebirths = (s.stats!.rebirths ?? 0) + 1;
-  s.achievements = [...(prev.achievements ?? [])];
-  s.claimedAchievements = [...(prev.claimedAchievements ?? [])];
+  s.achievements = [...new Set([...(prev.achievements ?? []), ...(s.achievements ?? [])])];
+  s.claimedAchievements = [...new Set([...(prev.claimedAchievements ?? [])])];
   s.ownedIconics = [...(prev.ownedIconics ?? [])];
   s.companion = prev.companion ?? null;
-  checkAchievements(s);
+  restoreAchievements(s);
   return s;
 }
 
@@ -1099,9 +1143,10 @@ export function superRebirth(prev: GameState): GameState {
   s.stats = structuredClone(prev.stats ?? s.stats);
   s.stats!.superIncome = [...(s.stats!.superIncome ?? []), Math.floor(prev.stats?.periodIncome ?? 0)];
   s.stats!.periodIncome = 0;
-  s.achievements = [...(prev.achievements ?? [])];
-  s.claimedAchievements = [...(prev.claimedAchievements ?? [])];
+  s.achievements = [...new Set([...(prev.achievements ?? []), ...(s.achievements ?? [])])];
+  s.claimedAchievements = [...new Set([...(prev.claimedAchievements ?? [])])];
   s.ownedIconics = [...(prev.ownedIconics ?? [])];
+  restoreAchievements(s);
   return s;
 }
 
@@ -1128,7 +1173,7 @@ export function step(prev: GameState, dt: number): GameState {
   }
   // builds
   const companion = s.droids.find((d) => d.id === s.companion);
-  const companionBuild = companion?.type === "building" ? 1.2 : 1;
+  const companionBuild = companion?.type === "building" ? companionBonus(companion) : 1;
   for (const b of s.builds) {
     b.left = Math.max(0, b.left - dt * companionBuild);
     if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, false, undefined, b.rarity);
@@ -1168,7 +1213,7 @@ export function step(prev: GameState, dt: number): GameState {
         const rarity = assigned[0]?.rarity ?? "common";
         s.chips = (s.chips ?? 0) + chipRoll(rarity, s);
         const pullDroid = assigned.some((d) => findByName(d?.name ?? "")?.gachaOnly);
-        const shardChance = pullDroid ? 0.8 : m.role === "astro" ? 0.4 : 0.12;
+        const shardChance = companionHas(s, "shards") || companionHas(s, "gives_shards_from_jobs") ? 1 : pullDroid ? 0.8 : m.role === "astro" ? 0.4 : 0.12;
         if (rand(s) < shardChance) s.shards += pullDroid ? 1 + Math.floor(rand(s) * 2) : 1;
       } else {
         s.feedback.push({ text: `${m.title} failed`, amount: 0, at: Date.now() });
@@ -1408,8 +1453,11 @@ export function startMiniGame(prev: GameState, role: TypeId, droidId: string, ti
   if (s.credits < fee) return prev;
   s.credits -= fee;
   const def = findByName(d.name);
-  const reward = Math.floor((def?.output ?? 5) * variantIncome(d.variant) * 12 * (tier === "hard" ? 2.4 : tier === "medium" ? 1.6 : 1) * (s.droids.find((x) => x.id === s.companion)?.type === "battle" ? 1.25 : 1));
-  const total = 40 + d.variant * 8;
+  const companion = s.droids.find((x) => x.id === s.companion);
+  let reward = Math.floor((def?.output ?? 5) * variantIncome(d.variant) * 12 * (tier === "hard" ? 2.4 : tier === "medium" ? 1.6 : 1) * (companion?.type === "battle" && !companion.iconic ? companionBonus(companion) : 1));
+  if (companionHas(s, "double_job_rewards")) reward *= 2;
+  let total = 40 + d.variant * 8;
+  if (companionHas(s, "halves_job_speed")) total = Math.floor(total / 2);
   d.duty = "job";
   s.minigames.push({
     id: `m${s.serial++}`,

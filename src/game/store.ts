@@ -1,4 +1,4 @@
-import { applyOffline, createGame, freeStuckDroids, step } from "./sim";
+import { applyOffline, createGame, freeStuckDroids, step, restoreAchievements } from "./sim";
 import { registerPlugin } from "@capacitor/core";
 import type { GameState } from "./types";
 
@@ -211,6 +211,7 @@ export async function bootGame() {
         }
         console.log("[save] loaded", state.credits, "credits", state.droids?.length, "droids");
         state = freeStuckDroids(state);
+        restoreAchievements(state);
       }
     } else {
       console.log("[save] no save string reached the page");

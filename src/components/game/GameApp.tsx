@@ -5,7 +5,7 @@ import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity
 import {
   assignJob, buyOffer, buyIconic, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel, buyRebirthAlerts,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, recallDroid, freeStuckDroids, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, beltPull, beltPullCost, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, BELT_COST, BELT_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, buyBackIconic, superRebirthPreview, claimAchievement, ACHIEVEMENT_REWARDS,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, recallDroid, freeStuckDroids, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, beltPull, beltPullCost, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, BELT_COST, BELT_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, buyBackIconic, superRebirthPreview, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus,
 } from "@/game/sim";
 import { bootGame, commit, getGame, getSaveStatus, hardReset, startLoop, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
@@ -365,7 +365,7 @@ export function GameApp() {
       {(() => {
         const companion = game.droids.find((d) => d.id === game.companion);
         if (!companion) return null;
-        const boost = companion.type === "building" ? "Build speed +20%" : companion.type === "astro" ? "Credits +15%" : "Mission pay +25%";
+        const boost = companionLabel(companion);
         return (
           <div className="pointer-events-none fixed left-3 z-40 flex items-center gap-2 rounded-full bg-panel/90 px-2 py-1 text-xs shadow-lg" style={{ bottom: "calc(10.2rem + env(safe-area-inset-bottom))" }}>
             <img src={droidPhoto(companion.name, companion.type, companion.rarity)} alt="" className="h-8 w-8 rounded-full object-cover" />
@@ -642,11 +642,11 @@ function Help({ onClose, onWalk }: { onClose: () => void; onWalk: () => void }) 
     { title: "Build", body: "Bought droids wait in storage. Queue them if stations are full. Tapping speeds the build." },
     { title: "Companion", body: "Set one droid as a companion. Worker speeds builds, Astro boosts credits, Battle boosts mission rewards." },
     { title: "Missions", body: "Easy is free. Medium and hard cost credits, pay more, and can fail. Failed missions still return the droid." },
-    { title: "Upgrade chips", body: "Spending chips has a 10% chance to raise the variant. A wheel shows the result." },
+    { title: "Upgrade chips", body: "Spending chips has a 15% chance to raise the variant. A wheel shows the result." },
     { title: "Rebirth", body: "Rebirth alerts are free. Tap the banner to jump to the shop. Super rebirth opens at rebirth 5 and pays more shards the higher you are." },
   ];
   return (
-    <div className="fixed inset-0 z-[75] overflow-y-auto bg-ink/95 p-4" style={{ paddingBottom: "calc(6rem + env(safe-area-inset-bottom))" }}>
+    <div className="fixed inset-0 z-[75] overflow-y-auto bg-ink/95 p-4" style={{ paddingTop: "calc(1.5rem + env(safe-area-inset-top))", paddingBottom: "calc(6rem + env(safe-area-inset-bottom))" }}>
       <div className="mx-auto max-w-md">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-brass">Help</h2>
@@ -685,7 +685,7 @@ function StatsPanel({ game, onClose }: { game: GameState; onClose: () => void })
     dex_150: "150 dex entries",
   };
   return (
-    <div className="fixed inset-0 z-[75] overflow-y-auto bg-ink/95 p-4" style={{ paddingBottom: "calc(6rem + env(safe-area-inset-bottom))" }}>
+    <div className="fixed inset-0 z-[75] overflow-y-auto bg-ink/95 p-4" style={{ paddingTop: "calc(1.5rem + env(safe-area-inset-top))", paddingBottom: "calc(6rem + env(safe-area-inset-bottom))" }}>
       <div className="mx-auto max-w-md">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-brass">Stats</h2>
@@ -718,13 +718,14 @@ function StatsPanel({ game, onClose }: { game: GameState; onClose: () => void })
 }
 
 function UpgradeWheel({ name, success, onDone }: { name: string; success: boolean; onDone: () => void }) {
+  const land = success ? 1080 + 333 : 1080 + 180;
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-6">
       <div className="w-full max-w-sm rounded-xl bg-panel p-6 text-center">
         <p className="text-lg font-semibold text-brass">Upgrade {name}</p>
         <div className="relative mx-auto my-4 h-28 w-28 overflow-hidden rounded-full border-4 border-brass">
-          <div className="absolute inset-0" style={{ background: "conic-gradient(#34d399 0 36deg, #6b7280 36deg 360deg)", animation: "spinWheel 0.8s ease-out" }} />
-          <div className="absolute left-1/2 top-0 h-4 w-1 -translate-x-1/2 bg-paper" />
+          <div className="absolute inset-0" style={{ background: "conic-gradient(#34d399 0 54deg, #6b7280 54deg 360deg)", transform: `rotate(${land}deg)`, transition: "transform 1.1s cubic-bezier(.15,.7,.2,1)" }} />
+          <div className="absolute left-1/2 top-0 z-10 h-4 w-1 -translate-x-1/2 bg-paper" />
         </div>
         <p className="text-sm">{success ? "Success. Variant raised." : "Failed. Chips spent."}</p>
         <button type="button" className="mt-4 w-full rounded-full bg-brass py-3 font-bold text-ink" onClick={onDone}>Close</button>
@@ -1040,11 +1041,15 @@ function Droids({ game }: { game: GameState }) {
   const companion = game.droids.find((d) => d.id === game.companion);
   const missionPreview = (d: Droid) => {
     const def = findByName(d.name);
-    const base = Math.floor((def?.output ?? 5) * variantIncome(d.variant) * 12 * (companion?.type === "battle" ? 1.25 : 1));
+    const pull = !!def?.gachaOnly;
+    const base = Math.floor((def?.output ?? 5) * variantIncome(d.variant) * 12 * (companion?.type === "battle" ? companionBonus(companion) : 1));
+    const chips = chipRange(d.rarity);
+    const shardChance = pull ? 80 : d.type === "astro" ? 40 : 12;
+    const shardAmount = pull ? "1–2" : "1";
     return [
-      { tier: "easy" as const, cost: 0, pay: base, fail: 5 },
-      { tier: "medium" as const, cost: 8000, pay: Math.floor(base * 1.6), fail: 18 },
-      { tier: "hard" as const, cost: 50000, pay: Math.floor(base * 2.4), fail: 35 },
+      { tier: "easy" as const, cost: 0, pay: base, fail: 5, chips, shardChance, shardAmount },
+      { tier: "medium" as const, cost: 8000, pay: Math.floor(base * 1.6), fail: 18, chips, shardChance, shardAmount },
+      { tier: "hard" as const, cost: 50000, pay: Math.floor(base * 2.4), fail: 35, chips, shardChance, shardAmount },
     ];
   };
   return (
@@ -1063,7 +1068,7 @@ function Droids({ game }: { game: GameState }) {
           <div key={m.id} className="mb-2 overflow-hidden rounded-sm bg-raised p-3 text-sm">
             <MissionScene role={m.role} pct={pct} />
             <p className="mt-2">{m.title} · {droid?.name ?? m.role}</p>
-            <p className="text-xs text-mute">{formatTime(m.left)} · pays {compact(m.reward)} · fail {Math.round((m.fail ?? 0) * 100)}%</p>
+            <p className="text-xs text-mute">{formatTime(m.left)} · pays {compact(m.reward)} · chips {chipRange(droid?.rarity ?? "common")} · fail {Math.round((m.fail ?? 0) * 100)}%</p>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink">
               <div className="h-full bg-steel" style={{ width: `${pct}%` }} />
             </div>
@@ -1123,6 +1128,7 @@ function Droids({ game }: { game: GameState }) {
                   <button key={m.tier} className="rounded-sm bg-raised px-3 py-2 text-left text-sm" onClick={() => { playSfx("mission"); commit(startMiniGame(getGame(), selected.type, selected.id, m.tier)); setPicked(null); }}>
                     <span className="capitalize">{m.tier} mission</span>
                     <span className="block text-xs text-mute">Cost {compact(m.cost)} · pays {compact(m.pay)} · fail {m.fail}%</span>
+                    <span className="block text-xs text-mute">Chips {m.chips} · shards {m.shardAmount} at {m.shardChance}%</span>
                   </button>
                 ))}
                 <button className="rounded-sm bg-raised px-3 py-2 text-sm" onClick={() => { commit(queueMission(getGame(), selected.id)); setPicked(null); }}>Queue mission</button>
@@ -1137,7 +1143,7 @@ function Droids({ game }: { game: GameState }) {
                 const roll = getGame().upgradeRoll;
                 if (roll && roll !== before) setWheel({ name: roll.name, success: roll.success });
                 setPicked(null);
-              }}>Upgrade · {chipCost(selected.variant, selected.rarity)} chips · 10% chance</button>
+              }}>Upgrade · {chipCost(selected.variant, selected.rarity)} chips · 15% chance</button>
             )}
             <button className="mb-2 w-full rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper" onClick={() => { setAskSell(selected); setPicked(null); }}>Sell</button>
             <button className="w-full rounded-full bg-raised py-2 text-sm" onClick={() => setPicked(null)}>Close</button>
@@ -1499,7 +1505,7 @@ function Index({ game }: { game: GameState }) {
       </div>
       {page === "achievements" && (
         <Card title="Achievements">
-          <p className="text-xs text-mute">Claim shards when you earn one. Harder goals pay more.</p>
+          <p className="text-xs text-mute">Permanent. Each one is claimed once and stays claimed through rebirth and super rebirth.</p>
           {Object.entries(labels).map(([id, label]) => {
             const earned = (game.achievements ?? []).includes(id);
             const claimed = (game.claimedAchievements ?? []).includes(id);
