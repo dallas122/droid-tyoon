@@ -187,7 +187,8 @@ export function GameApp() {
   const wasDone = useRef(game?.tutorialDone !== false);
   useEffect(() => {
     const open = game?.tutorialDone === false;
-    if (open && wasDone.current) setTutorialStep(0);
+    if (open && wasDone.current) setWalk(0);
+    if (open && walk === null) setWalk(0);
     wasDone.current = !open;
   }, [game?.tutorialDone]);
 
@@ -339,12 +340,13 @@ export function GameApp() {
       )}
       {helpOpen && <Help onClose={() => setHelpOpen(false)} onWalk={() => { setHelpOpen(false); setWalk(0); setTab("shop"); }} />}
       {walk !== null && (
-        <Walkthrough
+        <PlayTutorial
           step={walk}
           game={game}
           onStep={(n) => setWalk(n)}
           onTab={(t) => setTab(t)}
-          onDone={() => setWalk(null)}
+          onWork={(m) => { setTab("work"); setWorkMode(m); }}
+          onDone={() => { setWalk(null); commit(completeTutorial(getGame())); }}
         />
       )}
       <main
@@ -397,7 +399,7 @@ export function GameApp() {
           </button>
         ))}
       </nav>
-      {game && game.tutorialDone === false && (
+      {game && game.tutorialDone === false && walk === null && (
         <Tutorial
           step={tutorialStep}
           onNext={() => setTutorialStep((s) => s + 1)}
@@ -599,6 +601,74 @@ function Help({ onClose, onWalk }: { onClose: () => void; onWalk: () => void }) 
             <p className="mt-1 text-sm text-mute">{t.body}</p>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+function PlayTutorial({ step, game, onStep, onTab, onWork, onDone }: { step: number; game: GameState; onStep: (n: number) => void; onTab: (t: "work" | "droids" | "shop" | "shards" | "index") => void; onWork: (m: "build" | "fuse") => void; onDone: () => void }) {
+  const commons = [...game.storage, ...game.droids].filter((d) => d.rarity === "common").length + game.builds.filter((b) => b.rarity === "common").length;
+  const fused = game.fusionBuilds.length > 0 || game.droids.some((d) => findByName(d.name)?.fusionOnly);
+  const missioned = (game.minigames ?? []).length > 0 || game.droids.some((d) => d.duty === "job");
+  const reborn = (game.rebirth ?? 0) >= 1;
+  const need = (game.rebirthNeed ?? []).map((n) => {
+    const item = typeof n === "string" ? { name: n, variant: 1 } : n;
+    return `${item.name} ${VARIANT_LABELS[item.variant] ?? "Default"}+`;
+  }).join(", ");
+  const steps: { title: string; body: string; progress: string; done: boolean; go: () => void }[] = [
+    {
+      title: "Buy 3 common droids",
+      body: "On the shop belt, buy 3 gray common cards. Tap the TAP button if you need more credits. They go to storage.",
+      progress: `${Math.min(3, commons)} / 3 commons`,
+      done: commons >= 3,
+      go: () => onTab("shop"),
+    },
+    {
+      title: "Build them",
+      body: "Open Work, then Build. Tap Build on each common in storage. Tap the TAP button to speed the stations.",
+      progress: `${Math.min(3, game.droids.filter((d) => d.rarity === "common").length)} / 3 built`,
+      done: game.droids.filter((d) => d.rarity === "common").length >= 3,
+      go: () => onWork("build"),
+    },
+    {
+      title: "First mission",
+      body: "Open Droids. On a finished droid, tap Mission. It leaves the floor, then comes back with credits and chips. Do this before you fuse them away.",
+      progress: missioned ? "Mission sent" : "No mission yet",
+      done: missioned,
+      go: () => onTab("droids"),
+    },
+    {
+      title: "First fusion",
+      body: "Open Work, then Fuse. Pick the 3 commons. Three of the same rarity fuse into a random droid of the next rarity.",
+      progress: fused ? "Fusion started" : "No fusion yet",
+      done: fused,
+      go: () => onWork("fuse"),
+    },
+    {
+      title: "First rebirth",
+      body: `Open Index. Rebirth asks for ${need || "3 commons"} and ${compact(Math.floor(1200 * Math.pow(1.95, game.rebirth)))} credits. Own those droids, then tap Rebirth.`,
+      progress: reborn ? "Rebirth done" : `${compact(game.credits)} credits`,
+      done: reborn,
+      go: () => onTab("index"),
+    },
+  ];
+  const current = steps[Math.min(step, steps.length - 1)];
+  const last = step >= steps.length - 1;
+  useEffect(() => { current.go(); }, [step]);
+  useEffect(() => {
+    if (current.done && step < steps.length - 1) onStep(step + 1);
+    if (current.done && last) onDone();
+  }, [step, current.done]);
+  return (
+    <div className="fixed inset-x-0 z-[70] px-3" style={{ bottom: "calc(5.6rem + env(safe-area-inset-bottom))" }}>
+      <div className="rounded-sm border border-brass bg-panel p-3 text-paper shadow-lg">
+        <p className="text-xs text-mute">Playable tutorial {step + 1} / {steps.length} · {current.progress}</p>
+        <p className="mt-1 font-medium text-brass">{current.title}</p>
+        <p className="mt-1 text-sm text-mute">{current.body}</p>
+        <div className="mt-3 flex gap-2">
+          <button type="button" className="flex-1 rounded-full bg-raised py-2 text-sm" onClick={onDone}>Skip</button>
+          <button type="button" className="flex-1 rounded-full bg-brass py-2 text-sm font-bold text-ink disabled:opacity-40" onClick={() => (last ? onDone() : onStep(step + 1))} disabled={!current.done}>{current.done ? (last ? "Finish" : "Next") : "Do this step"}</button>
+        </div>
       </div>
     </div>
   );
