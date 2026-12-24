@@ -67,6 +67,21 @@ export type GameState = {
   goals: { id: string; text: string; met: boolean }[];
   combo: number;
   comboTimer: number;
+  stats?: {
+    lifetimeCredits: number;
+    periodIncome: number;
+    superIncome: number[];
+    rebirths: number;
+    fusions: number;
+    missions: number;
+  };
+  quests?: { day: string; easy: DailyQuest; medium: DailyQuest; hard: DailyQuest };
+  achievements?: string[];
+  companion?: string | null;
+  buildQueue?: string[];
+  missionQueue?: string[];
+  ownedIconics?: string[];
+  upgradeRoll?: { name: string; success: boolean; at: number } | null;
   milestones: string[];
   event: { kind: "credits" | "shop" | "build" | "shards" | "chips"; left: number; multiplier: number } | null;
   challenge: { text: string; progress: number; goal: number; done: boolean };
@@ -85,6 +100,15 @@ export type GameState = {
   gachaPity?: number;
 };
 
+export type DailyQuest = {
+  id: string;
+  text: string;
+  progress: number;
+  goal: number;
+  done: boolean;
+  reward: string;
+};
+
 export type MiniGame = {
   id: string;
   role: TypeId;
@@ -93,4 +117,6 @@ export type MiniGame = {
   total: number;
   assigned: string[];
   reward: number;
+  fee?: number;
+  fail?: number;
 };

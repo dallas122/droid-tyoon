@@ -5,7 +5,7 @@ import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity
 import {
   assignJob, buyOffer, buyIconic, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel, buyRebirthAlerts,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, recallDroid, freeStuckDroids, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, beltPull, beltPullCost, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, BELT_COST, BELT_FIVE, ICONIC_PULL_COST,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, recallDroid, freeStuckDroids, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, beltPull, beltPullCost, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, BELT_COST, BELT_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, buyBackIconic, superRebirthPreview,
 } from "@/game/sim";
 import { bootGame, commit, getGame, getSaveStatus, hardReset, startLoop, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
@@ -171,7 +171,8 @@ export function GameApp() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [walk, setWalk] = useState<number | null>(null);
   const [audio, setAudio] = useState(getAudioSettings());
-  const [toast, setToast] = useState<string | null>(null);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [wheel, setWheel] = useState<{ name: string; success: boolean } | null>(null);
 
   useEffect(() => {
     enableNotifications();
@@ -269,11 +270,22 @@ export function GameApp() {
           </label>
           <button
             type="button"
-            className="mb-2 w-full rounded-sm bg-steel px-3 py-2 text-sm font-semibold text-ink"
-            onClick={() => { setHelpOpen(true); setMenu(false); }}
+            className="mb-2 w-full rounded-sm bg-raised px-3 py-2 text-sm font-semibold"
+            onClick={() => { setStatsOpen(true); setMenu(false); }}
           >
-            Help
+            Stats and quests
           </button>
+          <button
+            type="button"
+            className="mb-2 w-full rounded-sm bg-raised px-3 py-2 text-sm font-semibold"
+            onClick={() => exportSave()}
+          >
+            Export save
+          </button>
+          <label className="mb-2 block w-full cursor-pointer rounded-sm bg-raised px-3 py-2 text-center text-sm font-semibold">
+            Import save
+            <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => importSave(e.target.files?.[0])} />
+          </label>
           <button
             type="button"
             className="mb-2 w-full rounded-sm bg-brass px-3 py-2 text-sm font-semibold text-ink"
@@ -327,6 +339,7 @@ export function GameApp() {
         @keyframes botShake { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(6px); } }
         @keyframes workBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
         @keyframes buildGrow { 0% { height: 10px; } 100% { height: 40px; } }
+        @keyframes spinWheel { from { transform: rotate(0deg); } to { transform: rotate(1080deg); } }
       `}</style>
       {game.event && (
         <div className="fixed left-4 right-4 z-50 rounded-sm bg-steel px-4 py-2 text-center text-sm text-ink shadow-lg" style={{ top: "calc(4.5rem + env(safe-area-inset-top))" }}>
@@ -334,10 +347,17 @@ export function GameApp() {
         </div>
       )}
       {toast && (
-        <div className="fixed left-4 right-4 z-40 rounded-sm bg-brass px-4 py-3 text-center text-sm font-medium text-ink shadow-lg" style={{ top: game.event ? "calc(7.4rem + env(safe-area-inset-top))" : "calc(4.5rem + env(safe-area-inset-top))" }}>
-          {toast}
+        <button type="button" className="fixed left-4 right-4 z-40 rounded-sm bg-brass px-4 py-3 text-center text-sm font-medium text-ink shadow-lg" style={{ top: game.event ? "calc(7.4rem + env(safe-area-inset-top))" : "calc(4.5rem + env(safe-area-inset-top))" }} onClick={() => { setTab("shop"); setToast(null); }}>
+          {toast} · tap to open shop
+        </button>
+      )}
+      {(game.combo ?? 0) > 1 && (
+        <div className="pointer-events-none fixed right-4 z-50 rounded-full bg-ink/80 px-3 py-1 text-sm font-bold text-brass" style={{ bottom: "calc(10.2rem + env(safe-area-inset-bottom))" }}>
+          Combo x{game.combo}
         </div>
       )}
+      {statsOpen && <StatsPanel game={game} onClose={() => setStatsOpen(false)} />}
+      {wheel && <UpgradeWheel name={wheel.name} success={wheel.success} onDone={() => setWheel(null)} />}
       {helpOpen && <Help onClose={() => setHelpOpen(false)} onWalk={() => { setHelpOpen(false); setWalk(0); setTab("shop"); }} />}
       {walk !== null && (
         <PlayTutorial
@@ -575,17 +595,38 @@ function Gacha({ game }: { game: GameState }) {
   );
 }
 
+function exportSave() {
+  const data = JSON.stringify(getGame(), null, 2);
+  const blob = new Blob([data], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "droid-tycoon-save.json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importSave(file?: File) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const loaded = JSON.parse(String(reader.result));
+      if (!loaded || loaded.credits === undefined) return;
+      commit(loaded);
+    } catch {}
+  };
+  reader.readAsText(file);
+}
+
 function Help({ onClose, onWalk }: { onClose: () => void; onWalk: () => void }) {
   const tips = [
-    { title: "Shop belt", body: "Droids scroll up. Buy before they leave the top. The type is after the name: Battle, Astro, or Worker. The card color is the rarity." },
-    { title: "Build", body: "Bought droids wait in storage. Start one on a station. You begin with 1 station. Rebirth 1 unlocks a second, rebirth 3 unlocks the third. Tapping speeds the build." },
-    { title: "Droids and pay", body: "Built droids earn credits every second on the floor. Higher rarity and higher variant pay more. Pull-only droids pay 1.75x." },
-    { title: "Missions", body: "Send a floor droid on a mission for credits and chips. Pull-only droids have a much higher chance to also drop shards." },
-    { title: "Fuse", body: "Pick 3 droids. A recipe makes a unique droid. Three of the same name and variant raise that variant. Three of the same rarity make a random droid of the next rarity. Bi-Bit is R9 + R9 + EGL." },
-    { title: "Pulls", body: "Capsule pulls are gacha-only droids. Belt pulls are shop droids of a variant you pick. Iconic pulls cost shards and give one you do not own." },
-    { title: "Shards", body: "Shards buy upgrades. Buttons stay pressable. If you are short, the shop tells you how many you need. Tap level resets on rebirth. Other shard buys stay until super rebirth." },
-    { title: "Rebirth", body: "Rebirth asks for specific droids and credits. It boosts earnings and keeps your yard. Super rebirth is a bigger reset that pays more shards." },
-    { title: "Offline", body: "The game keeps earning while it is closed, at a reduced rate. Claim the popup when you return." },
+    { title: "Shop belt", body: "Droids scroll up. Buy before they leave the top. The type is after the name. The card color is the rarity." },
+    { title: "Build", body: "Bought droids wait in storage. Queue them if stations are full. Tapping speeds the build." },
+    { title: "Companion", body: "Set one droid as a companion. Worker speeds builds, Astro boosts credits, Battle boosts mission rewards." },
+    { title: "Missions", body: "Easy is free. Medium and hard cost credits, pay more, and can fail. Failed missions still return the droid." },
+    { title: "Upgrade chips", body: "Spending chips has a 10% chance to raise the variant. A wheel shows the result." },
+    { title: "Rebirth", body: "Rebirth alerts are free. Tap the banner to jump to the shop. Super rebirth opens at rebirth 5 and pays more shards the higher you are." },
   ];
   return (
     <div className="fixed inset-0 z-[75] overflow-y-auto bg-ink/95 p-4" style={{ paddingBottom: "calc(6rem + env(safe-area-inset-bottom))" }}>
@@ -606,6 +647,74 @@ function Help({ onClose, onWalk }: { onClose: () => void; onWalk: () => void }) 
   );
 }
 
+function StatsPanel({ game, onClose }: { game: GameState; onClose: () => void }) {
+  const stats = game.stats ?? { lifetimeCredits: 0, periodIncome: 0, superIncome: [], rebirths: game.rebirth, fusions: 0, missions: 0 };
+  const quests = game.quests;
+  const achievements = game.achievements ?? [];
+  const labels: Record<string, string> = {
+    credits_1k: "Earn 1K credits",
+    credits_100k: "Earn 100K credits",
+    credits_1m: "Earn 1M credits",
+    credits_1b: "Earn 1B credits",
+    fuse_1: "First fusion",
+    fuse_10: "10 fusions",
+    fuse_50: "50 fusions",
+    mission_1: "First mission",
+    mission_25: "25 missions",
+    rebirth_1: "First rebirth",
+    rebirth_10: "10 rebirths",
+    dex_10: "10 dex entries",
+    dex_50: "50 dex entries",
+    dex_150: "150 dex entries",
+  };
+  return (
+    <div className="fixed inset-0 z-[75] overflow-y-auto bg-ink/95 p-4" style={{ paddingBottom: "calc(6rem + env(safe-area-inset-bottom))" }}>
+      <div className="mx-auto max-w-md">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-brass">Stats</h2>
+          <button type="button" className="rounded-full bg-raised px-3 py-1 text-sm" onClick={onClose}>Close</button>
+        </div>
+        <div className="mb-3 rounded-sm bg-panel p-3 text-sm">
+          <p>Lifetime credits {compact(stats.lifetimeCredits)}</p>
+          <p>This run {compact(stats.periodIncome)}</p>
+          <p>Rebirths {stats.rebirths} · current {game.rebirth}</p>
+          <p>Fusions {stats.fusions} · Missions {stats.missions}</p>
+          <p className="mt-2 text-mute">Income by super rebirth</p>
+          {(stats.superIncome ?? []).length === 0 && <p className="text-mute">None yet</p>}
+          {(stats.superIncome ?? []).map((n, i) => <p key={i}>Run {i + 1}: {compact(n)}</p>)}
+        </div>
+        <div className="mb-3 rounded-sm bg-panel p-3">
+          <p className="mb-2 font-medium text-brass">Daily quests</p>
+          {quests ? [quests.easy, quests.medium, quests.hard].map((q) => (
+            <p key={q.id} className="text-sm">{q.done ? "Done" : `${q.progress}/${q.goal}`} · {q.text} · {q.reward}</p>
+          )) : <p className="text-sm text-mute">Quests appear as you play.</p>}
+        </div>
+        <div className="rounded-sm bg-panel p-3">
+          <p className="mb-2 font-medium text-brass">Achievements</p>
+          {Object.entries(labels).map(([id, label]) => (
+            <p key={id} className={`text-sm ${achievements.includes(id) ? "text-brass" : "text-mute"}`}>{achievements.includes(id) ? "✓" : "○"} {label}</p>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function UpgradeWheel({ name, success, onDone }: { name: string; success: boolean; onDone: () => void }) {
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-6">
+      <div className="w-full max-w-sm rounded-xl bg-panel p-6 text-center">
+        <p className="text-lg font-semibold text-brass">Upgrade {name}</p>
+        <div className="relative mx-auto my-4 h-28 w-28 overflow-hidden rounded-full border-4 border-brass">
+          <div className="absolute inset-0" style={{ background: "conic-gradient(#34d399 0 36deg, #6b7280 36deg 360deg)", animation: "spinWheel 0.8s ease-out" }} />
+          <div className="absolute left-1/2 top-0 h-4 w-1 -translate-x-1/2 bg-paper" />
+        </div>
+        <p className="text-sm">{success ? "Success. Variant raised." : "Failed. Chips spent."}</p>
+        <button type="button" className="mt-4 w-full rounded-full bg-brass py-3 font-bold text-ink" onClick={onDone}>Close</button>
+      </div>
+    </div>
+  );
+}
 function PlayTutorial({ step, game, onStep, onTab, onWork, onDone }: { step: number; game: GameState; onStep: (n: number) => void; onTab: (t: "work" | "droids" | "shop" | "shards" | "index") => void; onWork: (m: "build" | "fuse") => void; onDone: () => void }) {
   const commons = [...game.storage, ...game.droids].filter((d) => d.rarity === "common").length + game.builds.filter((b) => b.rarity === "common").length;
   const fused = game.fusionBuilds.length > 0 || game.droids.some((d) => findByName(d.name)?.fusionOnly);
@@ -878,6 +987,7 @@ function Build({ game }: { game: GameState }) {
               <img src={droidPhoto(item.name, item.type, item.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover bg-ink" />
               <span className="min-w-0 flex-1 truncate">{item.name ?? item.type}<br /><span className="text-xs text-mute"><VariantTag v={item.variant} /></span></span>
               <button className="shrink-0 rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink disabled:opacity-40" disabled={game.droids.filter((d) => d.type === item.type).length >= 20} onClick={() => { playSfx("build"); commit(startBuild(getGame(), item.id, 0)); }}>Build</button>
+              <button className="shrink-0 rounded-sm bg-raised px-3 py-2 text-sm font-medium" onClick={() => commit(queueBuild(getGame(), item.id))}>Queue</button>
               {!item.iconic && <button className="shrink-0 rounded-sm bg-rust px-3 py-2 text-sm font-medium text-paper" onClick={() => setAskScrap(item)}>Scrap</button>}
             </div>
           ))}
@@ -906,6 +1016,7 @@ const MissionScene = React.memo(function MissionScene({ role, pct }: { role: str
 function Droids({ game }: { game: GameState }) {
   const total = lineRates(game);
   const [askSell, setAskSell] = useState<Droid | null>(null);
+  const [wheel, setWheel] = useState<{ name: string; success: boolean } | null>(null);
   return (
     <Card title="Droids">
       <p className="text-sm font-medium text-brass">Total +{compact(total)} credits/s</p>
@@ -956,14 +1067,14 @@ function Droids({ game }: { game: GameState }) {
                     <button className="rounded-sm bg-raised px-1 py-0.5 text-[10px]" disabled={idx === list.length - 1} onClick={() => commit(moveDroid(getGame(), d.id, 1))}>down</button>
                   </div>
                   {!d.iconic && d.duty === "floor" && (
-                    <button
-                      className="mt-1 rounded-sm bg-steel px-3 py-2 text-sm font-semibold text-ink disabled:opacity-40"
-                      disabled={(game.minigames ?? []).some((m) => m.role === d.type)}
-                      onClick={() => { playSfx("mission"); commit(startMiniGame(getGame(), d.type, d.id)); }}
-                    >
-                      Mission
-                    </button>
+                    <div className="grid grid-cols-3 gap-1">
+                      <button className="rounded-sm bg-steel py-2 text-[11px] font-semibold text-ink" onClick={() => { playSfx("mission"); commit(startMiniGame(getGame(), d.type, d.id, "easy")); }}>Easy</button>
+                      <button className="rounded-sm bg-brass py-2 text-[11px] font-semibold text-ink" onClick={() => { playSfx("mission"); commit(startMiniGame(getGame(), d.type, d.id, "medium")); }}>Med</button>
+                      <button className="rounded-sm bg-rust py-2 text-[11px] font-semibold text-paper" onClick={() => { playSfx("mission"); commit(startMiniGame(getGame(), d.type, d.id, "hard")); }}>Hard</button>
+                    </div>
                   )}
+                  {d.duty === "floor" && <button className="rounded-sm bg-raised px-3 py-2 text-sm font-semibold" onClick={() => commit(queueMission(getGame(), d.id))}>Queue</button>}
+                  {d.duty === "floor" && <button className={`rounded-sm px-3 py-2 text-sm font-semibold ${game.companion === d.id ? "bg-brass text-ink" : "bg-raised"}`} onClick={() => commit(setCompanion(getGame(), game.companion === d.id ? null : d.id))}>{game.companion === d.id ? "Companion" : "Set companion"}</button>}
                   {d.duty !== "floor" && <span className="text-[10px] text-mute">On mission</span>}
                   {d.duty !== "floor" && (
                     <button className="rounded-sm bg-brass px-3 py-2 text-sm font-semibold text-ink" onClick={() => { playSfx("ui"); commit(recallDroid(getGame(), d.id)); }}>
@@ -974,7 +1085,12 @@ function Droids({ game }: { game: GameState }) {
                     <button
                       className="rounded-sm bg-violet px-3 py-2 text-sm font-semibold text-ink disabled:opacity-40"
                       disabled={(game.chips ?? 0) < chipCost(d.variant, d.rarity)}
-                      onClick={() => commit(upgradeDroid(getGame(), d.id))}
+                      onClick={() => {
+                        const before = getGame().upgradeRoll;
+                        commit(upgradeDroid(getGame(), d.id));
+                        const roll = getGame().upgradeRoll;
+                        if (roll && roll !== before) setWheel({ name: roll.name, success: roll.success });
+                      }}
                     >
                       Up · {chipCost(d.variant, d.rarity)}
                     </button>
@@ -1000,6 +1116,7 @@ function Droids({ game }: { game: GameState }) {
           </div>
         </div>
       )}
+      {wheel && <UpgradeWheel name={wheel.name} success={wheel.success} onDone={() => setWheel(null)} />}
     </Card>
   );
 }
@@ -1154,8 +1271,8 @@ function ShardShop({ game }: { game: GameState }) {
         <Button disabled={game.upgrades.shop >= 5} onClick={() => tryBuy(shopCost, () => commit(buyUpgrade(getGame(), "shop")))}>
           Shop boost lv{game.upgrades.shop}/5 · better rarities · {shopCost} shards
         </Button>
-        <Button disabled={game.rebirthAlerts} onClick={() => tryBuy(125, () => commit(buyRebirthAlerts(getGame())))}>
-          {game.rebirthAlerts ? "Rebirth alerts owned" : "Rebirth shop alerts · 125 shards"}
+        <Button disabled={game.rebirthAlerts}>
+          {game.rebirthAlerts ? "Rebirth alerts on" : "Rebirth shop alerts"}
         </Button>
         <Button disabled={game.multiTap} onClick={() => tryBuy(100, () => commit(buyMultiTap(getGame())))}>
           {game.multiTap ? "Multi-finger tap owned" : "Multi-finger tap · 100 shards"}
@@ -1348,10 +1465,10 @@ function Index({ game }: { game: GameState }) {
         <div className="mt-3 rounded-sm bg-raised p-3 text-sm">
           <p>Super Rebirth</p>
           <p className="text-xs text-mute">
-            Requires rebirth ≥ 10 and 500,000 credits. Shards scale with rebirth level and archive ({game.archive}).
+            Opens at rebirth 5 and 150,000 credits. Pays {compact(superRebirthPreview(game))} shards. Higher rebirths pay more.
           </p>
-          <Button variant="danger" disabled={game.rebirth < 10 || game.credits < 500000} onClick={() => commit(superRebirth(getGame()))}>
-            Super Rebirth
+          <Button variant="danger" disabled={game.rebirth < 5 || game.credits < 150000} onClick={() => commit(superRebirth(getGame()))}>
+            Super Rebirth · {compact(superRebirthPreview(game))} shards
           </Button>
         </div>
         <Button size="sm" disabled={(game.daily.nextAt ?? 0) > Date.now()} onClick={() => commit(claimDaily(getGame()))}>
@@ -1400,11 +1517,15 @@ function Index({ game }: { game: GameState }) {
       </Card>
       <Card title="Iconics">
         {ICONIC_DROIDS.map((d) => {
-          const owned = game.droids.some((x) => x.name === d.name && x.iconic) || (game.seen[`${d.type}:${d.name}`] ?? []).length > 0;
+          const owned = game.droids.some((x) => x.name === d.name && x.iconic) || game.storage.some((x) => x.name === d.name && x.iconic);
+          const unlocked = (game.ownedIconics ?? []).includes(d.name) || (game.seen[`${d.type}:${d.name}`] ?? []).length > 0;
+          const cost = Math.floor((d.price || 200000) * 4);
           return (
-            <div key={d.name} className="flex justify-between py-1 text-sm">
+            <div key={d.name} className="flex items-center justify-between gap-2 py-1 text-sm">
               <span>{d.name} ★</span>
-              <span className="text-xs text-mute">{owned ? d.boost : "—"}</span>
+              {owned ? <span className="text-xs text-brass">{d.boost}</span> : unlocked ? (
+                <button className="rounded-sm bg-steel px-2 py-1 text-xs font-semibold text-ink" onClick={() => commit(buyBackIconic(getGame(), d.name))}>Buy back · {compact(cost)}</button>
+              ) : <span className="text-xs text-mute">Locked</span>}
             </div>
           );
         })}
