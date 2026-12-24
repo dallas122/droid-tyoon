@@ -41,17 +41,85 @@ const RARITY_COLORS: Record<string, string> = {
   iconic: "#fb923c",
 };
 
-function droidPhoto(name?: string, type?: string) {
-  if (!name) return TYPE_ICONS[type ?? "battle"];
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return `/droids/portraits/${slug}.jpg`;
+function droidPhoto(name?: string, type?: string, rarity?: string) {
+  const seed = hashName(name || type || "droid");
+  const bg = RARITY_COLORS[rarity ?? "common"] ?? "#6b7280";
+  const metal = `hsl(${seed % 360} 18% ${28 + (seed % 18)}%)`;
+  const accent = `hsl(${(seed * 7) % 360} 70% 62%)`;
+  const eye = `hsl(${(seed * 13) % 360} 80% 70%)`;
+  const kind = type === "astro" ? 0 : type === "building" ? 1 : 2;
+  const head = 18 + (seed % 10);
+  const bodyW = 28 + (seed % 16);
+  const antenna = seed % 3;
+  const eyes = 1 + (seed % 3);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+    <rect width="80" height="80" rx="8" fill="${bg}"/>
+    <rect x="6" y="6" width="68" height="68" rx="6" fill="${shade(bg, -28)}" opacity="0.35"/>
+    ${kind === 0 ? astroBody(seed, metal, accent, eye, head) : kind === 1 ? workerBody(seed, metal, accent, eye, bodyW) : battleBody(seed, metal, accent, eye, head, bodyW, antenna, eyes)}
+  </svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-const TYPE_ICONS: Record<string, string> = {
-  battle: "/droids/battle.jpg",
-  astro: "/droids/astro.jpg",
-  building: "/droids/building.jpg",
-};
+function hashName(name: string) {
+  let h = 2166136261;
+  for (const ch of name) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+
+function shade(hex: string, amt: number) {
+  const n = hex.replace("#", "");
+  const num = parseInt(n.length === 3 ? n.split("").map((c) => c + c).join("") : n, 16);
+  const c = (i: number) => Math.max(0, Math.min(255, ((num >> i) & 255) + amt));
+  return `#${[16, 8, 0].map((i) => c(i).toString(16).padStart(2, "0")).join("")}`;
+}
+
+function battleBody(seed: number, metal: string, accent: string, eye: string, head: number, bodyW: number, antenna: number, eyes: number) {
+  const arm = seed % 2 ? "gun" : "claw";
+  return `
+    <rect x="${40 - bodyW / 2}" y="34" width="${bodyW}" height="28" rx="5" fill="${metal}" stroke="#111" stroke-width="1.5"/>
+    <rect x="${42 - bodyW / 2}" y="40" width="${bodyW - 8}" height="8" rx="2" fill="${accent}"/>
+    <circle cx="40" cy="${22}" r="${head / 2}" fill="${metal}" stroke="#111" stroke-width="1.5"/>
+    ${eyes === 1 ? `<rect x="33" y="18" width="14" height="6" rx="2" fill="${eye}"/>` : `<circle cx="35" cy="21" r="2.4" fill="${eye}"/><circle cx="45" cy="21" r="2.4" fill="${eye}"/>`}
+    ${antenna ? `<rect x="39" y="6" width="2" height="8" fill="${accent}"/><circle cx="40" cy="6" r="2" fill="${eye}"/>` : ""}
+    <rect x="${40 - bodyW / 2 - 6}" y="38" width="6" height="14" rx="2" fill="${metal}"/>
+    <rect x="${40 + bodyW / 2}" y="38" width="6" height="14" rx="2" fill="${metal}"/>
+    ${arm === "gun" ? `<rect x="${40 + bodyW / 2 + 4}" y="40" width="8" height="3" rx="1" fill="${accent}"/>` : `<circle cx="${40 - bodyW / 2 - 3}" cy="54" r="3" fill="${accent}"/>`}
+    <rect x="${38 - bodyW / 4}" y="60" width="6" height="12" rx="2" fill="${metal}"/>
+    <rect x="${36 + bodyW / 4}" y="60" width="6" height="12" rx="2" fill="${metal}"/>
+  `;
+}
+
+function astroBody(seed: number, metal: string, accent: string, eye: string, head: number) {
+  const dome = 16 + (seed % 8);
+  return `
+    <ellipse cx="40" cy="58" rx="16" ry="8" fill="${shade(metal, -20)}"/>
+    <circle cx="40" cy="42" r="16" fill="${metal}" stroke="#111" stroke-width="1.5"/>
+    <path d="M24 42 A16 16 0 0 1 56 42" fill="${accent}" opacity="0.85"/>
+    <circle cx="40" cy="28" r="${dome / 2}" fill="${metal}" stroke="#111" stroke-width="1.5"/>
+    <circle cx="40" cy="28" r="4" fill="${eye}"/>
+    <rect x="38" y="12" width="4" height="8" rx="1" fill="${accent}"/>
+    <circle cx="40" cy="11" r="2.2" fill="${eye}"/>
+    <rect x="22" y="40" width="8" height="5" rx="2" fill="${accent}"/>
+    <rect x="50" y="40" width="8" height="5" rx="2" fill="${accent}"/>
+    <circle cx="28" cy="62" r="5" fill="${metal}" stroke="#111"/>
+    <circle cx="52" cy="62" r="5" fill="${metal}" stroke="#111"/>
+  `;
+}
+
+function workerBody(seed: number, metal: string, accent: string, eye: string, bodyW: number) {
+  const tool = seed % 3;
+  return `
+    <rect x="${38 - bodyW / 2}" y="32" width="${bodyW + 4}" height="30" rx="4" fill="${metal}" stroke="#111" stroke-width="1.5"/>
+    <rect x="${40 - bodyW / 2}" y="38" width="10" height="8" rx="1" fill="${accent}"/>
+    <rect x="30" y="16" width="20" height="16" rx="3" fill="${metal}" stroke="#111" stroke-width="1.5"/>
+    <rect x="34" y="21" width="12" height="5" rx="1" fill="${eye}"/>
+    <rect x="18" y="36" width="8" height="6" rx="2" fill="${metal}"/>
+    <rect x="54" y="36" width="8" height="6" rx="2" fill="${metal}"/>
+    ${tool === 0 ? `<rect x="60" y="30" width="4" height="16" fill="${accent}"/>` : tool === 1 ? `<path d="M62 34 L70 42 L66 46 L58 38 Z" fill="${accent}"/>` : `<circle cx="64" cy="40" r="5" fill="none" stroke="${accent}" stroke-width="2"/>`}
+    <rect x="30" y="60" width="7" height="12" rx="2" fill="${metal}"/>
+    <rect x="43" y="60" width="7" height="12" rx="2" fill="${metal}"/>
+  `;
+}
 
 function VariantTag({ v }: { v: number }) {
   return (
@@ -452,7 +520,7 @@ function Gacha({ game }: { game: GameState }) {
               <div className="flex h-full items-center" style={{ transform: `translateX(calc(50% - 46px - ${offset}px))`, transition: spinning ? "transform 2.3s cubic-bezier(.12,.72,.12,1)" : "none" }}>
                 {reel.map((d) => (
                   <div key={d.id} className="mx-1 flex h-24 w-[84px] shrink-0 flex-col items-center justify-center rounded-sm p-1 text-[10px]" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}55` }}>
-                    <img src={droidPhoto(d.name, d.type)} alt="" className="h-10 w-10 rounded-sm object-contain bg-ink" />
+                    <img src={droidPhoto(d.name, d.type, d.rarity)} alt="" className="h-10 w-10 rounded-sm object-cover bg-ink" />
                     <span className="mt-1 w-full truncate text-center">{d.name}</span>
                   </div>
                 ))}
@@ -646,7 +714,7 @@ function Build({ game }: { game: GameState }) {
           {stored.length === 0 && <p className="text-xs text-faint">No droids waiting</p>}
           {stored.map((item) => (
             <div key={item.id} className="mb-1 flex items-center gap-2 rounded-sm bg-raised px-2 py-2 text-sm">
-              <img src={droidPhoto(item.name, item.type)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-contain bg-ink" />
+              <img src={droidPhoto(item.name, item.type, item.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover bg-ink" />
               <span className="min-w-0 flex-1 truncate">{item.name ?? item.type}<br /><span className="text-xs text-mute"><VariantTag v={item.variant} /></span></span>
               <button className="shrink-0 rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink disabled:opacity-40" disabled={game.droids.filter((d) => d.type === item.type).length >= 20} onClick={() => { playSfx("build"); commit(startBuild(getGame(), item.id, 0)); }}>Build</button>
               {!item.iconic && <button className="shrink-0 rounded-sm bg-rust px-3 py-2 text-sm font-medium text-paper" onClick={() => commit(scrapStorage(getGame(), item.id))}>Scrap</button>}
@@ -705,7 +773,7 @@ function Droids({ game }: { game: GameState }) {
                 const perSec = baseOut * variantIncome(d.variant) * rarityIncome(d.rarity) * 0.44 * (findByName(d.name)?.gachaOnly ? 1.75 : 1) * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
                 return (
                 <div key={d.id} className="flex flex-col gap-0.5 rounded-sm p-1 text-[11px]" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`, boxShadow: VARIANT_GLOW[d.variant] }}>
-                  <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-10 w-10 rounded-sm object-contain bg-ink" />
+                  <img src={droidPhoto(d.name, d.type, d.rarity)} alt="" className="mx-auto h-10 w-10 rounded-sm object-cover bg-ink" />
                   <span className="truncate font-medium leading-tight">{d.name}</span>
                   <span className="truncate text-[10px] capitalize text-mute">{d.rarity} · <VariantTag v={d.variant} /></span>
                   <span className="truncate text-[10px] text-brass">+{compact(perSec)}/s</span>
@@ -829,7 +897,7 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
                 boxShadow: `0 0 0 1px #000, ${VARIANT_GLOW[offer.variant]}`,
               }}
             >
-              <img src={droidPhoto(offer.name, offer.type)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover" />
+              <img src={droidPhoto(offer.name, offer.type, offer.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover" />
               <div className="flex-1 min-w-0">
                 <div className="truncate">{offer.name} · {offer.type === "astro" ? "Astro" : offer.type === "battle" ? "Battle" : "Worker"}</div>
                 <div><VariantTag v={offer.variant} /> · {offer.rarity}</div>
@@ -986,7 +1054,7 @@ function Fuse({ game }: { game: GameState }) {
           const d = game.droids.find((x) => x.id === id);
           return (
             <div key={i} className="flex min-w-0 flex-1 items-center gap-1 truncate rounded-sm border border-dashed border-line bg-raised p-1 text-center text-[11px]" onClick={() => clear(i)}>
-              {d ? <><img src={droidPhoto(d.name, d.type)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-contain bg-ink" /><span className="truncate">{d.name}<br />{VARIANT_LABELS[d.variant] ?? "Default"}</span></> : `Slot ${i + 1}`}
+              {d ? <><img src={droidPhoto(d.name, d.type, d.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover bg-ink" /><span className="truncate">{d.name}<br />{VARIANT_LABELS[d.variant] ?? "Default"}</span></> : `Slot ${i + 1}`}
             </div>
           );
         })}
@@ -1044,7 +1112,7 @@ function Fuse({ game }: { game: GameState }) {
                 boxShadow: picked ? "inset 0 0 0 2px #e2a14a" : `inset 0 0 0 1px ${RARITY_COLORS[d.rarity] ?? "#6b7280"}55`,
               }}
             >
-              <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-12 w-12 shrink-0 rounded-sm object-contain bg-ink" />
+              <img src={droidPhoto(d.name, d.type, d.rarity)} alt="" className="mx-auto h-12 w-12 shrink-0 rounded-sm object-cover bg-ink" />
               <span className="truncate font-medium leading-tight">{d.name}</span>
               <span className="truncate text-[11px] capitalize text-mute">{d.rarity}</span>
               <span className="truncate text-[11px] text-brass">{VARIANT_LABELS[d.variant] ?? "Default"}</span>
