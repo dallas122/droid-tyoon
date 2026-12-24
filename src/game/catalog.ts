@@ -140,7 +140,7 @@ export const FUSION_ONLY: DroidDef[] = [
   { name: "Quad Sentry", type: "astro", variant: 1, rarity: "common", price: 0, output: 18.0, fusionOnly: true },
   { name: "ZRO-TEC", type: "astro", variant: 1, rarity: "uncommon", price: 0, output: 57.0, fusionOnly: true },
   { name: "SCRP-R", type: "astro", variant: 1, rarity: "rare", price: 0, output: 306.0, fusionOnly: true },
-  { name: "Bi-BIT", type: "astro", variant: 1, rarity: "rare", price: 0, output: 0.0, fusionOnly: true },
+  { name: "BI-BIT", type: "astro", variant: 1, rarity: "rare", price: 0, output: 320.0, fusionOnly: true },
   { name: "QIK-BIT", type: "astro", variant: 1, rarity: "epic", price: 0, output: 750.0, fusionOnly: true },
   { name: "HV-EE", type: "astro", variant: 1, rarity: "epic", price: 0, output: 1350.0, fusionOnly: true },
   { name: "AXI-POD", type: "astro", variant: 1, rarity: "legendary", price: 0, output: 1895.0, fusionOnly: true },
@@ -195,9 +195,9 @@ export function nextRarity(r: Rarity): Rarity | null {
 }
 
 export function findRecipe(names: string[]): string | null {
-  const sorted = [...names].sort();
+  const sorted = [...names].map((n) => n.trim().toLowerCase()).sort();
   for (const rec of FUSION_RECIPES) {
-    if ([...rec.inputs].sort().join("|") === sorted.join("|")) return rec.result;
+    if ([...rec.inputs].map((n) => n.trim().toLowerCase()).sort().join("|") === sorted.join("|")) return rec.result;
   }
   return null;
 }
@@ -259,10 +259,12 @@ export function findDroidDef(type: TypeId, variant: Variant): DroidDef | undefin
 }
 
 export function findByName(name: string): DroidDef | undefined {
-  return ALL_DROIDS.find((d) => d.name === name)
-    || GACHA_DROIDS.find((d) => d.name === name)
-    || ICONIC_DROIDS.find((d) => d.name === name)
-    || FUSION_ONLY.find((d) => d.name === name);
+  const key = name.trim().toLowerCase();
+  const match = (d: DroidDef) => d.name.trim().toLowerCase() === key;
+  return ALL_DROIDS.find(match)
+    || GACHA_DROIDS.find(match)
+    || ICONIC_DROIDS.find(match)
+    || FUSION_ONLY.find(match);
 }
 
 export const SHOP_ODDS: Record<Rarity, number> = {

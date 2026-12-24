@@ -10,7 +10,7 @@ import {
 import { bootGame, commit, getGame, getSaveStatus, hardReset, startLoop, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
 import { unlockAudio, playSfx, getAudioSettings, setSfxVolume, setMusicVolume } from "@/game/sound";
-import type { GameState, TypeId, Rarity, StoredDroid, Variant } from "@/game/types";
+import type { GameState, TypeId, Rarity, StoredDroid, Variant, Droid } from "@/game/types";
 
 const VARIANT_COLORS: Record<number, string> = {
   1: "#6b7280",
@@ -168,6 +168,8 @@ export function GameApp() {
   const touchX = useRef(0);
   const [menu, setMenu] = useState(false);
   const [askReset, setAskReset] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [walk, setWalk] = useState<number | null>(null);
   const [audio, setAudio] = useState(getAudioSettings());
   const [toast, setToast] = useState<string | null>(null);
 
@@ -266,6 +268,20 @@ export function GameApp() {
           </label>
           <button
             type="button"
+            className="mb-2 w-full rounded-sm bg-steel px-3 py-2 text-sm font-semibold text-ink"
+            onClick={() => { setHelpOpen(true); setMenu(false); }}
+          >
+            Help
+          </button>
+          <button
+            type="button"
+            className="mb-2 w-full rounded-sm bg-brass px-3 py-2 text-sm font-semibold text-ink"
+            onClick={() => { setWalk(0); setTab("shop"); setMenu(false); }}
+          >
+            Play walkthrough
+          </button>
+          <button
+            type="button"
             className="w-full rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper"
             onClick={() => setAskReset(true)}
           >
@@ -320,6 +336,16 @@ export function GameApp() {
         <div className="fixed left-4 right-4 z-40 rounded-sm bg-brass px-4 py-3 text-center text-sm font-medium text-ink shadow-lg" style={{ top: game.event ? "calc(7.4rem + env(safe-area-inset-top))" : "calc(4.5rem + env(safe-area-inset-top))" }}>
           {toast}
         </div>
+      )}
+      {helpOpen && <Help onClose={() => setHelpOpen(false)} onWalk={() => { setHelpOpen(false); setWalk(0); setTab("shop"); }} />}
+      {walk !== null && (
+        <Walkthrough
+          step={walk}
+          game={game}
+          onStep={(n) => setWalk(n)}
+          onTab={(t) => setTab(t)}
+          onDone={() => setWalk(null)}
+        />
       )}
       <main
         className={`flex min-h-0 flex-1 flex-col p-3 ${tab === "shop" || tab === "work" ? "overflow-hidden overscroll-none" : "overflow-y-auto"} ${tab === "index" ? "" : "no-scrollbar"}`}
@@ -547,6 +573,70 @@ function Gacha({ game }: { game: GameState }) {
   );
 }
 
+function Help({ onClose, onWalk }: { onClose: () => void; onWalk: () => void }) {
+  const tips = [
+    { title: "Shop belt", body: "Droids scroll up. Buy before they leave the top. The type is after the name: Battle, Astro, or Worker. The card color is the rarity." },
+    { title: "Build", body: "Bought droids wait in storage. Start one on a station. You begin with 1 station. Rebirth 1 unlocks a second, rebirth 3 unlocks the third. Tapping speeds the build." },
+    { title: "Droids and pay", body: "Built droids earn credits every second on the floor. Higher rarity and higher variant pay more. Pull-only droids pay 1.75x." },
+    { title: "Missions", body: "Send a floor droid on a mission for credits and chips. Pull-only droids have a much higher chance to also drop shards." },
+    { title: "Fuse", body: "Pick 3 droids. A recipe makes a unique droid. Three of the same name and variant raise that variant. Three of the same rarity make a random droid of the next rarity. Bi-Bit is R9 + R9 + EGL." },
+    { title: "Pulls", body: "Capsule pulls are gacha-only droids. Belt pulls are shop droids of a variant you pick. Iconic pulls cost shards and give one you do not own." },
+    { title: "Shards", body: "Shards buy upgrades. Buttons stay pressable. If you are short, the shop tells you how many you need. Tap level resets on rebirth. Other shard buys stay until super rebirth." },
+    { title: "Rebirth", body: "Rebirth asks for specific droids and credits. It boosts earnings and keeps your yard. Super rebirth is a bigger reset that pays more shards." },
+    { title: "Offline", body: "The game keeps earning while it is closed, at a reduced rate. Claim the popup when you return." },
+  ];
+  return (
+    <div className="fixed inset-0 z-[75] overflow-y-auto bg-ink/95 p-4" style={{ paddingBottom: "calc(6rem + env(safe-area-inset-bottom))" }}>
+      <div className="mx-auto max-w-md">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-brass">Help</h2>
+          <button type="button" className="rounded-full bg-raised px-3 py-1 text-sm" onClick={onClose}>Close</button>
+        </div>
+        <button type="button" className="mb-3 w-full rounded-full bg-brass py-3 font-bold text-ink" onClick={onWalk}>Play the walkthrough</button>
+        {tips.map((t) => (
+          <div key={t.title} className="mb-2 rounded-sm bg-panel p-3">
+            <p className="font-medium text-brass">{t.title}</p>
+            <p className="mt-1 text-sm text-mute">{t.body}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Walkthrough({ step, game, onStep, onTab, onDone }: { step: number; game: GameState; onStep: (n: number) => void; onTab: (t: "work" | "droids" | "shop" | "shards" | "index") => void; onDone: () => void }) {
+  const steps: { title: string; body: string; tab?: "work" | "droids" | "shop" | "shards" | "index"; done?: boolean }[] = [
+    { title: "Buy a droid", body: "Open the shop belt and tap a droid you can afford. It goes to storage.", tab: "shop", done: game.storage.length > 0 },
+    { title: "Build it", body: "Open Work, then Build. Tap Build on the droid in storage.", tab: "work", done: game.builds.length > 0 || game.droids.length > 0 },
+    { title: "Tap for credits", body: "Press the TAP button. It gives credits and speeds any build.", done: game.credits > 200 || game.combo > 0 },
+    { title: "Check your droids", body: "Open Droids. Finished droids earn every second. You can send one on a mission from here.", tab: "droids" },
+    { title: "Fuse", body: "In Work, switch to Fuse. Pick 3 droids. A recipe, three of the same, or three of the same rarity can fuse.", tab: "work" },
+    { title: "Shards", body: "Open Shards. These upgrades stay after a normal rebirth. Tap level does not.", tab: "shards" },
+    { title: "Index and rebirth", body: "Open Index. It tracks every variant you have built, and rebirth lives here.", tab: "index" },
+  ];
+  const current = steps[Math.min(step, steps.length - 1)];
+  const last = step >= steps.length - 1;
+  useEffect(() => {
+    if (current.tab) onTab(current.tab);
+  }, [step]);
+  useEffect(() => {
+    if (current.done && step < steps.length - 1) onStep(step + 1);
+  }, [step, current.done]);
+  return (
+    <div className="fixed inset-x-0 z-[70] px-3" style={{ bottom: "calc(5.6rem + env(safe-area-inset-bottom))" }}>
+      <div className="rounded-sm border border-brass bg-panel p-3 text-paper shadow-lg">
+        <p className="text-xs text-mute">Walkthrough {step + 1} / {steps.length}</p>
+        <p className="mt-1 font-medium text-brass">{current.title}</p>
+        <p className="mt-1 text-sm text-mute">{current.body}</p>
+        <div className="mt-3 flex gap-2">
+          <button type="button" className="flex-1 rounded-full bg-raised py-2 text-sm" onClick={onDone}>Skip</button>
+          <button type="button" className="flex-1 rounded-full bg-brass py-2 text-sm font-bold text-ink" onClick={() => (last ? onDone() : onStep(step + 1))}>{last ? "Finish" : "Next"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Tutorial({ step, onNext, onBack, onTab, onDone }: { step: number; onNext: () => void; onBack: () => void; onTab: (t: "yard" | "build" | "droids" | "shop" | "shards" | "index") => void; onDone: () => void }) {
   const steps: { title: string; body: string; tab?: "yard" | "build" | "droids" | "shop" | "shards" | "index" }[] = [
     { title: "Welcome to Droid Tycoon", body: "This tour shows how the game works. It runs the first time you play, and again after a full reset. Tap Next to move through each screen." },
@@ -667,6 +757,7 @@ function Build({ game }: { game: GameState }) {
   const unlocked = Math.min(3, game.upgrades.slots ?? 1);
   const needFor = (i: number) => (i === 1 ? 1 : 3);
   const [storeFilter, setStoreFilter] = useState<"all" | TypeId>("all");
+  const [askScrap, setAskScrap] = useState<StoredDroid | null>(null);
   const stored = game.storage.filter((item) => storeFilter === "all" || item.type === storeFilter);
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden">
@@ -717,10 +808,22 @@ function Build({ game }: { game: GameState }) {
               <img src={droidPhoto(item.name, item.type, item.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover bg-ink" />
               <span className="min-w-0 flex-1 truncate">{item.name ?? item.type}<br /><span className="text-xs text-mute"><VariantTag v={item.variant} /></span></span>
               <button className="shrink-0 rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink disabled:opacity-40" disabled={game.droids.filter((d) => d.type === item.type).length >= 20} onClick={() => { playSfx("build"); commit(startBuild(getGame(), item.id, 0)); }}>Build</button>
-              {!item.iconic && <button className="shrink-0 rounded-sm bg-rust px-3 py-2 text-sm font-medium text-paper" onClick={() => commit(scrapStorage(getGame(), item.id))}>Scrap</button>}
+              {!item.iconic && <button className="shrink-0 rounded-sm bg-rust px-3 py-2 text-sm font-medium text-paper" onClick={() => setAskScrap(item)}>Scrap</button>}
             </div>
           ))}
         </div>
+        {askScrap && (
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-6">
+            <div className="w-full max-w-sm rounded-xl bg-panel p-6 text-center">
+              <p className="text-lg font-semibold text-brass">Scrap {askScrap.name}?</p>
+              <p className="mt-2 text-sm text-mute">This sells it for a partial refund. It cannot be undone.</p>
+              <div className="mt-5 flex gap-2">
+                <button type="button" className="flex-1 rounded-full bg-raised py-3 text-sm font-semibold" onClick={() => setAskScrap(null)}>Cancel</button>
+                <button type="button" className="flex-1 rounded-full bg-rust py-3 text-sm font-semibold text-paper" onClick={() => { commit(scrapStorage(getGame(), askScrap.id)); setAskScrap(null); }}>Scrap</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -732,6 +835,7 @@ const MissionScene = React.memo(function MissionScene({ role, pct }: { role: str
 
 function Droids({ game }: { game: GameState }) {
   const total = lineRates(game);
+  const [askSell, setAskSell] = useState<Droid | null>(null);
   return (
     <Card title="Droids">
       <p className="text-sm font-medium text-brass">Total +{compact(total)} credits/s</p>
@@ -805,7 +909,7 @@ function Droids({ game }: { game: GameState }) {
                       Up · {chipCost(d.variant, d.rarity)}
                     </button>
                   )}
-                  <button className="rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper" onClick={() => { playSfx("ui"); commit(sellDroid(getGame(), d.id)); }}>Sell</button>
+                  <button className="rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper" onClick={() => setAskSell(d)}>Sell</button>
                 </div>
                 );
               })}
@@ -814,6 +918,18 @@ function Droids({ game }: { game: GameState }) {
           );
         })}
       </div>
+      {askSell && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-6">
+          <div className="w-full max-w-sm rounded-xl bg-panel p-6 text-center">
+            <p className="text-lg font-semibold text-brass">Sell {askSell.name}?</p>
+            <p className="mt-2 text-sm text-mute">This removes it from your yard for a partial refund.</p>
+            <div className="mt-5 flex gap-2">
+              <button type="button" className="flex-1 rounded-full bg-raised py-3 text-sm font-semibold" onClick={() => setAskSell(null)}>Cancel</button>
+              <button type="button" className="flex-1 rounded-full bg-rust py-3 text-sm font-semibold text-paper" onClick={() => { playSfx("ui"); commit(sellDroid(getGame(), askSell.id)); setAskSell(null); }}>Sell</button>
+            </div>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }
@@ -921,46 +1037,57 @@ function ShardShop({ game }: { game: GameState }) {
   const moneyCost = Math.floor(50 * Math.pow(1.25, game.upgrades.money));
   const shopCost = Math.floor(75 * Math.pow(1.55, game.upgrades.shop));
   const tapCost = Math.floor(80 * Math.pow(1.55, game.tapLevel));
+  const [need, setNeed] = useState("");
+  const tryBuy = (cost: number, run: () => void, currency: "shards" | "credits" = "shards") => {
+    const have = currency === "credits" ? game.credits : game.shards;
+    if (have < cost) {
+      setNeed(`Need ${compact(cost)} ${currency}. You have ${compact(have)}.`);
+      return;
+    }
+    setNeed("");
+    run();
+  };
   return (
     <Card title="Shard Shop">
       <p className="text-sm text-mute">{game.shards} shards</p>
+      {need && <p className="text-sm text-rust">{need}</p>}
       <div className="flex flex-col gap-2">
-        <Button disabled={game.shards < 15} onClick={() => commit(buyShardPack(getGame(), "credits_s"))}>
+        <Button onClick={() => tryBuy(15, () => commit(buyShardPack(getGame(), "credits_s")))}>
           Credit pack · {compact(creditPackAmount("credits_s", game.rebirth))} · 15 shards
         </Button>
-        <Button disabled={game.shards < 50} onClick={() => commit(buyShardPack(getGame(), "credits_m"))}>
+        <Button onClick={() => tryBuy(50, () => commit(buyShardPack(getGame(), "credits_m")))}>
           Credit pack · {compact(creditPackAmount("credits_m", game.rebirth))} · 50 shards
         </Button>
-        <Button disabled={game.shards < 300} onClick={() => commit(buyShardPack(getGame(), "credits_l"))}>
+        <Button onClick={() => tryBuy(300, () => commit(buyShardPack(getGame(), "credits_l")))}>
           Credit pack · {compact(creditPackAmount("credits_l", game.rebirth))} · 300 shards
         </Button>
-        <Button disabled={game.shards < 800 || (game.builds.length + game.fusionBuilds.length) === 0} onClick={() => commit(buyShardPack(getGame(), "instant"))}>
+        <Button disabled={(game.builds.length + game.fusionBuilds.length) === 0} onClick={() => tryBuy(800, () => commit(buyShardPack(getGame(), "instant")))}>
           Finish all builds · 800 shards
         </Button>
         {fusionSlots < 3 && (
-          <Button disabled={game.shards < fusionCost} onClick={() => commit(buyFusionSlots(getGame()))}>
+          <Button onClick={() => tryBuy(fusionCost, () => commit(buyFusionSlots(getGame())))}>
             + Fusion chamber · {fusionCost} shards
           </Button>
         )}
-        <Button disabled={game.credits < tapCost} onClick={() => commit(buyTapLevel(getGame()))}>
+        <Button onClick={() => tryBuy(tapCost, () => commit(buyTapLevel(getGame())), "credits")}>
           Tap level {game.tapLevel} · +{compact(6 + game.tapLevel * 4)} base · {compact(tapCost)} credits
         </Button>
-        <Button disabled={game.shards < critCost || (game.critLevel ?? 0) >= 20} onClick={() => commit(buyCritLevel(getGame()))}>
+        <Button disabled={(game.critLevel ?? 0) >= 20} onClick={() => tryBuy(critCost, () => commit(buyCritLevel(getGame())))}>
           Crit chance lv{game.critLevel ?? 0}/20 · {Math.min(100, (game.critLevel ?? 0) * 5)}% · {critCost} shards
         </Button>
-        <Button disabled={game.shards < critMultCost || (game.critMultLevel ?? 0) >= 10} onClick={() => commit(buyCritMultLevel(getGame()))}>
+        <Button disabled={(game.critMultLevel ?? 0) >= 10} onClick={() => tryBuy(critMultCost, () => commit(buyCritMultLevel(getGame())))}>
           Crit multiplier ×{(1 + (game.critMultLevel ?? 0) * 0.4).toFixed(1)} · {critMultCost} shards
         </Button>
-        <Button disabled={game.shards < moneyCost} onClick={() => commit(buyUpgrade(getGame(), "money"))}>
+        <Button onClick={() => tryBuy(moneyCost, () => commit(buyUpgrade(getGame(), "money")))}>
           Money boost lv{game.upgrades.money} · {moneyCost} shards
         </Button>
-        <Button disabled={game.shards < shopCost || game.upgrades.shop >= 5} onClick={() => commit(buyUpgrade(getGame(), "shop"))}>
+        <Button disabled={game.upgrades.shop >= 5} onClick={() => tryBuy(shopCost, () => commit(buyUpgrade(getGame(), "shop")))}>
           Shop boost lv{game.upgrades.shop}/5 · better rarities · {shopCost} shards
         </Button>
-        <Button disabled={game.rebirthAlerts || game.shards < 125} onClick={() => commit(buyRebirthAlerts(getGame()))}>
+        <Button disabled={game.rebirthAlerts} onClick={() => tryBuy(125, () => commit(buyRebirthAlerts(getGame())))}>
           {game.rebirthAlerts ? "Rebirth alerts owned" : "Rebirth shop alerts · 125 shards"}
         </Button>
-        <Button disabled={game.multiTap || game.shards < 100} onClick={() => commit(buyMultiTap(getGame()))}>
+        <Button disabled={game.multiTap} onClick={() => tryBuy(100, () => commit(buyMultiTap(getGame())))}>
           {game.multiTap ? "Multi-finger tap owned" : "Multi-finger tap · 100 shards"}
         </Button>
         {(() => {
@@ -973,7 +1100,7 @@ function ShardShop({ game }: { game: GameState }) {
               ? `Auto tap ready in ${formatTime(wait)}`
               : "Auto tap · 5 min · 60 shards";
           return (
-            <Button disabled={active || wait > 0 || game.shards < 60} onClick={() => commit(buyAutoTap(getGame()))}>
+            <Button disabled={active || wait > 0} onClick={() => tryBuy(60, () => commit(buyAutoTap(getGame())))}>
               {label}
             </Button>
           );
@@ -990,7 +1117,7 @@ function ShardShop({ game }: { game: GameState }) {
           const offer = nextRecipeOffer(game);
           if (!offer) return <p className="text-sm text-brass">All recipes unlocked</p>;
           return (
-            <Button disabled={game.shards < offer.cost} onClick={() => commit(buyRecipe(getGame()))}>
+            <Button onClick={() => tryBuy(offer.cost, () => commit(buyRecipe(getGame())))}>
               Unlock next {offer.rarity} recipe · {offer.cost} shards
             </Button>
           );
