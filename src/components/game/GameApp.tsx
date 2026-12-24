@@ -171,6 +171,7 @@ export function GameApp() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [walk, setWalk] = useState<number | null>(null);
   const [audio, setAudio] = useState(getAudioSettings());
+  const [toast, setToast] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [wheel, setWheel] = useState<{ name: string; success: boolean } | null>(null);
 

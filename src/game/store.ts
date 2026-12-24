@@ -192,6 +192,16 @@ export async function bootGame() {
         if (loaded.autoTapUntil === undefined) loaded.autoTapUntil = 0;
         if (loaded.autoTapReady === undefined) loaded.autoTapReady = 0;
         if (loaded.gachaPity === undefined) loaded.gachaPity = 0;
+        if (!loaded.stats) loaded.stats = { lifetimeCredits: 0, periodIncome: 0, superIncome: [], rebirths: loaded.rebirth ?? 0, fusions: 0, missions: 0 };
+        if (!loaded.achievements) loaded.achievements = [];
+        if (!loaded.buildQueue) loaded.buildQueue = [];
+        if (!loaded.missionQueue) loaded.missionQueue = [];
+        if (!loaded.ownedIconics) loaded.ownedIconics = [];
+        if (loaded.companion === undefined) loaded.companion = null;
+        if (!loaded.feedback) loaded.feedback = [];
+        if (!loaded.rebirthNeed) loaded.rebirthNeed = [];
+        if (loaded.combo === undefined) loaded.combo = 0;
+        if (loaded.comboTimer === undefined) loaded.comboTimer = 0;
         const away = Math.max(0, (Date.now() - (loaded.lastWall || Date.now())) / 1000);
         try {
           state = applyOffline(loaded as GameState, away);
