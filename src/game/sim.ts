@@ -133,41 +133,45 @@ function rollIconic(s: GameState) {
 }
 
 function addShopOffer(s: GameState) {
-  const r = rand(s);
+  const tutorial = s.tutorialDone === false;
   let rarity: Rarity = "common";
-  let acc = 0;
-  const odds = { ...SHOP_ODDS };
-  const shopLv = Math.min(5, s.upgrades?.shop ?? 0);
-  if (shopLv > 0) {
-    odds.uncommon = 0.23 + shopLv * 0.006;
-    odds.rare = 0.12 + shopLv * 0.004;
-    odds.epic = 0.08 + shopLv * 0.004;
-    odds.legendary = 0.01 + shopLv * 0.005;
-    odds.common = Math.max(0.3, 1 - odds.uncommon - odds.rare - odds.epic - odds.legendary);
-  }
-  if (s.event?.kind === "shop") {
-    odds.rare *= 1.6;
-    odds.epic *= 1.8;
-    odds.legendary *= 2.2;
-  }
-  for (const [rar, o] of Object.entries(odds) as [Rarity, number][]) {
-    acc += o;
-    if (r <= acc) { rarity = rar; break; }
+  if (!tutorial) {
+    const r = rand(s);
+    let acc = 0;
+    const odds = { ...SHOP_ODDS };
+    const shopLv = Math.min(5, s.upgrades?.shop ?? 0);
+    if (shopLv > 0) {
+      odds.uncommon = 0.23 + shopLv * 0.006;
+      odds.rare = 0.12 + shopLv * 0.004;
+      odds.epic = 0.08 + shopLv * 0.004;
+      odds.legendary = 0.01 + shopLv * 0.005;
+      odds.common = Math.max(0.3, 1 - odds.uncommon - odds.rare - odds.epic - odds.legendary);
+    }
+    if (s.event?.kind === "shop") {
+      odds.rare *= 1.6;
+      odds.epic *= 1.8;
+      odds.legendary *= 2.2;
+    }
+    for (const [rar, o] of Object.entries(odds) as [Rarity, number][]) {
+      acc += o;
+      if (r <= acc) { rarity = rar; break; }
+    }
   }
   const pool = ALL_DROIDS.filter((d) => d.rarity === rarity);
   if (!pool.length) return;
   const def = pool[Math.floor(rand(s) * pool.length)]!;
-  // v2 16%, v3 8%, v4 5%, v5 3%, v6 2%, v7 1%
-  const vr = rand(s);
   let variant: Variant = 1;
-  if (vr < 0.01) variant = 7;
-  else if (vr < 0.03) variant = 6;
-  else if (vr < 0.06) variant = 5;
-  else if (vr < 0.11) variant = 4;
-  else if (vr < 0.19) variant = 3;
-  else if (vr < 0.35) variant = 2;
+  if (!tutorial) {
+    const vr = rand(s);
+    if (vr < 0.01) variant = 7;
+    else if (vr < 0.03) variant = 6;
+    else if (vr < 0.06) variant = 5;
+    else if (vr < 0.11) variant = 4;
+    else if (vr < 0.19) variant = 3;
+    else if (vr < 0.35) variant = 2;
+  }
   const ranges: Partial<Record<Rarity, [number, number]>> = {
-    common: [400, 2_500],
+    common: tutorial ? [25, 80] : [400, 2_500],
     uncommon: [3_000, 22_000],
     rare: [28_000, 220_000],
     epic: [280_000, 2_400_000],
@@ -180,7 +184,7 @@ function addShopOffer(s: GameState) {
     for (const ch of def.name) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
     const curve = (h % 1000) / 999;
     base = Math.floor(range[0] + curve * (range[1] - range[0]));
-    const step = rarity === "legendary" ? 100_000 : rarity === "epic" ? 10_000 : rarity === "rare" ? 1_000 : 50;
+    const step = tutorial ? 5 : rarity === "legendary" ? 100_000 : rarity === "epic" ? 10_000 : rarity === "rare" ? 1_000 : 50;
     base = Math.max(range[0], Math.round(base / step) * step);
   }
   const priced = Math.floor(base * variantMult(variant));
@@ -206,6 +210,9 @@ function addShopOffer(s: GameState) {
 
 
 function fillShop(s: GameState, keep = 8) {
+  if (s.tutorialDone === false) {
+    s.shop.offers = s.shop.offers.filter((o) => o.rarity === "common" && o.price <= 100);
+  }
   while (s.shop.offers.length < keep) addShopOffer(s);
   while (s.shop.offers.length > keep) s.shop.offers.pop();
   const hit = s.shop.offers.find((o) => s.rebirthNeed.some((n) => {

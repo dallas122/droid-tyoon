@@ -382,7 +382,7 @@ export function GameApp() {
           playSfx("tap");
           commit(tapAction(getGame()));
         }}
-        className="fixed left-4 right-4 z-30 rounded-full bg-gradient-to-r from-brass to-steel py-5 text-lg font-bold text-ink shadow-lg active:scale-95 active:shadow-[0_0_24px_#7ee0ff]"
+        className="fixed left-4 right-4 z-50 rounded-full bg-gradient-to-r from-brass to-steel py-5 text-lg font-bold text-ink shadow-lg active:scale-95 active:shadow-[0_0_24px_#7ee0ff]"
         style={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))", animation: "tapGlow 2.4s ease-in-out infinite", touchAction: "none" }}
       >
         {(game.autoTapUntil ?? 0) > Date.now() ? `AUTO ${Math.ceil(((game.autoTapUntil ?? 0) - Date.now()) / 1000)}s` : game.multiTap ? "TAP · multi" : "TAP"}
@@ -660,8 +660,8 @@ function PlayTutorial({ step, game, onStep, onTab, onWork, onDone }: { step: num
     if (current.done && last) onDone();
   }, [step, current.done]);
   return (
-    <div className="fixed inset-x-0 z-[70] px-3" style={{ bottom: "calc(5.6rem + env(safe-area-inset-bottom))" }}>
-      <div className="rounded-sm border border-brass bg-panel p-3 text-paper shadow-lg">
+    <div className="fixed inset-x-0 z-40 px-3 pointer-events-none" style={{ bottom: "calc(11.2rem + env(safe-area-inset-bottom))" }}>
+      <div className="pointer-events-auto rounded-sm border border-brass bg-panel p-3 text-paper shadow-lg">
         <p className="text-xs text-mute">Playable tutorial {step + 1} / {steps.length} · {current.progress}</p>
         <p className="mt-1 font-medium text-brass">{current.title}</p>
         <p className="mt-1 text-sm text-mute">{current.body}</p>
