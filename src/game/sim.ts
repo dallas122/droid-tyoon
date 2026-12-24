@@ -104,7 +104,7 @@ export function lineRates(s: GameState) {
     if (d.duty !== "floor") continue;
     const named = findByName(d.name);
     const def = named ?? findDroidDef(d.type, d.variant);
-    let out = (named ? named.output * variantIncome(d.variant) : def?.output ?? 2) * 0.18;
+    let out = (named ? named.output * variantIncome(d.variant) : def?.output ?? 2) * 0.36;
     if (d.boost === "double_credits" || d.boost === "credits") out *= 2;
     c += out;
   }
