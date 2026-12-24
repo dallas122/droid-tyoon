@@ -96,21 +96,59 @@ function checkAchievements(s: GameState) {
   const grant = (id: string) => { if (!have.has(id)) { have.add(id); s.achievements!.push(id); } };
   const credits = s.stats!.lifetimeCredits;
   if (credits >= 1000) grant("credits_1k");
+  if (credits >= 10000) grant("credits_10k");
   if (credits >= 100000) grant("credits_100k");
   if (credits >= 1000000) grant("credits_1m");
+  if (credits >= 100000000) grant("credits_100m");
   if (credits >= 1000000000) grant("credits_1b");
+  if (credits >= 1000000000000) grant("credits_1t");
   if (s.stats!.fusions >= 1) grant("fuse_1");
+  if (s.stats!.fusions >= 5) grant("fuse_5");
   if (s.stats!.fusions >= 10) grant("fuse_10");
+  if (s.stats!.fusions >= 25) grant("fuse_25");
   if (s.stats!.fusions >= 50) grant("fuse_50");
+  if (s.stats!.fusions >= 100) grant("fuse_100");
   if (s.stats!.missions >= 1) grant("mission_1");
+  if (s.stats!.missions >= 10) grant("mission_10");
   if (s.stats!.missions >= 25) grant("mission_25");
+  if (s.stats!.missions >= 50) grant("mission_50");
+  if (s.stats!.missions >= 100) grant("mission_100");
   if (s.stats!.rebirths >= 1) grant("rebirth_1");
+  if (s.stats!.rebirths >= 5) grant("rebirth_5");
   if (s.stats!.rebirths >= 10) grant("rebirth_10");
+  if (s.stats!.rebirths >= 25) grant("rebirth_25");
+  if ((s.archive ?? 0) >= 1) grant("super_1");
+  if ((s.archive ?? 0) >= 5) grant("super_5");
   const seen = Object.values(s.seen ?? {}).reduce((n, v) => n + v.length, 0);
   if (seen >= 10) grant("dex_10");
+  if (seen >= 25) grant("dex_25");
   if (seen >= 50) grant("dex_50");
+  if (seen >= 100) grant("dex_100");
   if (seen >= 150) grant("dex_150");
+  if (seen >= 300) grant("dex_300");
 }
+
+export function claimAchievement(prev: GameState, id: string): GameState {
+  const s = structuredClone(prev);
+  ensureMeta(s);
+  if (!s.achievements!.includes(id)) return prev;
+  if (!s.claimedAchievements) s.claimedAchievements = [];
+  if (s.claimedAchievements.includes(id)) return prev;
+  s.claimedAchievements.push(id);
+  const reward = ACHIEVEMENT_REWARDS[id] ?? 1;
+  s.shards += reward;
+  s.feedback.push({ text: `Achievement +${reward} shards`, amount: reward, at: Date.now() });
+  return s;
+}
+
+export const ACHIEVEMENT_REWARDS: Record<string, number> = {
+  credits_1k: 1, credits_10k: 2, credits_100k: 4, credits_1m: 8, credits_100m: 15, credits_1b: 25, credits_1t: 40,
+  fuse_1: 2, fuse_5: 4, fuse_10: 8, fuse_25: 12, fuse_50: 20, fuse_100: 35,
+  mission_1: 2, mission_10: 5, mission_25: 10, mission_50: 18, mission_100: 30,
+  rebirth_1: 5, rebirth_5: 12, rebirth_10: 20, rebirth_25: 40,
+  super_1: 15, super_5: 40,
+  dex_10: 3, dex_25: 6, dex_50: 12, dex_100: 20, dex_150: 30, dex_300: 50,
+};
 
 function rollQuests(s: GameState) {
   const day = new Date().toISOString().slice(0, 10);
@@ -555,8 +593,8 @@ export function tapAction(prev: GameState): GameState {
   const critChance = Math.min(1, (s.critLevel ?? 0) * 0.05) * (s.droids.some((d) => d.boost === "doubles_critical_chance") ? 2 : 1);
   const isCrit = rand(s) < Math.min(1, critChance);
   const critMult = 1 + (s.critMultLevel ?? 0) * 0.4;
-  const combo = Math.min(20, (s.combo || 0) + 1);
-  const comboMult = 1 + Math.max(0, combo - 1) * 0.08;
+  const combo = Math.min(12, (s.combo || 0) + 1);
+  const comboMult = Math.min(3, 1 + Math.max(0, combo - 1) * 0.18);
   const finalAmount = Math.floor((isCrit ? amount * critMult * 3 : amount) * comboMult);
   s.credits += finalAmount;
   trackCredits(s, finalAmount);
@@ -614,8 +652,8 @@ export function chipRange(rarity: string) {
 }
 
 export function chipCost(variant: number, rarity: string) {
-  const rarityMult: Record<string, number> = { common: 1, uncommon: 3, rare: 6, epic: 12, legendary: 25 };
-  return 25 * variant * (rarityMult[rarity] ?? 1);
+  const rarityMult: Record<string, number> = { common: 1, uncommon: 2, rare: 3, epic: 5, legendary: 8 };
+  return 6 * variant * (rarityMult[rarity] ?? 1);
 }
 
 export function upgradeDroid(prev: GameState, id: string): GameState {

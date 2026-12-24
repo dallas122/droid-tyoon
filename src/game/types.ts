@@ -77,6 +77,7 @@ export type GameState = {
   };
   quests?: { day: string; easy: DailyQuest; medium: DailyQuest; hard: DailyQuest };
   achievements?: string[];
+  claimedAchievements?: string[];
   companion?: string | null;
   buildQueue?: string[];
   missionQueue?: string[];

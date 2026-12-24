@@ -5,7 +5,7 @@ import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity
 import {
   assignJob, buyOffer, buyIconic, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel, buyRebirthAlerts,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, recallDroid, freeStuckDroids, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, beltPull, beltPullCost, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, BELT_COST, BELT_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, buyBackIconic, superRebirthPreview,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, recallDroid, freeStuckDroids, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, beltPull, beltPullCost, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, BELT_COST, BELT_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, buyBackIconic, superRebirthPreview, claimAchievement, ACHIEVEMENT_REWARDS,
 } from "@/game/sim";
 import { bootGame, commit, getGame, getSaveStatus, hardReset, startLoop, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
@@ -259,8 +259,12 @@ export function GameApp() {
         </div>
       )}
       {menu && (
-        <div className="absolute left-3 z-[70] w-64 rounded-sm border border-line bg-panel p-3 shadow-lg" style={{ top: "calc(4.2rem + env(safe-area-inset-top))" }}>
-          <p className="mb-2 text-sm font-medium text-brass">Settings</p>
+        <div className="fixed inset-0 z-[70] bg-black/40" onClick={() => setMenu(false)}>
+          <div className="absolute left-3 max-h-[70dvh] w-64 overflow-y-auto rounded-sm border border-line bg-panel p-3 shadow-lg" style={{ top: "calc(4.2rem + env(safe-area-inset-top))" }} onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-sm font-medium text-brass">Settings</p>
+              <button type="button" className="rounded-full bg-raised px-2 py-1 text-xs" onClick={() => setMenu(false)}>Close</button>
+            </div>
           <label className="mb-2 block text-xs text-mute">
             Effects {Math.round(audio.sfx * 100)}%
             <input className="mt-1 w-full" type="range" min="0" max="100" value={Math.round(audio.sfx * 100)} onChange={(e) => { const v = Number(e.target.value) / 100; setSfxVolume(v); setAudio(getAudioSettings()); playSfx("ui"); }} />
@@ -301,6 +305,7 @@ export function GameApp() {
           >
             Reset game
           </button>
+          </div>
         </div>
       )}
       {game.offlineEarned > 0 && (
@@ -354,9 +359,20 @@ export function GameApp() {
       )}
       {(game.combo ?? 0) > 1 && (
         <div className="pointer-events-none fixed right-4 z-50 rounded-full bg-ink/80 px-3 py-1 text-sm font-bold text-brass" style={{ bottom: "calc(10.2rem + env(safe-area-inset-bottom))" }}>
-          Combo x{game.combo}
+          Combo x{Math.min(3, 1 + Math.max(0, game.combo - 1) * 0.18).toFixed(1)}
         </div>
       )}
+      {(() => {
+        const companion = game.droids.find((d) => d.id === game.companion);
+        if (!companion) return null;
+        const boost = companion.type === "building" ? "Build speed +20%" : companion.type === "astro" ? "Credits +15%" : "Mission pay +25%";
+        return (
+          <div className="pointer-events-none fixed left-3 z-40 flex items-center gap-2 rounded-full bg-panel/90 px-2 py-1 text-xs shadow-lg" style={{ bottom: "calc(10.2rem + env(safe-area-inset-bottom))" }}>
+            <img src={droidPhoto(companion.name, companion.type, companion.rarity)} alt="" className="h-8 w-8 rounded-full object-cover" />
+            <span>{companion.name}<br />{boost}</span>
+          </div>
+        );
+      })()}
       {statsOpen && <StatsPanel game={game} onClose={() => setStatsOpen(false)} />}
       {wheel && <UpgradeWheel name={wheel.name} success={wheel.success} onDone={() => setWheel(null)} />}
       {helpOpen && <Help onClose={() => setHelpOpen(false)} onWalk={() => { setHelpOpen(false); setWalk(0); setTab("shop"); }} />}
@@ -974,6 +990,7 @@ function Build({ game }: { game: GameState }) {
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
         <p className="mb-1 text-xs text-mute">Storage · {game.storage.length}/100</p>
+        {(game.buildQueue ?? []).length > 0 && <p className="mb-1 text-xs text-brass">Queued: {(game.buildQueue ?? []).map((id) => game.storage.find((s) => s.id === id)?.name ?? "droid").join(", ")}</p>}
         <div className="mb-1 flex flex-wrap gap-1">
           {(["all", "battle", "astro", "building"] as const).map((t) => (
             <button key={t} className={`rounded-full px-2 py-1 text-xs capitalize ${storeFilter === t ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => setStoreFilter(t)}>
@@ -1018,9 +1035,27 @@ function Droids({ game }: { game: GameState }) {
   const total = lineRates(game);
   const [askSell, setAskSell] = useState<Droid | null>(null);
   const [wheel, setWheel] = useState<{ name: string; success: boolean } | null>(null);
+  const [picked, setPicked] = useState<Droid | null>(null);
+  const selected = picked ? game.droids.find((d) => d.id === picked.id) ?? null : null;
+  const companion = game.droids.find((d) => d.id === game.companion);
+  const missionPreview = (d: Droid) => {
+    const def = findByName(d.name);
+    const base = Math.floor((def?.output ?? 5) * variantIncome(d.variant) * 12 * (companion?.type === "battle" ? 1.25 : 1));
+    return [
+      { tier: "easy" as const, cost: 0, pay: base, fail: 5 },
+      { tier: "medium" as const, cost: 8000, pay: Math.floor(base * 1.6), fail: 18 },
+      { tier: "hard" as const, cost: 50000, pay: Math.floor(base * 2.4), fail: 35 },
+    ];
+  };
   return (
     <Card title="Droids">
       <p className="text-sm font-medium text-brass">Total +{compact(total)} credits/s</p>
+      {(game.buildQueue ?? []).length > 0 && (
+        <p className="text-xs text-mute">Build queue: {(game.buildQueue ?? []).map((id) => game.storage.find((s) => s.id === id)?.name ?? "droid").join(", ")}</p>
+      )}
+      {(game.missionQueue ?? []).length > 0 && (
+        <p className="text-xs text-mute">Mission queue: {(game.missionQueue ?? []).map((id) => game.droids.find((d) => d.id === id)?.name ?? "droid").join(", ")}</p>
+      )}
       {(game.minigames ?? []).map((m) => {
         const droid = game.droids.find((d) => m.assigned.includes(d.id));
         const pct = Math.max(0, 100 - (m.left / m.total) * 100);
@@ -1028,7 +1063,7 @@ function Droids({ game }: { game: GameState }) {
           <div key={m.id} className="mb-2 overflow-hidden rounded-sm bg-raised p-3 text-sm">
             <MissionScene role={m.role} pct={pct} />
             <p className="mt-2">{m.title} · {droid?.name ?? m.role}</p>
-            <p className="text-xs text-mute">{formatTime(m.left)} · pays {compact(m.reward)} · {chipRange(droid?.rarity ?? "common")} chips</p>
+            <p className="text-xs text-mute">{formatTime(m.left)} · pays {compact(m.reward)} · fail {Math.round((m.fail ?? 0) * 100)}%</p>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink">
               <div className="h-full bg-steel" style={{ width: `${pct}%` }} />
             </div>
@@ -1054,50 +1089,17 @@ function Droids({ game }: { game: GameState }) {
             <div key={section.title} className="rounded-sm bg-raised p-3">
               <p className="mb-2 text-xs uppercase tracking-wider text-mute">{section.title} · {list.length}/20</p>
               <div className="grid grid-cols-2 gap-2">
-              {list.map((d, idx) => {
+              {list.map((d) => {
                 const baseOut = findByName(d.name)?.output ?? findDroidDef(d.type, 1)?.output ?? 2;
                 const perSec = baseOut * variantIncome(d.variant) * rarityIncome(d.rarity) * 0.44 * (findByName(d.name)?.gachaOnly ? 1.75 : 1) * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
+                const isCompanion = game.companion === d.id;
                 return (
-                <div key={d.id} className="flex flex-col gap-0.5 rounded-sm p-1 text-[11px]" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`, boxShadow: VARIANT_GLOW[d.variant] }}>
+                <button key={d.id} type="button" className="flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px]" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`, boxShadow: VARIANT_GLOW[d.variant], opacity: isCompanion ? 0.45 : 1 }} onClick={() => setPicked(d)}>
                   <img src={droidPhoto(d.name, d.type, d.rarity)} alt="" className="mx-auto h-10 w-10 rounded-sm object-cover bg-ink" />
                   <span className="truncate font-medium leading-tight">{d.name}</span>
                   <span className="truncate text-[10px] capitalize text-mute">{d.rarity} · <VariantTag v={d.variant} /></span>
-                  <span className="truncate text-[10px] text-brass">+{compact(perSec)}/s</span>
-                  <div className="flex gap-1">
-                    <button className="rounded-sm bg-raised px-1 py-0.5 text-[10px]" disabled={idx === 0} onClick={() => commit(moveDroid(getGame(), d.id, -1))}>up</button>
-                    <button className="rounded-sm bg-raised px-1 py-0.5 text-[10px]" disabled={idx === list.length - 1} onClick={() => commit(moveDroid(getGame(), d.id, 1))}>down</button>
-                  </div>
-                  {!d.iconic && d.duty === "floor" && (
-                    <div className="grid grid-cols-3 gap-1">
-                      <button className="rounded-sm bg-steel py-2 text-[11px] font-semibold text-ink" onClick={() => { playSfx("mission"); commit(startMiniGame(getGame(), d.type, d.id, "easy")); }}>Easy</button>
-                      <button className="rounded-sm bg-brass py-2 text-[11px] font-semibold text-ink" onClick={() => { playSfx("mission"); commit(startMiniGame(getGame(), d.type, d.id, "medium")); }}>Med</button>
-                      <button className="rounded-sm bg-rust py-2 text-[11px] font-semibold text-paper" onClick={() => { playSfx("mission"); commit(startMiniGame(getGame(), d.type, d.id, "hard")); }}>Hard</button>
-                    </div>
-                  )}
-                  {d.duty === "floor" && <button className="rounded-sm bg-raised px-3 py-2 text-sm font-semibold" onClick={() => commit(queueMission(getGame(), d.id))}>Queue</button>}
-                  {d.duty === "floor" && <button className={`rounded-sm px-3 py-2 text-sm font-semibold ${game.companion === d.id ? "bg-brass text-ink" : "bg-raised"}`} onClick={() => commit(setCompanion(getGame(), game.companion === d.id ? null : d.id))}>{game.companion === d.id ? "Companion" : "Set companion"}</button>}
-                  {d.duty !== "floor" && <span className="text-[10px] text-mute">On mission</span>}
-                  {d.duty !== "floor" && (
-                    <button className="rounded-sm bg-brass px-3 py-2 text-sm font-semibold text-ink" onClick={() => { playSfx("ui"); commit(recallDroid(getGame(), d.id)); }}>
-                      Recall
-                    </button>
-                  )}
-                  {!d.iconic && d.variant < 7 && (
-                    <button
-                      className="rounded-sm bg-violet px-3 py-2 text-sm font-semibold text-ink disabled:opacity-40"
-                      disabled={(game.chips ?? 0) < chipCost(d.variant, d.rarity)}
-                      onClick={() => {
-                        const before = getGame().upgradeRoll;
-                        commit(upgradeDroid(getGame(), d.id));
-                        const roll = getGame().upgradeRoll;
-                        if (roll && roll !== before) setWheel({ name: roll.name, success: roll.success });
-                      }}
-                    >
-                      Up · {chipCost(d.variant, d.rarity)}
-                    </button>
-                  )}
-                  <button className="rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper" onClick={() => setAskSell(d)}>Sell</button>
-                </div>
+                  <span className="truncate text-[10px] text-brass">+{compact(perSec)}/s{isCompanion ? " · companion" : ""}</span>
+                </button>
                 );
               })}
               </div>
@@ -1105,6 +1107,43 @@ function Droids({ game }: { game: GameState }) {
           );
         })}
       </div>
+      {selected && (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 p-3" onClick={() => setPicked(null)}>
+          <div className="max-h-[75dvh] w-full max-w-sm overflow-y-auto rounded-xl bg-panel p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center gap-2">
+              <img src={droidPhoto(selected.name, selected.type, selected.rarity)} alt="" className="h-12 w-12 rounded-sm object-cover" />
+              <div>
+                <p className="font-medium">{selected.name}</p>
+                <p className="text-xs capitalize text-mute">{selected.rarity} · <VariantTag v={selected.variant} /></p>
+              </div>
+            </div>
+            {selected.duty === "floor" && (
+              <div className="mb-2 flex flex-col gap-2">
+                {missionPreview(selected).map((m) => (
+                  <button key={m.tier} className="rounded-sm bg-raised px-3 py-2 text-left text-sm" onClick={() => { playSfx("mission"); commit(startMiniGame(getGame(), selected.type, selected.id, m.tier)); setPicked(null); }}>
+                    <span className="capitalize">{m.tier} mission</span>
+                    <span className="block text-xs text-mute">Cost {compact(m.cost)} · pays {compact(m.pay)} · fail {m.fail}%</span>
+                  </button>
+                ))}
+                <button className="rounded-sm bg-raised px-3 py-2 text-sm" onClick={() => { commit(queueMission(getGame(), selected.id)); setPicked(null); }}>Queue mission</button>
+                <button className="rounded-sm bg-raised px-3 py-2 text-sm" onClick={() => { commit(setCompanion(getGame(), game.companion === selected.id ? null : selected.id)); setPicked(null); }}>{game.companion === selected.id ? "Remove companion" : "Set as companion"}</button>
+              </div>
+            )}
+            {selected.duty !== "floor" && <p className="mb-2 text-sm text-mute">On a mission</p>}
+            {!selected.iconic && selected.variant < 7 && (
+              <button className="mb-2 w-full rounded-sm bg-violet px-3 py-2 text-sm font-semibold text-ink disabled:opacity-40" disabled={(game.chips ?? 0) < chipCost(selected.variant, selected.rarity)} onClick={() => {
+                const before = getGame().upgradeRoll;
+                commit(upgradeDroid(getGame(), selected.id));
+                const roll = getGame().upgradeRoll;
+                if (roll && roll !== before) setWheel({ name: roll.name, success: roll.success });
+                setPicked(null);
+              }}>Upgrade · {chipCost(selected.variant, selected.rarity)} chips · 10% chance</button>
+            )}
+            <button className="mb-2 w-full rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper" onClick={() => { setAskSell(selected); setPicked(null); }}>Sell</button>
+            <button className="w-full rounded-full bg-raised py-2 text-sm" onClick={() => setPicked(null)}>Close</button>
+          </div>
+        </div>
+      )}
       {askSell && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-6">
           <div className="w-full max-w-sm rounded-xl bg-panel p-6 text-center">
@@ -1121,7 +1160,6 @@ function Droids({ game }: { game: GameState }) {
     </Card>
   );
 }
-
 let shopScroll = 144;
 let shopLast = 0;
 let lastFirstId = "";
@@ -1440,6 +1478,7 @@ function Fuse({ game }: { game: GameState }) {
 }
 
 function Index({ game }: { game: GameState }) {
+  const [page, setPage] = useState<"index" | "achievements">("index");
   const regular = [...ALL_DROIDS, ...FUSION_ONLY];
   const rarityOrder = ["common", "uncommon", "rare", "epic", "legendary"];
   const grouped = rarityOrder.map((rarity) => ({
@@ -1447,8 +1486,37 @@ function Index({ game }: { game: GameState }) {
     list: regular.filter((d) => d.rarity === rarity),
   })).filter((g) => g.list.length > 0);
   const req = reforgeRequirements(game);
+  const labels: Record<string, string> = {
+    credits_1k: "Earn 1K credits", credits_10k: "Earn 10K", credits_100k: "Earn 100K", credits_1m: "Earn 1M", credits_100m: "Earn 100M", credits_1b: "Earn 1B", credits_1t: "Earn 1T",
+    fuse_1: "1 fusion", fuse_5: "5 fusions", fuse_10: "10 fusions", fuse_25: "25 fusions", fuse_50: "50 fusions", fuse_100: "100 fusions",
+    mission_1: "1 mission", mission_10: "10 missions", mission_25: "25 missions", mission_50: "50 missions", mission_100: "100 missions",
+    rebirth_1: "1 rebirth", rebirth_5: "5 rebirths", rebirth_10: "10 rebirths", rebirth_25: "25 rebirths",
+    super_1: "1 super rebirth", super_5: "5 super rebirths",
+    dex_10: "10 dex entries", dex_25: "25 dex", dex_50: "50 dex", dex_100: "100 dex", dex_150: "150 dex", dex_300: "300 dex",
+  };
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex gap-2">
+        <button className={`flex-1 rounded-full py-2 text-sm font-semibold ${page === "index" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => setPage("index")}>Index</button>
+        <button className={`flex-1 rounded-full py-2 text-sm font-semibold ${page === "achievements" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => setPage("achievements")}>Achievements</button>
+      </div>
+      {page === "achievements" && (
+        <Card title="Achievements">
+          <p className="text-xs text-mute">Claim shards when you earn one. Harder goals pay more.</p>
+          {Object.entries(labels).map(([id, label]) => {
+            const earned = (game.achievements ?? []).includes(id);
+            const claimed = (game.claimedAchievements ?? []).includes(id);
+            const reward = ACHIEVEMENT_REWARDS[id] ?? 1;
+            return (
+              <div key={id} className="flex items-center justify-between gap-2 text-sm">
+                <span className={earned ? "text-brass" : "text-mute"}>{earned ? "✓" : "○"} {label}</span>
+                {earned && !claimed ? <button className="rounded-sm bg-steel px-2 py-1 text-xs font-semibold text-ink" onClick={() => commit(claimAchievement(getGame(), id))}>Claim {reward}</button> : <span className="text-xs text-mute">{claimed ? "claimed" : `${reward} shards`}</span>}
+              </div>
+            );
+          })}
+        </Card>
+      )}
+      {page === "index" && <>
       <Card title="Rebirth">
         <p className="text-sm text-mute">Rebirth {game.rebirth} · archive {game.archive}</p>
         <div className="flex flex-col gap-1">
@@ -1568,6 +1636,7 @@ function Index({ game }: { game: GameState }) {
           </div>
         ))}
       </Card>
+      </>}
     </div>
   );
 }
