@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity, ALL_DROIDS, ICONIC_DROIDS, FUSION_ONLY, FUSION_RECIPES, GACHA_DROIDS, variantMult, variantIncome } from "@/game/catalog";
+import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity, ALL_DROIDS, ICONIC_DROIDS, FUSION_ONLY, FUSION_RECIPES, GACHA_DROIDS, variantMult, variantIncome, rarityIncome } from "@/game/catalog";
 import {
   assignJob, buyOffer, buyIconic, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel, buyRebirthAlerts,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
@@ -93,6 +93,7 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 export function GameApp() {
   const game = useSyncExternalStore(subscribe, getGame);
   const [tab, setTab] = useState<"work" | "droids" | "shop" | "shards" | "index">("work");
+  const [tutorialStep, setTutorialStep] = useState(0);
   const tabs = ["work", "droids", "shop", "shards", "index"] as const;
   const [workMode, setWorkMode] = useState<"build" | "fuse">("build");
   const [marketMode, setMarketMode] = useState<"shop" | "pull">("shop");
@@ -695,7 +696,7 @@ function Droids({ game }: { game: GameState }) {
               <div className="grid grid-cols-2 gap-2">
               {list.map((d, idx) => {
                 const baseOut = findByName(d.name)?.output ?? findDroidDef(d.type, 1)?.output ?? 2;
-                const perSec = baseOut * variantIncome(d.variant) * 0.36 * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
+                const perSec = baseOut * variantIncome(d.variant) * rarityIncome(d.rarity) * 0.44 * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
                 return (
                 <div key={d.id} className="flex flex-col gap-0.5 rounded-sm p-1 text-[11px]" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`, boxShadow: VARIANT_GLOW[d.variant] }}>
                   <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-10 w-10 rounded-sm object-contain bg-ink" />
@@ -800,9 +801,12 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
         {offers.map((offer, i) => {
           const top = i * ITEM_H - y;
           if (top < -ITEM_H || top > (beltH || 480)) return null;
-          const isRebirth = (game.rebirthNeed ?? []).some((n) => n.name === offer.name && offer.variant >= n.variant);
+          const isRebirth = (game.rebirthNeed ?? []).some((n) => {
+            const need = typeof n === "string" ? { name: n, variant: 1 } : n;
+            return need.name === offer.name && offer.variant >= (need.variant ?? 1);
+          });
           const baseOut = findByName(offer.name)?.output ?? 2;
-          const perSec = baseOut * variantIncome(offer.variant) * 0.36;
+          const perSec = baseOut * variantIncome(offer.variant) * rarityIncome(offer.rarity) * 0.44;
           return (
             <button
               key={offer.id}

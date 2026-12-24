@@ -50,6 +50,11 @@ export function variantIncome(v: number): number {
   return VARIANT_INCOME[v] ?? 1;
 }
 
+export function rarityIncome(r: string): number {
+  const scale: Record<string, number> = { common: 1, uncommon: 4, rare: 14, epic: 50, legendary: 180, iconic: 8 };
+  return scale[r] ?? 1;
+}
+
 export const ALL_DROIDS: DroidDef[] = [
   { name: "Imperial Probe", type: "battle", variant: 1, rarity: "common", price: 84, output: 4.2 },
   { name: "B1 Battle", type: "battle", variant: 1, rarity: "common", price: 96, output: 4.8 },

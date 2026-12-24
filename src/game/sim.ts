@@ -1,5 +1,5 @@
 import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid } from "./types";
-import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, SHOP_OFFERS, rarityBuildTime, variantMult, variantIncome, VARIANT_LABELS, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
+import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, SHOP_OFFERS, rarityBuildTime, variantMult, variantIncome, rarityIncome, VARIANT_LABELS, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
 
 export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company = "Droid Tycoon"): GameState {
   const s: GameState = {
@@ -104,7 +104,8 @@ export function lineRates(s: GameState) {
     if (d.duty !== "floor") continue;
     const named = findByName(d.name);
     const def = named ?? findDroidDef(d.type, d.variant);
-    let out = (named ? named.output * variantIncome(d.variant) : def?.output ?? 2) * 0.36;
+    const rarity = d.rarity || named?.rarity || def?.rarity || "common";
+    let out = (named ? named.output * variantIncome(d.variant) : def?.output ?? 2) * rarityIncome(rarity) * 0.44;
     if (d.boost === "double_credits" || d.boost === "credits") out *= 2;
     c += out;
   }
@@ -165,20 +166,20 @@ function addShopOffer(s: GameState) {
   else if (vr < 0.19) variant = 3;
   else if (vr < 0.35) variant = 2;
   const ranges: Partial<Record<Rarity, [number, number]>> = {
-    common: [250, 4_000],
-    uncommon: [12_000, 250_000],
-    rare: [600_000, 40_000_000],
-    epic: [80_000_000, 12_000_000_000],
-    legendary: [40_000_000_000, 800_000_000_000_000],
+    common: [400, 2_500],
+    uncommon: [3_000, 22_000],
+    rare: [28_000, 220_000],
+    epic: [280_000, 2_400_000],
+    legendary: [3_000_000, 40_000_000],
   };
   const range = ranges[rarity];
   let base = def.price;
   if (range) {
     let h = 0;
     for (const ch of def.name) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
-    const curve = Math.pow((h % 1000) / 999, 1.85);
+    const curve = (h % 1000) / 999;
     base = Math.floor(range[0] + curve * (range[1] - range[0]));
-    const step = rarity === "legendary" ? 1_000_000_000 : rarity === "epic" ? 1_000_000 : rarity === "rare" ? 10_000 : 50;
+    const step = rarity === "legendary" ? 100_000 : rarity === "epic" ? 10_000 : rarity === "rare" ? 1_000 : 50;
     base = Math.max(range[0], Math.round(base / step) * step);
   }
   const priced = Math.floor(base * variantMult(variant));
@@ -586,7 +587,7 @@ export function sellDroid(prev: GameState, id: string): GameState {
 export function fusionPriceOf(d: { name: string; type: TypeId; variant: Variant; rarity?: string }) {
   const named = findByName(d.name);
   const rarity = d.rarity || named?.rarity || "common";
-  const floors: Record<string, number> = { common: 2_000, uncommon: 80_000, rare: 3_000_000, epic: 400_000_000, legendary: 80_000_000_000, iconic: 5_000_000_000 };
+  const floors: Record<string, number> = { common: 800, uncommon: 6_000, rare: 50_000, epic: 400_000, legendary: 4_000_000, iconic: 2_000_000 };
   const listed = named?.price ?? 0;
   const base = Math.max(listed, floors[rarity] ?? 800);
   return Math.floor(base * variantMult(d.variant));
