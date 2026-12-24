@@ -342,23 +342,26 @@ function Gacha({ game }: { game: GameState }) {
   const [spinning, setSpinning] = useState(false);
   const [shown, setShown] = useState(0);
   const [offset, setOffset] = useState(0);
-  const reelRef = useRef<number>(0);
+  const pullsRef = useRef<StoredDroid[]>([]);
   const finish = (pulls: StoredDroid[], state: GameState) => {
     if (!pulls.length) return;
     playSfx(pulls.some((p) => p.rarity === "legendary" || p.iconic) ? "rebirth" : "buy");
     if (navigator.vibrate) navigator.vibrate(pulls.some((p) => p.rarity === "legendary" || p.rarity === "epic" || p.iconic) ? 40 : 18);
     commit(state);
+    pullsRef.current = pulls;
     setResults(pulls);
     setShown(0);
-    startReel(pulls[0]);
+    setOffset(0);
+    setSpinning(false);
+    window.setTimeout(() => startReel(pulls[0], 0), 40);
   };
-  const startReel = (hit: StoredDroid) => {
+  const startReel = (hit: StoredDroid, index = 0) => {
     const pool = hit.iconic ? ICONIC_DROIDS : hit.id.startsWith("b") ? ALL_DROIDS : GACHA_DROIDS;
     const cards: StoredDroid[] = [];
     for (let i = 0; i < 28; i++) {
       const def = pool[Math.floor(Math.random() * pool.length)] ?? hit;
       cards.push({
-        id: `reel${i}`,
+        id: `reel${index}-${i}`,
         type: def.type,
         variant: hit.variant,
         rarity: def.rarity,
@@ -369,23 +372,26 @@ function Gacha({ game }: { game: GameState }) {
         boughtAt: 0,
       });
     }
-    cards[22] = { ...hit, id: `reel-hit-${hit.id}` };
+    cards[22] = { ...hit, id: `reel-hit-${index}-${hit.id}` };
+    setShown(index);
     setReel(cards);
     setOffset(0);
     setSpinning(true);
-    requestAnimationFrame(() => {
-      reelRef.current = window.setTimeout(() => setOffset(22 * 92), 30);
-    });
+    window.setTimeout(() => setOffset(22 * 92), 50);
     window.setTimeout(() => {
       setSpinning(false);
       if (navigator.vibrate) navigator.vibrate(20);
-    }, 2400);
+      if (index < pullsRef.current.length - 1) {
+        window.setTimeout(() => startReel(pullsRef.current[index + 1], index + 1), 700);
+      }
+    }, 2500);
   };
   const nextReel = () => {
     const next = shown + 1;
-    if (next >= results.length) return;
-    setShown(next);
-    startReel(results[next]);
+    if (next >= pullsRef.current.length) return;
+    setOffset(0);
+    setSpinning(false);
+    window.setTimeout(() => startReel(pullsRef.current[next], next), 40);
   };
   const pull = (count: 1 | 5) => {
     const { state, pulls } = gachaPull(getGame(), count);
@@ -660,7 +666,7 @@ function Droids({ game }: { game: GameState }) {
   const total = lineRates(game);
   return (
     <Card title="Droids">
-      <p className="text-sm font-medium text-brass">Total +{total.toFixed(1)} credits/s</p>
+      <p className="text-sm font-medium text-brass">Total +{compact(total)} credits/s</p>
       {(game.minigames ?? []).map((m) => {
         const droid = game.droids.find((d) => m.assigned.includes(d.id));
         const pct = Math.max(0, 100 - (m.left / m.total) * 100);
@@ -668,7 +674,7 @@ function Droids({ game }: { game: GameState }) {
           <div key={m.id} className="mb-2 overflow-hidden rounded-sm bg-raised p-3 text-sm">
             <MissionScene role={m.role} pct={pct} />
             <p className="mt-2">{m.title} · {droid?.name ?? m.role}</p>
-            <p className="text-xs text-mute">{formatTime(m.left)} · pays {m.reward} · {chipRange(droid?.rarity ?? "common")} chips</p>
+            <p className="text-xs text-mute">{formatTime(m.left)} · pays {compact(m.reward)} · {chipRange(droid?.rarity ?? "common")} chips</p>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink">
               <div className="h-full bg-steel" style={{ width: `${pct}%` }} />
             </div>
@@ -702,7 +708,7 @@ function Droids({ game }: { game: GameState }) {
                   <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-10 w-10 rounded-sm object-contain bg-ink" />
                   <span className="truncate font-medium leading-tight">{d.name}</span>
                   <span className="truncate text-[10px] capitalize text-mute">{d.rarity} · <VariantTag v={d.variant} /></span>
-                  <span className="truncate text-[10px] text-brass">+{perSec.toFixed(1)}/s</span>
+                  <span className="truncate text-[10px] text-brass">+{compact(perSec)}/s</span>
                   <div className="flex gap-1">
                     <button className="rounded-sm bg-raised px-1 py-0.5 text-[10px]" disabled={idx === 0} onClick={() => commit(moveDroid(getGame(), d.id, -1))}>up</button>
                     <button className="rounded-sm bg-raised px-1 py-0.5 text-[10px]" disabled={idx === list.length - 1} onClick={() => commit(moveDroid(getGame(), d.id, 1))}>down</button>
@@ -825,10 +831,9 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
             >
               <img src={droidPhoto(offer.name, offer.type)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover" />
               <div className="flex-1 min-w-0">
-                <div className="truncate">{offer.name}</div>
-                <div className="capitalize text-brass">{offer.type === "astro" ? "Astro" : offer.type === "battle" ? "Battle" : "Worker"}</div>
+                <div className="truncate">{offer.name} · {offer.type === "astro" ? "Astro" : offer.type === "battle" ? "Battle" : "Worker"}</div>
                 <div><VariantTag v={offer.variant} /> · {offer.rarity}</div>
-                <div className="text-brass">+{perSec.toFixed(1)}/s</div>
+                <div className="text-brass">+{compact(perSec)}/s</div>
               </div>
               <span className="rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink">{compact(offer.price)}</span>
             </button>
@@ -870,7 +875,7 @@ function ShardShop({ game }: { game: GameState }) {
           </Button>
         )}
         <Button disabled={game.credits < tapCost} onClick={() => commit(buyTapLevel(getGame()))}>
-          Tap level {game.tapLevel} · +{6 + game.tapLevel * 4} base · {tapCost} credits
+          Tap level {game.tapLevel} · +{compact(6 + game.tapLevel * 4)} base · {compact(tapCost)} credits
         </Button>
         <Button disabled={game.shards < critCost || (game.critLevel ?? 0) >= 20} onClick={() => commit(buyCritLevel(getGame()))}>
           Crit chance lv{game.critLevel ?? 0}/20 · {Math.min(100, (game.critLevel ?? 0) * 5)}% · {critCost} shards
