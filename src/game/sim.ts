@@ -1125,11 +1125,11 @@ export function superRebirth(prev: GameState): GameState {
   s.archive = prev.archive + 1;
   s.rebirth = 0;
   s.shards = prev.shards + payout;
-  s.upgrades = { tap: 0, money: 0, shop: 0, slots: 1, fusionSlots: 1 };
+  s.upgrades = { tap: 0, money: 0, shop: prev.upgrades?.shop ?? 0, slots: 1, fusionSlots: 1 };
   s.seen = prev.seen ?? {};
   s.tapLevel = 0;
-  s.critLevel = 0;
-  s.critMultLevel = 0;
+  s.critLevel = prev.critLevel ?? 0;
+  s.critMultLevel = prev.critMultLevel ?? 0;
   s.unlockedRecipes = [];
   s.multiTap = false;
   s.autoTapUntil = 0;

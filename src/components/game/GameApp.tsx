@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity, ALL_DROIDS, ICONIC_DROIDS, FUSION_ONLY, FUSION_RECIPES, GACHA_DROIDS, variantMult, variantIncome, rarityIncome } from "@/game/catalog";
+import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity, ALL_DROIDS, ICONIC_DROIDS, FUSION_ONLY, FUSION_RECIPES, GACHA_DROIDS, variantMult, variantIncome, rarityIncome, rarityBuildTime } from "@/game/catalog";
 import {
   assignJob, buyOffer, buyIconic, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel, buyRebirthAlerts,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
@@ -963,7 +963,7 @@ function Build({ game }: { game: GameState }) {
         <span className="text-xs text-mute">{unlocked}/3 stations</span>
       </div>
       {game.combo > 1 && <p className="text-sm text-brass">Combo x{game.combo}</p>}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="flex flex-col gap-2">
         {Array.from({ length: 3 }).map((_, i) => {
           const locked = i >= unlocked;
           const b = locked ? undefined : game.builds[i];
@@ -971,18 +971,23 @@ function Build({ game }: { game: GameState }) {
           return (
             <div key={i} className="overflow-hidden rounded-sm border-2 border-steel/40 bg-ink text-xs">
               {locked ? (
-                <div className="flex h-24 flex-col items-center justify-center px-1 text-center text-faint">
+                <div className="flex h-16 items-center justify-center gap-2 px-3 text-faint">
                   <span className="text-base">🔒</span>
-                  <span>Locked</span>
-                  <span>Rebirth {needFor(i)}</span>
+                  <span>Station {i + 1} locked · Rebirth {needFor(i)}</span>
                 </div>
               ) : b ? (
-                <div className="relative h-20 w-full overflow-hidden bg-ink">
-                  <WorkScene role="building" pct={pct} name={b.name} />
+                <div className="px-3 py-2">
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className="truncate font-medium">{b.name}</span>
+                    <span className="text-brass">{formatTime(b.left)}</span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-raised">
+                    <div className="h-full bg-steel" style={{ width: `${Math.min(100, pct)}%` }} />
+                  </div>
                 </div>
               ) : (
-                <div className="flex h-24 items-center justify-center border border-dashed border-line text-center text-faint">
-                  Station {i + 1}<br />idle
+                <div className="flex h-16 items-center justify-center text-faint">
+                  Station {i + 1} · idle
                 </div>
               )}
             </div>
@@ -1001,15 +1006,21 @@ function Build({ game }: { game: GameState }) {
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {stored.length === 0 && <p className="text-xs text-faint">No droids waiting</p>}
-          {stored.map((item) => (
+          {stored.map((item) => {
+            const baseOut = findByName(item.name)?.output ?? 5;
+            const raw = rarityBuildTime(item.rarity, item.variant, baseOut);
+            const speed = 1 + (game.rebirth ?? 0) * 0.25;
+            const eta = Math.floor(raw / speed);
+            return (
             <div key={item.id} className="mb-1 flex items-center gap-2 rounded-sm bg-raised px-2 py-2 text-sm">
               <img src={droidPhoto(item.name, item.type, item.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover bg-ink" />
-              <span className="min-w-0 flex-1 truncate">{item.name ?? item.type}<br /><span className="text-xs text-mute"><VariantTag v={item.variant} /></span></span>
+              <span className="min-w-0 flex-1 truncate">{item.name ?? item.type}<br /><span className="text-xs text-mute"><VariantTag v={item.variant} /> · {formatTime(eta)}</span></span>
               <button className="shrink-0 rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink disabled:opacity-40" disabled={game.droids.filter((d) => d.type === item.type).length >= 20} onClick={() => { playSfx("build"); commit(startBuild(getGame(), item.id, 0)); }}>Build</button>
               <button className="shrink-0 rounded-sm bg-raised px-3 py-2 text-sm font-medium" onClick={() => commit(queueBuild(getGame(), item.id))}>Queue</button>
               {!item.iconic && <button className="shrink-0 rounded-sm bg-rust px-3 py-2 text-sm font-medium text-paper" onClick={() => setAskScrap(item)}>Scrap</button>}
             </div>
-          ))}
+            );
+          })}
         </div>
         {askScrap && (
           <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-6">
