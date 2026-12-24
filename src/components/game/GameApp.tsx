@@ -1047,9 +1047,9 @@ function Droids({ game }: { game: GameState }) {
     const shardChance = pull ? 80 : d.type === "astro" ? 40 : 12;
     const shardAmount = pull ? "1–2" : "1";
     return [
-      { tier: "easy" as const, cost: 0, pay: base, fail: 5, chips, shardChance, shardAmount },
-      { tier: "medium" as const, cost: 8000, pay: Math.floor(base * 1.6), fail: 18, chips, shardChance, shardAmount },
-      { tier: "hard" as const, cost: 50000, pay: Math.floor(base * 2.4), fail: 35, chips, shardChance, shardAmount },
+      { tier: "easy" as const, cost: 0, pay: base, fail: 2, chips, shardChance, shardAmount },
+      { tier: "medium" as const, cost: 8000, pay: Math.floor(base * 1.6), fail: 8, chips, shardChance, shardAmount },
+      { tier: "hard" as const, cost: 50000, pay: Math.floor(base * 2.4), fail: 16, chips, shardChance, shardAmount },
     ];
   };
   return (
@@ -1070,7 +1070,7 @@ function Droids({ game }: { game: GameState }) {
             <p className="mt-2">{m.title} · {droid?.name ?? m.role}</p>
             <p className="text-xs text-mute">{formatTime(m.left)} · pays {compact(m.reward)} · chips {chipRange(droid?.rarity ?? "common")} · fail {Math.round((m.fail ?? 0) * 100)}%</p>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink">
-              <div className="h-full bg-steel" style={{ width: `${pct}%` }} />
+              <div className="h-full bg-steel" style={{ width: `${Math.min(100, pct)}%` }} />
             </div>
             <button className="mt-2 rounded-sm bg-rust px-2 py-1 text-xs font-medium text-paper" onClick={() => commit(cancelMiniGame(getGame(), m.id))}>Cancel mission</button>
           </div>

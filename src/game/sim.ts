@@ -1202,33 +1202,45 @@ export function step(prev: GameState, dt: number): GameState {
   s.jobs = s.jobs.filter((j) => j.left > 0);
   // minigames
   if (!s.minigames) s.minigames = [];
+  const still: typeof s.minigames = [];
   for (const m of s.minigames) {
-    m.left = Math.max(0, m.left - dt);
-    if (m.left <= 0) {
-      const failed = rand(s) < (m.fail ?? 0);
-      if (!failed) {
-        s.credits += m.reward;
-        trackCredits(s, m.reward);
-        const assigned = m.assigned.map((id) => s.droids.find((d) => d.id === id)).filter(Boolean);
-        const rarity = assigned[0]?.rarity ?? "common";
-        s.chips = (s.chips ?? 0) + chipRoll(rarity, s);
-        const pullDroid = assigned.some((d) => findByName(d?.name ?? "")?.gachaOnly);
-        const shardChance = companionHas(s, "shards") || companionHas(s, "gives_shards_from_jobs") ? 1 : pullDroid ? 0.8 : m.role === "astro" ? 0.4 : 0.12;
-        if (rand(s) < shardChance) s.shards += pullDroid ? 1 + Math.floor(rand(s) * 2) : 1;
-      } else {
-        s.feedback.push({ text: `${m.title} failed`, amount: 0, at: Date.now() });
-      }
-      ensureMeta(s);
-      s.stats!.missions += 1;
-      bumpQuest(s, "mission");
-      checkAchievements(s);
-      for (const id of m.assigned) {
+    if (!Number.isFinite(m.left) || !Number.isFinite(m.total) || m.total <= 0) {
+      for (const id of m.assigned ?? []) {
         const d = s.droids.find((x) => x.id === id);
         if (d) d.duty = "floor";
       }
+      continue;
     }
+    m.left = Math.max(0, m.left - dt);
+    if (m.left <= 0) {
+      try {
+        const failed = rand(s) < (m.fail ?? 0);
+        if (!failed) {
+          s.credits += m.reward ?? 0;
+          trackCredits(s, m.reward ?? 0);
+          const assigned = (m.assigned ?? []).map((id) => s.droids.find((d) => d.id === id)).filter(Boolean);
+          const rarity = assigned[0]?.rarity ?? "common";
+          s.chips = (s.chips ?? 0) + chipRoll(rarity, s);
+          const pullDroid = assigned.some((d) => findByName(d?.name ?? "")?.gachaOnly);
+          const shardChance = companionHas(s, "shards") || companionHas(s, "gives_shards_from_jobs") ? 1 : pullDroid ? 0.8 : m.role === "astro" ? 0.4 : 0.12;
+          if (rand(s) < shardChance) s.shards += pullDroid ? 1 + Math.floor(rand(s) * 2) : 1;
+        } else {
+          s.feedback.push({ text: `${m.title} failed`, amount: 0, at: Date.now() });
+        }
+        ensureMeta(s);
+        s.stats!.missions += 1;
+        bumpQuest(s, "mission");
+        checkAchievements(s);
+      } catch {}
+      for (const id of m.assigned ?? []) {
+        const d = s.droids.find((x) => x.id === id);
+        if (d) d.duty = "floor";
+      }
+      continue;
+    }
+    still.push(m);
   }
-  s.minigames = s.minigames.filter((m) => m.left > 0);
+  s.minigames = still;
   ensureMeta(s);
   s.rebirthAlerts = true;
   rollQuests(s);
@@ -1329,6 +1341,21 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
     }
   }
   s.fusionBuilds = s.fusionBuilds.filter((b) => b.left > 0);
+  if (s.minigames) {
+    const kept = [];
+    for (const m of s.minigames) {
+      m.left = Math.max(0, (m.left ?? 0) - capped);
+      if (m.left <= 0) {
+        for (const id of m.assigned ?? []) {
+          const d = s.droids.find((x) => x.id === id);
+          if (d) d.duty = "floor";
+        }
+        continue;
+      }
+      kept.push(m);
+    }
+    s.minigames = kept;
+  }
   if (built > 0) s.offlineBuilt = built;
   s.lastWall = Date.now();
   return s;
@@ -1449,7 +1476,7 @@ export function startMiniGame(prev: GameState, role: TypeId, droidId: string, ti
   if (!d || d.type !== role || d.duty !== "floor") return prev;
   if (s.minigames.some((m) => m.role === role)) return prev;
   const fee = tier === "hard" ? 50000 : tier === "medium" ? 8000 : 0;
-  const fail = tier === "hard" ? 0.35 : tier === "medium" ? 0.18 : 0.05;
+  const fail = tier === "hard" ? 0.16 : tier === "medium" ? 0.08 : 0.02;
   if (s.credits < fee) return prev;
   s.credits -= fee;
   const def = findByName(d.name);
