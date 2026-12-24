@@ -1108,8 +1108,8 @@ function Droids({ game }: { game: GameState }) {
         })}
       </div>
       {selected && (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 p-3" onClick={() => setPicked(null)}>
-          <div className="max-h-[75dvh] w-full max-w-sm overflow-y-auto rounded-xl bg-panel p-4" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 p-3" style={{ paddingBottom: "calc(11rem + env(safe-area-inset-bottom))" }} onClick={() => setPicked(null)}>
+          <div className="max-h-[60dvh] w-full max-w-sm overflow-y-auto rounded-xl bg-panel p-4" onClick={(e) => e.stopPropagation()}>
             <div className="mb-2 flex items-center gap-2">
               <img src={droidPhoto(selected.name, selected.type, selected.rarity)} alt="" className="h-12 w-12 rounded-sm object-cover" />
               <div>
