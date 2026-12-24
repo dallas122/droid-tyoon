@@ -399,16 +399,18 @@ export function buyIconic(prev: GameState, name: string): GameState {
   return s;
 }
 
-export function buyOffer(prev: GameState, offerId: string): GameState {
+export function buyOffer(prev: GameState, offerId: string, snapshot?: StoredDroid): GameState {
   const s = structuredClone(prev);
-  const offer = s.shop.offers.find((o) => o.id === offerId);
+  const offer = s.shop.offers.find((o) => o.id === offerId) ?? snapshot;
   if (!offer) return prev;
   if (storageFull(s)) return s;
   if (s.credits < offer.price) return prev;
   s.credits -= offer.price;
-  s.storage.push({ ...offer, boughtAt: Date.now() });
-  s.shop.offers = s.shop.offers.filter((o) => o.id !== offerId);
+  s.storage.push({ ...offer, id: offer.id || `b${s.serial++}`, boughtAt: Date.now() });
+  const idx = s.shop.offers.findIndex((o) => o.id === offerId);
+  if (idx >= 0) s.shop.offers.splice(idx, 1);
   addShopOffer(s);
+  s.feedback.push({ text: `Bought ${offer.name}`, amount: offer.price, at: Date.now() });
   return s;
 }
 
@@ -1234,6 +1236,5 @@ export function rotateShop(prev: GameState, keep = 9): GameState {
   s.shop.offers.shift();
   addShopOffer(s);
   while (s.shop.offers.length < keep) addShopOffer(s);
-  while (s.shop.offers.length > keep) s.shop.offers.pop();
   return s;
 }

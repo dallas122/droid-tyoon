@@ -812,7 +812,7 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
               key={offer.id}
               type="button"
               disabled={game.credits < offer.price}
-              onClick={() => { playSfx("buy"); commit(buyOffer(getGame(), offer.id)); }}
+              onClick={() => { playSfx("buy"); commit(buyOffer(getGame(), offer.id, { ...offer, boughtAt: Date.now() })); }}
               className={`absolute left-0 right-0 mx-1 flex items-center gap-3 rounded-sm p-2 text-left text-xs disabled:opacity-50 ${isRebirth ? "ring-2 ring-brass" : ""}`}
               style={{
                 top: 0,
