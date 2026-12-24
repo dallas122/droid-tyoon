@@ -702,7 +702,7 @@ function Droids({ game }: { game: GameState }) {
               <div className="grid grid-cols-2 gap-2">
               {list.map((d, idx) => {
                 const baseOut = findByName(d.name)?.output ?? findDroidDef(d.type, 1)?.output ?? 2;
-                const perSec = baseOut * variantIncome(d.variant) * rarityIncome(d.rarity) * 0.44 * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
+                const perSec = baseOut * variantIncome(d.variant) * rarityIncome(d.rarity) * 0.44 * (findByName(d.name)?.gachaOnly ? 1.75 : 1) * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
                 return (
                 <div key={d.id} className="flex flex-col gap-0.5 rounded-sm p-1 text-[11px]" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`, boxShadow: VARIANT_GLOW[d.variant] }}>
                   <img src={droidPhoto(d.name, d.type)} alt="" className="mx-auto h-10 w-10 rounded-sm object-contain bg-ink" />
@@ -1109,13 +1109,26 @@ function Index({ game }: { game: GameState }) {
         })}
       </Card>
       <Card title="Gacha Pool">
-        <p className="text-xs text-mute">These droids only come from Pull. They never appear on the belt.</p>
+        <p className="text-xs text-mute">These droids only come from Pull. They have the same 7 variants as belt droids, and pay more.</p>
         {GACHA_DROIDS.map((d) => {
-          const owned = (game.seen[`${d.type}:${d.name}`] ?? []).length > 0;
+          const key = `${d.type}:${d.name}`;
+          const seen = game.seen[key] ?? [];
           return (
-            <div key={d.name} className="flex justify-between py-1 text-sm">
-              <span>{d.name} <span className="text-xs capitalize text-mute">{TYPES[d.type].name}</span></span>
-              <span className="text-xs capitalize text-mute">{owned ? d.rarity : "—"}</span>
+            <div key={d.name} className="py-1 text-sm">
+              <div className="flex justify-between">
+                <span>{d.name} <span className="text-xs capitalize text-mute">{TYPES[d.type].name}</span></span>
+                <span className="text-xs text-mute">{seen.length}/7</span>
+              </div>
+              <div className="mt-1 flex gap-1">
+                {[1, 2, 3, 4, 5, 6, 7].map((v) => {
+                  const owned = seen.includes(v as 1 | 2 | 3 | 4 | 5 | 6 | 7);
+                  return (
+                    <span key={v} className="rounded-sm px-1 text-[10px]" style={{ background: owned ? VARIANT_COLORS[v] : "rgba(255,255,255,0.06)", color: owned ? "#111" : "#666" }}>
+                      {VARIANT_LABELS[v]?.slice(0, 3) ?? v}
+                    </span>
+                  );
+                })}
+              </div>
             </div>
           );
         })}

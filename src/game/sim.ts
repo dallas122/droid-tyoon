@@ -106,6 +106,7 @@ export function lineRates(s: GameState) {
     const def = named ?? findDroidDef(d.type, d.variant);
     const rarity = d.rarity || named?.rarity || def?.rarity || "common";
     let out = (named ? named.output * variantIncome(d.variant) : def?.output ?? 2) * rarityIncome(rarity) * 0.44;
+    if (named?.gachaOnly) out *= 1.75;
     if (d.boost === "double_credits" || d.boost === "credits") out *= 2;
     c += out;
   }
@@ -474,7 +475,7 @@ export function tapAction(prev: GameState): GameState {
   s.combo = Math.min(20, (s.combo || 0) + 1);
   s.comboTimer = 2.5;
   // also speed up any active builds
-  const gain = (0.55 + s.tapLevel * 0.12) * (isCrit ? critMult * 0.35 : 1);
+  const gain = (0.9 + s.tapLevel * 0.22) * (isCrit ? critMult * 0.45 : 1);
   for (const b of s.builds) b.left = Math.max(0, b.left - gain);
   for (const b of s.fusionBuilds) b.left = Math.max(0, b.left - gain * 0.75);
   const buildNote = (s.builds.length + s.fusionBuilds.length) > 0 ? " +build" : "";
@@ -1012,7 +1013,9 @@ export function step(prev: GameState, dt: number): GameState {
       const rarity = assigned[0]?.rarity ?? "common";
       const chips = chipRoll(rarity, s);
       s.chips = (s.chips ?? 0) + chips;
-      if (m.role === "astro" && rand(s) < 0.4) s.shards += 1;
+      const pullDroid = assigned.some((d) => findByName(d?.name ?? "")?.gachaOnly);
+      const shardChance = pullDroid ? 0.8 : m.role === "astro" ? 0.4 : 0.12;
+      if (rand(s) < shardChance) s.shards += pullDroid ? 1 + Math.floor(rand(s) * 2) : 1;
       for (const id of m.assigned) {
         const d = s.droids.find((x) => x.id === id);
         if (d) d.duty = "floor";
