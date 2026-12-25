@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.0.59 (2026-12-25)
+- **Tappable companion badge:** Tapping the floating companion pill now switches to the Droids tab and opens that companion droid's info card.
+
 ## v1.0.58 (2026-12-25)
 - **Droids tab card borders:** Updated Droids tab cards in `src/components/game/GameApp.tsx` to use the same 3px colored variant border and crisp dark outline + glow as the Shop belt cards.
 

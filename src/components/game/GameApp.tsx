@@ -184,6 +184,7 @@ function skipHiddenTab<P extends { active: boolean }>(prev: P, next: P) {
 export function GameApp() {
   const game = useSyncExternalStore(subscribe, getGame);
   const [tab, setTab] = useState<"work" | "droids" | "shop" | "shards" | "index">("work");
+  const [openDroidReq, setOpenDroidReq] = useState<{ id: string; seq: number } | null>(null);
   const [tutorialStep, setTutorialStep] = useState(0);
   const tabs = ["work", "droids", "shop", "shards", "index"] as const;
   const [workMode, setWorkMode] = useState<"build" | "fuse">("build");
@@ -448,10 +449,19 @@ export function GameApp() {
         if (!companion) return null;
         const boost = companionLabel(companion);
         return (
-          <div className="pointer-events-none fixed left-3 z-40 flex items-center gap-2 rounded-full bg-panel/90 px-2 py-1 text-xs shadow-lg" style={{ bottom: "calc(10.2rem + env(safe-area-inset-bottom))" }}>
+          <button
+            type="button"
+            aria-label={`Open ${companion.name} companion info`}
+            onClick={() => {
+              setTab("droids");
+              setOpenDroidReq((prev) => ({ id: companion.id, seq: (prev?.seq ?? 0) + 1 }));
+            }}
+            className="fixed left-3 z-40 flex items-center gap-2 rounded-full border border-line/60 bg-panel/90 px-2 py-1 text-left text-xs shadow-lg active:scale-95"
+            style={{ bottom: "calc(10.2rem + env(safe-area-inset-bottom))" }}
+          >
             <img src={droidPhoto(companion.name, companion.type, companion.rarity)} alt="" className="h-8 w-8 rounded-full object-cover" />
             <span>{companion.name}<br />{boost}</span>
-          </div>
+          </button>
         );
       })()}
       {statsOpen && <StatsPanel game={game} onClose={() => setStatsOpen(false)} />}
@@ -485,7 +495,7 @@ export function GameApp() {
         }}
       >
         <div className="min-h-0 flex-1 overflow-hidden" style={{ display: tab === "work" ? "flex" : "none" }}><WorkHub game={game} mode={workMode} onMode={setWorkMode} active={tab === "work"} /></div>
-        <div style={{ display: tab === "droids" ? "block" : "none" }}><Droids game={game} active={tab === "droids"} /></div>
+        <div style={{ display: tab === "droids" ? "block" : "none" }}><Droids game={game} active={tab === "droids"} openDroidReq={openDroidReq} /></div>
         <div className="min-h-0 flex-1 overflow-hidden overscroll-none" style={{ display: tab === "shop" ? "flex" : "none", touchAction: marketMode === "shop" ? "none" : "auto" }}><MarketHub game={game} mode={marketMode} onMode={setMarketMode} active={tab === "shop"} /></div>
         <div style={{ display: tab === "shards" ? "block" : "none" }}><ShardShop game={game} active={tab === "shards"} /></div>
         <div style={{ display: tab === "index" ? "block" : "none" }}><Index game={game} active={tab === "index"} /></div>
@@ -1221,11 +1231,16 @@ const MissionScene = React.memo(function MissionScene({ role, pct }: { role: str
   return <WorkScene role={role} pct={Math.round(pct)} />;
 });
 
-const Droids = React.memo(function Droids({ game }: { game: GameState; active: boolean }) {
+const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameState; active: boolean; openDroidReq: { id: string; seq: number } | null }) {
   const total = lineRates(game);
   const [askSell, setAskSell] = useState<Droid | null>(null);
   const [wheel, setWheel] = useState<{ id: string; name: string; success: boolean; at: number } | null>(null);
   const [picked, setPicked] = useState<Droid | null>(null);
+  useEffect(() => {
+    if (!openDroidReq) return;
+    const target = game.droids.find((d) => d.id === openDroidReq.id);
+    if (target) setPicked(target);
+  }, [openDroidReq]);
   const selected = picked ? game.droids.find((d) => d.id === picked.id) ?? null : null;
   const companion = game.droids.find((d) => d.id === game.companion);
   const missionPreview = (d: Droid) => {

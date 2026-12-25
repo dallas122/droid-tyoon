@@ -19,7 +19,7 @@ const Preferences = registerPlugin<{
 export type UpdateOffer = { version: string; url: string; checksum: string };
 
 function bundledVersion() {
-  return "1.0.58";
+  return "1.0.59";
 }
 
 function phonePlatform() {
