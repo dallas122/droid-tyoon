@@ -331,6 +331,16 @@ function addShopOffer(s: GameState) {
       odds.rare *= 1.6;
       odds.epic *= 1.8;
       odds.legendary *= 2.2;
+      // Boosting without renormalizing pushed the cumulative odds past 1, so
+      // legendary could never be rolled and epic got squeezed. Rescale to 1.
+      const sum = odds.common + odds.uncommon + odds.rare + odds.epic + odds.legendary;
+      if (sum > 0) {
+        odds.common /= sum;
+        odds.uncommon /= sum;
+        odds.rare /= sum;
+        odds.epic /= sum;
+        odds.legendary /= sum;
+      }
     }
     for (const [rar, o] of Object.entries(odds) as [Rarity, number][]) {
       acc += o;
@@ -358,8 +368,11 @@ function addShopOffer(s: GameState) {
   if (!tutorial && s.rebirthNeed?.length) {
     const missing = s.rebirthNeed.filter((n) => {
       const need = typeof n === "string" ? { name: n, variant: 1 } : n;
-      return !s.droids.some((d) => d.name === need.name && d.variant >= (need.variant ?? 1))
-        && !s.storage.some((d) => d.name === need.name && d.variant >= (need.variant ?? 1));
+      const minV = need.variant ?? 1;
+      return !s.droids.some((d) => d.name === need.name && d.variant >= minV)
+        && !s.storage.some((d) => d.name === need.name && d.variant >= minV)
+        && !s.builds.some((b) => b.name === need.name && b.variant >= minV)
+        && !s.shop.offers.some((o) => o.name === need.name && o.variant >= minV);
     });
     const chance = Math.min(0.16, 0.06 + Math.min(5, s.upgrades?.shop ?? 0) * 0.008 + Math.min(8, s.rebirth ?? 0) * 0.005);
     if (missing.length && rand(s) < chance) {
@@ -615,7 +628,13 @@ export function buyIconic(prev: GameState, name: string): GameState {
 
 export function buyOffer(prev: GameState, offerId: string, snapshot?: StoredDroid): GameState {
   const s = structuredClone(prev);
-  const offer = s.shop.offers.find((o) => o.id === offerId) ?? snapshot;
+  const live = s.shop.offers.find((o) => o.id === offerId);
+  // The snapshot lets a purchase finish if the belt scrolled the offer off
+  // between render and click. It must not be used when the offer was already
+  // bought: a second click (double tap) then found no live offer, fell back to
+  // the snapshot, and put the same droid into storage again.
+  if (!live && snapshot && (s.storage.some((x) => x.id === offerId) || (s.boughtOffers ?? []).includes(offerId))) return prev;
+  const offer = live ?? snapshot;
   if (!offer) return prev;
   if (storageFull(s)) return s;
   if (s.credits < offer.price) return prev;
@@ -623,7 +642,9 @@ export function buyOffer(prev: GameState, offerId: string, snapshot?: StoredDroi
   noteSpend(s, offer.price);
   bumpStat(s, "droidsBought");
   noteHighestVariant(s, offer.variant);
-  s.storage.push({ ...offer, id: offer.id || `b${s.serial++}`, boughtAt: Date.now() });
+  const boughtId = offer.id || `b${s.serial++}`;
+  s.storage.push({ ...offer, id: boughtId, boughtAt: Date.now() });
+  s.boughtOffers = [...(s.boughtOffers ?? []), boughtId].slice(-60);
   const idx = s.shop.offers.findIndex((o) => o.id === offerId);
   if (idx >= 0) s.shop.offers.splice(idx, 1);
   addShopOffer(s);
@@ -641,7 +662,6 @@ export function startBuild(prev: GameState, storageId: string, station: number):
   const baseOut = ALL_DROIDS.find((d) => d.name === item.name)?.output ?? findDroidDef(item.type, 1)?.output ?? 5;
   const total = rarityBuildTime(item.rarity, item.variant, baseOut);
   let speed = 1 + (s.rebirth ?? 0) * 0.25;
-  if (s.event?.kind === "build") speed *= s.event.multiplier;
   if (companionHas(s, "double_building_speed")) speed *= 2;
   s.builds.push({
     type: item.type,
@@ -722,11 +742,24 @@ export function tapAction(prev: GameState): GameState {
   s.combo = combo;
   s.comboTimer = 3.2;
   bumpQuest(s, "tap");
-  // also speed up any active builds
-  const gain = (6 + s.tapLevel * 1.4) * (isCrit ? critMult * 1.6 : 1);
-  for (const b of s.builds) b.left = Math.max(0, b.left - gain);
-  for (const b of s.fusionBuilds) b.left = Math.max(0, b.left - gain * 0.75);
-  const buildNote = (s.builds.length + s.fusionBuilds.length) > 0 ? " +build" : "";
+  // Speed up active builds. Each tap removes a small flat amount plus a share of
+  // that build's full length, so tapping stays worthwhile on long builds without
+  // finishing short ones instantly. Crits and combos cut more.
+  const tapPower = (1 + s.tapLevel * 0.2) * (isCrit ? critMult * 1.6 : 1) * comboMult;
+  let cut = 0;
+  for (const b of s.builds) {
+    const gain = tapBuildCut(b.total, tapPower);
+    const before = b.left;
+    b.left = Math.max(0, b.left - gain);
+    cut += before - b.left;
+  }
+  for (const b of s.fusionBuilds) {
+    const gain = tapBuildCut(b.total, tapPower) * 0.75;
+    const before = b.left;
+    b.left = Math.max(0, b.left - gain);
+    cut += before - b.left;
+  }
+  const buildNote = cut > 0 ? " · build -" + formatCut(cut) : "";
   let shardNote = "";
   if (s.event?.kind === "shards") {
     s.eventTaps = (s.eventTaps ?? 0) + 1;
@@ -749,6 +782,22 @@ export function tapAction(prev: GameState): GameState {
   s.feedback.push({ text: (isCrit ? "CRIT +" : "+") + finalAmount + (combo > 1 ? ` x${combo}` : "") + buildNote + shardNote, amount: finalAmount, at: Date.now(), crit: isCrit });
   s.feedback = s.feedback.slice(-4);
   return s;
+}
+
+/** Seconds one tap removes from a build of the given full length. */
+export function tapBuildCut(total: number, tapPower = 1) {
+  const t = Number.isFinite(total) && total > 0 ? total : 0;
+  const p = Number.isFinite(tapPower) && tapPower > 0 ? tapPower : 1;
+  return (0.6 + t * 0.004) * p;
+}
+
+function formatCut(sec: number) {
+  if (sec >= 60) {
+    const m = Math.floor(sec / 60);
+    const r = Math.round(sec % 60);
+    return m + "m" + (r ? " " + r + "s" : "");
+  }
+  return (sec >= 10 ? Math.round(sec).toString() : (Math.round(sec * 10) / 10).toString()) + "s";
 }
 
 function chipRoll(rarity: string, s: GameState) {
@@ -1577,13 +1626,14 @@ export function step(prev: GameState, dt: number): GameState {
   // builds
   const companion = s.droids.find((d) => d.id === s.companion);
   const companionBuild = companion?.type === "building" ? companionBonus(companion) : 1;
+  const eventBuild = s.event?.kind === "build" && Number.isFinite(s.event.multiplier) && s.event.multiplier > 0 ? s.event.multiplier : 1;
   for (const b of s.builds) {
-    b.left = Math.max(0, b.left - dt * companionBuild);
+    b.left = Math.max(0, b.left - dt * companionBuild * eventBuild);
     if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, false, undefined, b.rarity);
   }
   s.builds = s.builds.filter((b) => b.left > 0);
   for (const b of s.fusionBuilds) {
-    b.left = Math.max(0, b.left - dt);
+    b.left = Math.max(0, b.left - dt * eventBuild);
     if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, false, undefined, b.rarity);
   }
   s.fusionBuilds = s.fusionBuilds.filter((b) => b.left > 0);
@@ -1671,7 +1721,8 @@ export function step(prev: GameState, dt: number): GameState {
 /** Wall-clock speed of active builds (Worker companion bonus). */
 export function buildTickSpeed(s: GameState) {
   const companion = s.droids.find((d) => d.id === s.companion);
-  const speed = companion?.type === "building" ? companionBonus(companion) : 1;
+  let speed = companion?.type === "building" ? companionBonus(companion) : 1;
+  if (s.event?.kind === "build" && Number.isFinite(s.event.multiplier) && s.event.multiplier > 1) speed *= s.event.multiplier;
   return Number.isFinite(speed) && speed > 0 ? speed : 1;
 }
 
@@ -1741,7 +1792,7 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
   }
   s.builds = s.builds.filter((b) => b.left > 0);
   for (const b of s.fusionBuilds) {
-    b.left = Math.max(0, b.left - capped);
+    b.left = Math.max(0, b.left - capped * (s.event?.kind === "build" && s.event.multiplier > 1 ? s.event.multiplier : 1));
     if (b.left <= 0) {
       addDroid(s, b.type, b.variant, b.name, false, undefined, b.rarity);
       built++;

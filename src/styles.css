@@ -280,3 +280,23 @@ button:not(:disabled) {
   .mission-battle .ms-bolt-a { opacity: 1; transform: translateX(80px); }
   .mission-worker .ms-weld { opacity: 0.8; }
 }
+
+/* v1.0.63: tap feedback on active build stations */
+.build-tap-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 70%, rgba(255, 200, 87, 0.45), rgba(126, 224, 255, 0.12) 45%, transparent 70%);
+  animation: buildTapFlash 0.42s ease-out forwards;
+}
+.build-tap-flash.is-crit {
+  background: radial-gradient(circle at 50% 70%, rgba(255, 246, 214, 0.75), rgba(255, 122, 138, 0.25) 45%, transparent 72%);
+}
+.build-arms.tap-pulse .arms-spark { filter: brightness(1.6); }
+@keyframes buildTapFlash {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .build-tap-flash { animation: none; opacity: 0; }
+}

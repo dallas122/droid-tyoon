@@ -281,15 +281,16 @@ export const SHOP_REFRESH_SECONDS = 45;
 export const SHOP_REROLL_PRICE = 40;
 
 export function rarityBuildTime(rarity: Rarity, variant: Variant, output = 5): number {
-  // v1.0.62: about 3x the v1.0.61 build times for a longer grind, still far
-  // below the v1.0.60 walls (a default common was about 9 minutes there).
+  // v1.0.63: builds felt too quick in v1.0.62. Default-variant builds now take
+  // about common 3 min, uncommon 8.5 min, rare 22 min, epic 52 min,
+  // legendary 105 min, iconic 67 min, and scale up with variant.
   const base: Record<Rarity, number> = {
-    common: 54,
-    uncommon: 135,
-    rare: 360,
-    epic: 840,
-    legendary: 1800,
-    iconic: 1080,
+    common: 153,
+    uncommon: 362,
+    rare: 875,
+    epic: 1902,
+    legendary: 3536,
+    iconic: 3448,
   };
   const variantMultFactor = 1 + (Math.max(1, variant) - 1) * 0.22;
   const outputMult = 1 + Math.log10(Math.max(1, output)) * 0.25;

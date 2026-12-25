@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.0.63 (2026-12-25)
+- **Longer builds:** Builds were too quick in v1.0.62. Default-variant builds now take about common 3 min, uncommon 8.5 min, rare 22.5 min, epic 52.5 min, legendary 105 min, and iconic 67.5 min, scaling up with variant. Builds already in progress keep their original timers.
+- **Tapping builds:** Each tap now removes 0.6 s plus 0.4% of that build's full length, multiplied by tap level, crits, and combo. Tapping stays worthwhile on long builds without finishing them instantly (about 137 taps to finish a common by tapping alone). Tap feedback shows the time removed (for example "build -1.3s"), and active build stations flash briefly on each tap, brighter on crits. The compact 3-column BuildArms layout is unchanged.
+- **Storage rebirth border clipping:** The Storage list scrolls with `overflow-y-auto` and had no inner padding, so the gold rebirth ring drawn outside each card was cut off on the left and top. The list now has inner padding so the full ring shows.
+- **Droids rebirth ring:** Droids tab cards set an inline `boxShadow`, which overrode the Tailwind rebirth ring, so the gold ring never showed there. The ring is now part of the inline shadow.
+- **Build event:** The build speed event only shortened builds started while it was active and did nothing for builds already running. It now speeds up all running builds and fusion builds by 1.6x while active.
+- **Shop event:** Boosting rare, epic, and legendary odds without rescaling pushed the cumulative odds past 100%, so legendary droids could never appear and epic droids became rarer during the event. The odds are now rescaled, so rare, epic, and legendary all become more common.
+- **Event banner:** The banner now states each event's concrete bonus instead of a bare kind and multiplier (the shop event showed "×1.0").
+- **Duplicate shop purchases:** Buying a belt offer passed a snapshot of it so the purchase still worked if the belt scrolled it away. A second click (double tap) found the offer already gone, fell back to that snapshot, and added the same droid to storage again. Bought offer ids are now remembered, so a repeated click cannot buy the same offer twice, while an offer that merely scrolled off can still be bought once.
+- **Shop purchase duplication:** Blocked `buyOffer` from reusing its `snapshot` fallback after an offer was already bought (tracking recent `boughtOffers` so a double-tap or late click can never duplicate a droid into Storage), and prevented the rebirth-help spawner from stacking a second copy of a rebirth droid that is already on the belt or building.
+- **Preserved:** All v1.0.54–v1.0.62 fixes and features, including 180-shard iconic pulls, and save compatibility.
+
 ## v1.0.62 (2026-12-25)
 - **Iconic pull:** Now costs 180 shards. The Pull button and the Index note both read the same `ICONIC_PULL_COST`.
 - **Longer grind:** Build times are about 3x v1.0.61 across rarities, and higher variants add a bit more time, so build stations and the Worker / BB-8 boosts matter more. Still far below the v1.0.60 build walls.

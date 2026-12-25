@@ -153,6 +153,17 @@ function compact(n: number) {
   return `${sign}${text.replace(/\.0+$/, "").replace(/(\.\d)0$/, "$1")}${units[i]}`;
 }
 
+function eventBonusText(event: { kind: string; multiplier: number }) {
+  switch (event.kind) {
+    case "credits": return `Event: credits ×${(event.multiplier || 1.8).toFixed(1)} income`;
+    case "shop": return "Event: shop stocks more rare, epic & legendary droids";
+    case "build": return `Event: builds ×${(event.multiplier || 1.6).toFixed(1)} speed`;
+    case "shards": return "Event: +1 shard every 20 taps";
+    case "chips": return "Event: +1 chip every 10 taps";
+    default: return `Event active: ${event.kind}`;
+  }
+}
+
 function formatTime(sec: number) {
   const s = Math.max(0, Math.ceil(sec));
   const h = Math.floor(s / 3600);
@@ -411,7 +422,7 @@ export function GameApp() {
       <div className="notice-stack pointer-events-none fixed left-3 right-3 z-[55] flex flex-col gap-1.5" style={{ top: "calc(5.15rem + env(safe-area-inset-top))" }}>
       {game.event && (
         <div className="pointer-events-auto rounded-md border border-steel/40 bg-steel px-4 py-2 text-center text-sm text-ink shadow-lg">
-          Event active: {game.event.kind} ×{game.event.multiplier.toFixed(1)} · {formatTime(game.event.left)} left
+          {eventBonusText(game.event)} · {formatTime(game.event.left)} left
         </div>
       )}
       {toast && !(rebirthBanner.current.visible && Date.now() - rebirthBanner.current.shownAt >= REBIRTH_BANNER_MS + 500) && (
@@ -1263,11 +1274,12 @@ const WorkHub = React.memo(function WorkHub({ game, mode, onMode }: { game: Game
   );
 }, skipHiddenTab);
 
-function BuildArms({ active, pct, name, station }: { active: boolean; pct: number; name?: string; station: number }) {
+function BuildArms({ active, pct, name, station, tap }: { active: boolean; pct: number; name?: string; station: number; tap?: { at: number; crit: boolean } | null }) {
   const fill = Math.max(0, Math.min(100, pct));
   const uid = "arms" + station;
   return (
-    <div className={"build-arms relative w-full overflow-hidden " + (active ? "is-active" : "is-idle")} style={{ height: 58 }}>
+    <div className={"build-arms relative w-full overflow-hidden " + (active ? "is-active" : "is-idle") + (active && tap ? " tap-pulse" : "")} style={{ height: 58 }}>
+      {active && tap && <span key={tap.at} className={"build-tap-flash" + (tap.crit ? " is-crit" : "")} aria-hidden="true" />}
       <svg viewBox="0 12 320 76" preserveAspectRatio="xMidYMid meet" className="absolute inset-0 h-full w-full" aria-hidden="true">
         <defs>
           <linearGradient id={uid + "bay"} x1="0" y1="0" x2="0" y2="1">
@@ -1355,6 +1367,9 @@ function BuildArms({ active, pct, name, station }: { active: boolean; pct: numbe
 }
 
 function Build({ game }: { game: GameState }) {
+  // Latest tap feedback drives a short pulse on active stations.
+  const lastTap = (game.feedback ?? []).filter((f) => f.text.includes("build -") || /^(CRIT )?\+/.test(f.text)).slice(-1)[0];
+  const tapPulse = lastTap && Date.now() - lastTap.at < 450 ? { at: lastTap.at, crit: !!lastTap.crit } : null;
   const unlocked = Math.min(3, game.upgrades.slots ?? 1);
   const needFor = (i: number) => (i === 1 ? 1 : 3);
   const [storeFilter, setStoreFilter] = useState<"all" | TypeId>("all");
@@ -1382,7 +1397,7 @@ function Build({ game }: { game: GameState }) {
                 </div>
               ) : b ? (
                 <div className="flex flex-1 flex-col">
-                  <BuildArms active pct={pct} name={b.name} station={i + 1} />
+                  <BuildArms active pct={pct} name={b.name} station={i + 1} tap={tapPulse} />
                   <div className="px-1.5 py-1">
                     <div className="mb-1 flex items-center justify-between gap-1 text-[10px]">
                       <span className="truncate font-medium">{b.name}</span>
@@ -1422,7 +1437,7 @@ function Build({ game }: { game: GameState }) {
             </button>
           ))}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto px-1 pt-1 pb-1">
           {stored.length === 0 && <p className="text-xs text-faint">No droids waiting</p>}
           {stored.map((item) => {
             const baseOut = findByName(item.name ?? "")?.output ?? 5;
@@ -1543,7 +1558,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                 const perSec = baseOut * variantIncome(d.variant) * rarityIncome(d.rarity) * 0.44 * (findByName(d.name)?.gachaOnly ? 1.75 : 1) * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
                 const isCompanion = game.companion === d.id;
                 return (
-                <button key={d.id} type="button" className={`relative flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px] ${isRebirthNeeded(game, d.name, d.variant) ? "ring-2 ring-brass" : ""}`} style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`, border: `3px solid ${VARIANT_COLORS[d.variant] ?? "#6b7280"}`, boxShadow: `0 0 0 1px #000, ${VARIANT_GLOW[d.variant] ?? "none"}`, opacity: isCompanion ? 0.45 : 1 }} onClick={() => setPicked(d)}>
+                <button key={d.id} type="button" className={`relative flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px] ${isRebirthNeeded(game, d.name, d.variant) ? "ring-2 ring-brass" : ""}`} style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`, border: `3px solid ${VARIANT_COLORS[d.variant] ?? "#6b7280"}`, boxShadow: `${isRebirthNeeded(game, d.name, d.variant) ? "0 0 0 2px #ffc857, " : ""}0 0 0 1px #000, ${VARIANT_GLOW[d.variant] ?? "none"}`, opacity: isCompanion ? 0.45 : 1 }} onClick={() => setPicked(d)}>
                   {isRebirthNeeded(game, d.name, d.variant) && <span className="absolute right-1 top-1 rounded-full bg-brass px-1.5 py-0.5 text-[9px] font-bold text-ink">Rebirth</span>}
                   <img src={droidPhoto(d.name, d.type, d.rarity)} alt="" className="mx-auto h-10 w-10 rounded-sm object-cover bg-ink" />
                   <span className="truncate font-medium leading-tight">{d.name}</span>

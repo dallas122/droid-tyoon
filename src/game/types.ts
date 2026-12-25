@@ -88,6 +88,8 @@ export type GameState = {
   offlineCap: number;
   notifiedRebirth: boolean;
   rebirthPing?: string;
+  /** Recently bought shop offer ids, so a repeated click cannot buy the same offer twice. */
+  boughtOffers?: string[];
   notifiedIconic: boolean;
   feedback: { text: string; amount: number; at: number; crit?: boolean }[];
   eventCooldown: number;
