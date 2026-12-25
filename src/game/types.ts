@@ -99,6 +99,18 @@ export type GameState = {
   feedback: { text: string; amount: number; at: number }[];
   eventCooldown: number;
   gachaPity?: number;
+  /** Consecutive failed droid upgrade spins. At 10 the next spin is guaranteed. */
+  upgradePity?: number;
+  /** Recent mission results shown to the player. */
+  missionNotices?: MissionNotice[];
+  missionNoticeSeq?: number;
+};
+
+export type MissionNotice = {
+  id: string;
+  success: boolean;
+  text: string;
+  at: number;
 };
 
 export type DailyQuest = {

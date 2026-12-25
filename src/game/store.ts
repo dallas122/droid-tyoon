@@ -1,4 +1,4 @@
-import { applyOffline, createGame, freeStuckDroids, step, restoreAchievements } from "./sim";
+import { applyOffline, createGame, freeStuckDroids, repairIds, step, restoreAchievements } from "./sim";
 import { registerPlugin } from "@capacitor/core";
 import type { GameState } from "./types";
 
@@ -192,6 +192,8 @@ export async function bootGame() {
         if (loaded.autoTapUntil === undefined) loaded.autoTapUntil = 0;
         if (loaded.autoTapReady === undefined) loaded.autoTapReady = 0;
         if (loaded.gachaPity === undefined) loaded.gachaPity = 0;
+        if (loaded.upgradePity === undefined || !Number.isFinite(loaded.upgradePity)) loaded.upgradePity = 0;
+        if (!Array.isArray(loaded.missionNotices)) loaded.missionNotices = [];
         if (!loaded.stats) loaded.stats = { lifetimeCredits: 0, periodIncome: 0, superIncome: [], rebirths: loaded.rebirth ?? 0, fusions: 0, missions: 0 };
         if (!loaded.achievements) loaded.achievements = [];
         if (!loaded.claimedAchievements) loaded.claimedAchievements = [];
@@ -210,6 +212,7 @@ export async function bootGame() {
           state = loaded as GameState;
         }
         console.log("[save] loaded", state.credits, "credits", state.droids?.length, "droids");
+        state = repairIds(state);
         state = freeStuckDroids(state);
         restoreAchievements(state);
       }
@@ -240,6 +243,10 @@ export function startLoop() {
       step(state, dt);
       if (now - lastPaint > 250) {
         lastPaint = now;
+        // step() mutates the state object in place. useSyncExternalStore only
+        // re-renders when the snapshot changes identity, so publish a shallow
+        // copy; otherwise timed UI (mission results, timers) waits for the next tap.
+        state = { ...state };
         listeners.forEach((fn) => fn());
         persist();
       }

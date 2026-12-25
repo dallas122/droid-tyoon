@@ -130,3 +130,70 @@ body {
     animation: none;
   }
 }
+
+/* Build station: robotic assembly arms */
+.build-arms svg { display: block; }
+.arms-left-shoulder, .arms-left-elbow, .arms-left-wrist,
+.arms-right-shoulder, .arms-right-elbow, .arms-right-wrist { transform-box: view-box; }
+.arms-left-shoulder { transform-origin: 19px 72px; }
+.arms-left-elbow { transform-origin: 52px 40px; }
+.arms-left-wrist { transform-origin: 112px 50px; }
+.arms-right-shoulder { transform-origin: 301px 72px; }
+.arms-right-elbow { transform-origin: 268px 40px; }
+.arms-right-wrist { transform-origin: 208px 50px; }
+
+.build-arms.is-idle .arms-spark,
+.build-arms.is-idle .arms-scan { opacity: 0; }
+.build-arms.is-idle .arms-glow { opacity: 0.25; }
+.build-arms.is-idle .arms-left-shoulder { transform: rotate(-18deg); }
+.build-arms.is-idle .arms-right-shoulder { transform: rotate(18deg); }
+.build-arms.is-idle .arms-left-elbow { transform: rotate(22deg); }
+.build-arms.is-idle .arms-right-elbow { transform: rotate(-22deg); }
+
+.build-arms.is-active .arms-left-shoulder { animation: armShoulderL 2.4s ease-in-out infinite; }
+.build-arms.is-active .arms-left-elbow { animation: armElbowL 1.6s ease-in-out infinite; }
+.build-arms.is-active .arms-left-wrist { animation: armWrist 0.9s ease-in-out infinite; }
+.build-arms.is-active .arms-right-shoulder { animation: armShoulderR 2.4s ease-in-out infinite; }
+.build-arms.is-active .arms-right-elbow { animation: armElbowR 1.8s ease-in-out infinite 0.3s; }
+.build-arms.is-active .arms-right-wrist { animation: armWrist 1.1s ease-in-out infinite 0.2s; }
+.build-arms.is-active .arms-spark { animation: weldSpark 0.45s steps(2, end) infinite; transform-box: fill-box; transform-origin: center; }
+.build-arms.is-active .arms-glow { animation: bayGlow 1.8s ease-in-out infinite; }
+.build-arms.is-active .arms-scan { animation: bayScan 2.2s linear infinite; }
+.build-arms.is-active .arms-eye { animation: eyePulse 1.4s ease-in-out infinite; }
+.build-arms.is-active .arms-grip { animation: eyePulse 0.8s ease-in-out infinite; }
+.build-arms.is-active .arms-droid { animation: droidAssemble 3.2s ease-in-out infinite; }
+
+@keyframes armShoulderL { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(14deg); } }
+@keyframes armElbowL { 0%, 100% { transform: rotate(10deg); } 50% { transform: rotate(-16deg); } }
+@keyframes armShoulderR { 0%, 100% { transform: rotate(6deg); } 50% { transform: rotate(-14deg); } }
+@keyframes armElbowR { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(16deg); } }
+@keyframes armWrist { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(10deg); } }
+@keyframes weldSpark { 0% { opacity: 0.15; transform: scale(0.6); } 40% { opacity: 1; transform: scale(1.25); } 100% { opacity: 0.2; transform: scale(0.7); } }
+@keyframes bayGlow { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+@keyframes bayScan { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 0.9; } 85% { opacity: 0.9; } 100% { transform: translateY(52px); opacity: 0; } }
+@keyframes eyePulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes droidAssemble { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .build-arms.is-active .arms-left-shoulder,
+  .build-arms.is-active .arms-left-elbow,
+  .build-arms.is-active .arms-left-wrist,
+  .build-arms.is-active .arms-right-shoulder,
+  .build-arms.is-active .arms-right-elbow,
+  .build-arms.is-active .arms-right-wrist,
+  .build-arms.is-active .arms-spark,
+  .build-arms.is-active .arms-glow,
+  .build-arms.is-active .arms-scan,
+  .build-arms.is-active .arms-eye,
+  .build-arms.is-active .arms-grip,
+  .build-arms.is-active .arms-droid { animation: none; }
+}
+
+.upgrade-wheel {
+  transform: rotate(0deg);
+  animation: upgradeSpin 1.1s cubic-bezier(.15,.7,.2,1) forwards;
+}
+@keyframes upgradeSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(var(--land, 1260deg)); }
+}

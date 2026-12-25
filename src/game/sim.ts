@@ -1,4 +1,4 @@
-import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid } from "./types";
+import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid, MiniGame, MissionNotice } from "./types";
 import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, SHOP_OFFERS, rarityBuildTime, variantMult, variantIncome, rarityIncome, VARIANT_LABELS, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
 
 export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company = "Droid Tycoon"): GameState {
@@ -57,6 +57,8 @@ export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company 
     feedback: [],
     eventCooldown: 600 + Math.floor(Math.random() * 300),
     gachaPity: 0,
+    upgradePity: 0,
+    missionNotices: [],
   };
   rollRebirthNeed(s);
   fillShop(s);
@@ -606,6 +608,7 @@ export function startBuild(prev: GameState, storageId: string, station: number):
     section: item.type === "battle" ? "battle" : item.type === "astro" ? "astro" : "building",
   });
   s.storage = s.storage.filter((x) => x.id !== storageId);
+  if (s.buildQueue) s.buildQueue = s.buildQueue.filter((q) => q !== storageId);
   return s;
 }
 
@@ -616,6 +619,7 @@ export function scrapStorage(prev: GameState, id: string): GameState {
   const def = findDroidDef(item.type, item.variant);
   s.credits += Math.floor((def?.price ?? item.price) * 0.35);
   s.storage = s.storage.filter((x) => x.id !== id);
+  if (s.buildQueue) s.buildQueue = s.buildQueue.filter((q) => q !== id);
   return s;
 }
 
@@ -700,6 +704,8 @@ export function chipCost(variant: number, rarity: string) {
   return 6 * variant * (rarityMult[rarity] ?? 1);
 }
 
+export const UPGRADE_PITY_LIMIT = 10;
+
 export function upgradeDroid(prev: GameState, id: string): GameState {
   const s = structuredClone(prev);
   const d = s.droids.find((x) => x.id === id);
@@ -707,7 +713,10 @@ export function upgradeDroid(prev: GameState, id: string): GameState {
   const cost = chipCost(d.variant, d.rarity);
   if ((s.chips ?? 0) < cost) return prev;
   s.chips -= cost;
-  const success = rand(s) < 0.15;
+  const pity = Math.max(0, Math.floor(s.upgradePity ?? 0));
+  // After 10 consecutive failed upgrade spins, the next spin is guaranteed.
+  const success = pity >= UPGRADE_PITY_LIMIT || rand(s) < 0.15;
+  s.upgradePity = success ? 0 : Math.min(UPGRADE_PITY_LIMIT, pity + 1);
   s.upgradeRoll = { name: d.name, success, at: Date.now() };
   if (!success) {
     s.feedback.push({ text: `${d.name} upgrade failed`, amount: cost, at: Date.now() });
@@ -763,6 +772,8 @@ export function sellDroid(prev: GameState, id: string): GameState {
   const def = findDroidDef(d.type, d.variant);
   s.credits += Math.floor((def?.price ?? 50) * 0.35);
   s.droids = s.droids.filter((x) => x.id !== id);
+  if (s.missionQueue) s.missionQueue = s.missionQueue.filter((q) => q !== id);
+  if (s.companion === id) s.companion = null;
   return s;
 }
 
@@ -848,6 +859,8 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
   for (const id of ids) {
     s.droids = s.droids.filter((d) => d.id !== id);
   }
+  if (s.missionQueue) s.missionQueue = s.missionQueue.filter((q) => !ids.includes(q));
+  if (s.companion && ids.includes(s.companion)) s.companion = null;
   const total = rarityBuildTime(resultRarity, resultVariant, resultOutput) * 0.6;
   const fusionSpeed = (companionHas(s, "double_fusion_building_speed") ? 2 : 1) * (1 + (s.rebirth ?? 0) * 0.25);
   s.fusionBuilds.push({
@@ -1083,6 +1096,254 @@ export function reforgeRequirements(s: GameState) {
   return { need, have, met, creditNeed, text: `Need: ${text} and ${creditNeed} credits` };
 }
 
+type SimState = GameState & { minigames?: MiniGame[] };
+
+function missionsOf(s: GameState): MiniGame[] {
+  const st = s as SimState;
+  if (!st.minigames) st.minigames = [];
+  return st.minigames;
+}
+
+function fmtCredits(n: number) {
+  return Math.floor(n).toLocaleString("en-US");
+}
+
+/** Record a mission result so the UI can tell the player whether it succeeded or failed. */
+function pushMissionNotice(s: GameState, success: boolean, text: string) {
+  if (!Array.isArray(s.missionNotices)) s.missionNotices = [];
+  s.missionNoticeSeq = (s.missionNoticeSeq ?? 0) + 1;
+  const notice: MissionNotice = { id: "n" + s.missionNoticeSeq + "-" + Date.now(), success, text, at: Date.now() };
+  s.missionNotices.push(notice);
+  s.missionNotices = s.missionNotices.slice(-8);
+}
+
+export function dismissMissionNotice(prev: GameState, id?: string): GameState {
+  const s = structuredClone(prev);
+  s.missionNotices = id ? (s.missionNotices ?? []).filter((n) => n.id !== id) : [];
+  return s;
+}
+
+function droidNames(s: GameState, ids: string[] | undefined) {
+  const names = (ids ?? []).map((id) => s.droids.find((d) => d.id === id)?.name).filter(Boolean) as string[];
+  return names.length ? names.join(", ") : "Droid";
+}
+
+/**
+ * Finish one minigame mission: roll success/failure, pay rewards on success,
+ * update stats/quests, free the assigned droids, and record a notice.
+ */
+function resolveMission(s: GameState, m: MiniGame) {
+  const who = droidNames(s, m.assigned);
+  try {
+    const failed = rand(s) < (m.fail ?? 0);
+    if (!failed) {
+      const before = { chips: s.chips ?? 0, shards: s.shards ?? 0 };
+      s.credits += m.reward ?? 0;
+      trackCredits(s, m.reward ?? 0);
+      const assigned = (m.assigned ?? []).map((id) => s.droids.find((d) => d.id === id)).filter(Boolean);
+      const rarity = assigned[0]?.rarity ?? "common";
+      s.chips = (s.chips ?? 0) + chipRoll(rarity, s);
+      const pullDroid = assigned.some((d) => findByName(d?.name ?? "")?.gachaOnly);
+      const shardChance = companionHas(s, "shards") || companionHas(s, "gives_shards_from_jobs") ? 1 : pullDroid ? 0.8 : m.role === "astro" ? 0.4 : 0.12;
+      if (rand(s) < shardChance) s.shards += pullDroid ? 1 + Math.floor(rand(s) * 2) : 1;
+      const chips = (s.chips ?? 0) - before.chips;
+      const shards = (s.shards ?? 0) - before.shards;
+      const extras = [chips > 0 ? "+" + chips + " chips" : "", shards > 0 ? "+" + shards + " shard" + (shards === 1 ? "" : "s") : ""].filter(Boolean);
+      const text = "Mission succeeded: " + who + " · " + m.title + " · +" + fmtCredits(m.reward ?? 0) + " credits" + (extras.length ? " · " + extras.join(" · ") : "");
+      pushMissionNotice(s, true, text);
+      s.feedback.push({ text: "Mission succeeded · +" + fmtCredits(m.reward ?? 0), amount: m.reward ?? 0, at: Date.now() });
+    } else {
+      const text = "Mission failed: " + who + " · " + m.title + " · no reward";
+      pushMissionNotice(s, false, text);
+      s.feedback.push({ text: m.title + " failed", amount: 0, at: Date.now() });
+    }
+    ensureMeta(s);
+    s.stats!.missions += 1;
+    bumpQuest(s, "mission");
+    checkAchievements(s);
+  } catch {}
+  for (const id of m.assigned ?? []) {
+    const d = s.droids.find((x) => x.id === id);
+    if (d) {
+      d.duty = "floor";
+      d.jobId = null;
+    }
+  }
+}
+
+function resolveJob(s: GameState, j: GameState["jobs"][number]) {
+  const who = droidNames(s, j.assigned);
+  const failed = rand(s) < (j.failChance ?? 0.12);
+  if (!failed) {
+    s.credits += j.pay ?? 0;
+    const gotShard = rand(s) < (j.shardChance ?? 0.15);
+    if (gotShard) s.shards += 1;
+    pushMissionNotice(s, true, "Mission succeeded: " + who + " · " + j.title + " · +" + fmtCredits(j.pay ?? 0) + " credits" + (gotShard ? " · +1 shard" : ""));
+  } else {
+    pushMissionNotice(s, false, "Mission failed: " + who + " · " + j.title + " · no reward");
+  }
+  for (const id of j.assigned ?? []) {
+    const d = s.droids.find((x) => x.id === id);
+    if (d) {
+      d.duty = "floor";
+      d.jobId = null;
+    }
+  }
+}
+
+/**
+ * Clean both queues and free droids that are marked busy but are not in any
+ * active mission or job.
+ */
+export function repairQueues(s: GameState) {
+  ensureMeta(s);
+  const missions = missionsOf(s);
+  const storageIds = new Set((s.storage ?? []).map((x) => x.id));
+  const seenB = new Set<string>();
+  s.buildQueue = (s.buildQueue ?? []).filter((id) => {
+    if (typeof id !== "string" || !storageIds.has(id) || seenB.has(id)) return false;
+    seenB.add(id);
+    return true;
+  });
+  const droidIds = new Set((s.droids ?? []).map((d) => d.id));
+  const seenM = new Set<string>();
+  s.missionQueue = (s.missionQueue ?? []).filter((id) => {
+    if (typeof id !== "string" || !droidIds.has(id) || seenM.has(id)) return false;
+    seenM.add(id);
+    return true;
+  });
+  const busy = new Set<string>([
+    ...missions.flatMap((m) => m.assigned ?? []),
+    ...(s.jobs ?? []).filter((j) => (j.left ?? 0) > 0).flatMap((j) => j.assigned ?? []),
+  ]);
+  for (const d of s.droids ?? []) {
+    if (d.duty !== "floor" && !busy.has(d.id)) {
+      d.duty = "floor";
+      d.jobId = null;
+    }
+  }
+  for (const id of busy) {
+    const d = s.droids.find((x) => x.id === id);
+    if (d && d.duty === "floor") d.duty = "job";
+  }
+}
+
+function drainBuildQueue(s: GameState) {
+  ensureMeta(s);
+  const slots = s.upgrades?.slots ?? 1;
+  const queue = s.buildQueue!;
+  if (!queue.length) return;
+  const kept: string[] = [];
+  for (const id of queue) {
+    const item = s.storage.find((x) => x.id === id);
+    if (!item) continue;
+    if (s.builds.length >= slots || typeOwned(s, item.type) >= 20) {
+      kept.push(id);
+      continue;
+    }
+    const before = s.builds.length;
+    const next = startBuild(s, id, 0);
+    if (next !== s && next.builds.length > before) {
+      s.storage = next.storage;
+      s.builds = next.builds;
+      bumpQuest(s, "build");
+    } else {
+      kept.push(id);
+    }
+  }
+  s.buildQueue = kept;
+}
+
+function drainMissionQueue(s: GameState) {
+  ensureMeta(s);
+  const missions = missionsOf(s);
+  const queue = s.missionQueue!;
+  if (!queue.length) return;
+  const kept: string[] = [];
+  for (const id of queue) {
+    const d = s.droids.find((x) => x.id === id);
+    if (!d) continue;
+    // Busy on a mission right now: keep it queued and try the droids behind it.
+    if (missions.some((m) => (m.assigned ?? []).includes(id))) {
+      kept.push(id);
+      continue;
+    }
+    if (d.duty !== "floor") {
+      d.duty = "floor";
+      d.jobId = null;
+    }
+    // This role's mission slot is busy: keep it queued, try other roles behind it.
+    if (missions.some((m) => m.role === d.type)) {
+      kept.push(id);
+      continue;
+    }
+    const next = startMiniGame(s, d.type, id, "easy");
+    const started = next !== s && ((next as SimState).minigames?.length ?? 0) > missions.length;
+    if (!started) {
+      kept.push(id);
+      continue;
+    }
+    (s as SimState).minigames = (next as SimState).minigames;
+    s.droids = next.droids;
+    s.credits = next.credits;
+  }
+  s.missionQueue = kept;
+}
+
+/**
+ * Give every droid, stored droid, and shop offer a unique id, and make sure
+ * `serial` is past every id already in use. Rebirth used to reset `serial`
+ * to 1 while keeping existing droids, so droids built afterwards reused ids
+ * of droids that were kept. The Droids tab resolves the tapped droid with
+ * `game.droids.find((d) => d.id === picked.id)`, which returns the first
+ * match, so tapping a newer duplicate pulled up the older droid.
+ *
+ * The first item holding an id keeps it, so references to that id (companion,
+ * mission queue, active missions, jobs, build queue) still point at the same
+ * droid or stored item they resolved to before.
+ */
+export function repairIds(state: GameState): GameState {
+  const s = structuredClone(state);
+  let max = Number.isFinite(s.serial) ? s.serial : 1;
+  const suffix = (id: unknown) => {
+    const m = typeof id === "string" ? /(\d+)$/.exec(id) : null;
+    return m ? Number(m[1]) : 0;
+  };
+  const droids = s.droids ?? [];
+  const storage = s.storage ?? [];
+  const refs: unknown[] = [
+    s.companion,
+    ...(s.buildQueue ?? []),
+    ...(s.missionQueue ?? []),
+    ...(s.jobs ?? []).flatMap((j) => j.assigned ?? []),
+    ...((s as GameState & { minigames?: MiniGame[] }).minigames ?? []).flatMap((m) => m.assigned ?? []),
+  ];
+  const all: { id?: string }[] = [
+    ...droids,
+    ...storage,
+    ...(s.shop?.offers ?? []),
+    ...(s.shop?.iconic ? [s.shop.iconic] : []),
+  ];
+  for (const item of all) max = Math.max(max, suffix(item.id) + 1);
+  for (const id of refs) max = Math.max(max, suffix(id) + 1);
+
+  const fix = (items: { id?: string }[], prefix: string) => {
+    const seen = new Set<string>();
+    for (const item of items) {
+      if (typeof item.id !== "string" || !item.id || seen.has(item.id)) {
+        item.id = `${prefix}${max++}`;
+      }
+      seen.add(item.id);
+    }
+  };
+  fix(droids, "d");
+  fix(storage, "b");
+  fix(s.shop?.offers ?? [], "o");
+  if (s.shop?.iconic && (typeof s.shop.iconic.id !== "string" || !s.shop.iconic.id)) s.shop.iconic.id = `ic${max++}`;
+  s.serial = max;
+  return s;
+}
+
 export function reforge(prev: GameState): GameState {
   const req = reforgeRequirements(prev);
   if (!req.met) return prev;
@@ -1114,8 +1375,11 @@ export function reforge(prev: GameState): GameState {
   s.claimedAchievements = [...new Set([...(prev.claimedAchievements ?? [])])];
   s.ownedIconics = [...(prev.ownedIconics ?? [])];
   s.companion = prev.companion ?? null;
+  s.upgradePity = Math.max(0, Math.floor(prev.upgradePity ?? 0));
   restoreAchievements(s);
-  return s;
+  // Keep the id counter so droids built after rebirth never reuse a kept droid's id.
+  s.serial = Number.isFinite(prev.serial) ? prev.serial : 1;
+  return repairIds(s);
 }
 
 export function superRebirth(prev: GameState): GameState {
@@ -1146,6 +1410,7 @@ export function superRebirth(prev: GameState): GameState {
   s.achievements = [...new Set([...(prev.achievements ?? []), ...(s.achievements ?? [])])];
   s.claimedAchievements = [...new Set([...(prev.claimedAchievements ?? [])])];
   s.ownedIconics = [...(prev.ownedIconics ?? [])];
+  s.upgradePity = Math.max(0, Math.floor(prev.upgradePity ?? 0));
   restoreAchievements(s);
   return s;
 }
@@ -1187,17 +1452,7 @@ export function step(prev: GameState, dt: number): GameState {
   // jobs
   for (const j of s.jobs) {
     j.left = Math.max(0, j.left - dt);
-    if (j.left <= 0) {
-      const failed = rand(s) < (j.failChance ?? 0.12);
-      if (!failed) {
-        s.credits += j.pay ?? 0;
-        if (rand(s) < (j.shardChance ?? 0.15)) s.shards += 1;
-      }
-      for (const id of j.assigned ?? []) {
-        const d = s.droids.find((x) => x.id === id);
-        if (d) d.duty = "floor";
-      }
-    }
+    if (j.left <= 0) resolveJob(s, j);
   }
   s.jobs = s.jobs.filter((j) => j.left > 0);
   // minigames
@@ -1213,29 +1468,7 @@ export function step(prev: GameState, dt: number): GameState {
     }
     m.left = Math.max(0, m.left - dt);
     if (m.left <= 0) {
-      try {
-        const failed = rand(s) < (m.fail ?? 0);
-        if (!failed) {
-          s.credits += m.reward ?? 0;
-          trackCredits(s, m.reward ?? 0);
-          const assigned = (m.assigned ?? []).map((id) => s.droids.find((d) => d.id === id)).filter(Boolean);
-          const rarity = assigned[0]?.rarity ?? "common";
-          s.chips = (s.chips ?? 0) + chipRoll(rarity, s);
-          const pullDroid = assigned.some((d) => findByName(d?.name ?? "")?.gachaOnly);
-          const shardChance = companionHas(s, "shards") || companionHas(s, "gives_shards_from_jobs") ? 1 : pullDroid ? 0.8 : m.role === "astro" ? 0.4 : 0.12;
-          if (rand(s) < shardChance) s.shards += pullDroid ? 1 + Math.floor(rand(s) * 2) : 1;
-        } else {
-          s.feedback.push({ text: `${m.title} failed`, amount: 0, at: Date.now() });
-        }
-        ensureMeta(s);
-        s.stats!.missions += 1;
-        bumpQuest(s, "mission");
-        checkAchievements(s);
-      } catch {}
-      for (const id of m.assigned ?? []) {
-        const d = s.droids.find((x) => x.id === id);
-        if (d) d.duty = "floor";
-      }
+      resolveMission(s, m);
       continue;
     }
     still.push(m);
@@ -1244,28 +1477,9 @@ export function step(prev: GameState, dt: number): GameState {
   ensureMeta(s);
   s.rebirthAlerts = true;
   rollQuests(s);
-  const slots = s.upgrades?.slots ?? 1;
-  while (s.builds.length < slots && s.buildQueue!.length) {
-    const id = s.buildQueue!.shift()!;
-    if (s.storage.some((x) => x.id === id)) {
-      const next = startBuild(s, id, 0);
-      s.storage = next.storage;
-      s.builds = next.builds;
-      s.credits = next.credits;
-      bumpQuest(s, "build");
-    }
-  }
-  while (s.missionQueue!.length) {
-    const id = s.missionQueue![0];
-    const d = s.droids.find((x) => x.id === id);
-    if (!d || d.duty !== "floor") { s.missionQueue!.shift(); continue; }
-    if (s.minigames.some((m) => m.role === d.type)) break;
-    const next = startMiniGame(s, d.type, id, "easy");
-    if (next === s) break;
-    s.minigames = next.minigames;
-    s.droids = next.droids;
-    s.missionQueue!.shift();
-  }
+  repairQueues(s);
+  drainBuildQueue(s);
+  drainMissionQueue(s);
   // auto tap fires about 2.5 taps a second while the 5 minute window is open
   if ((s.autoTapUntil ?? 0) > Date.now()) {
     s.autoAcc = (s.autoAcc ?? 0) + dt;
@@ -1346,9 +1560,13 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
     for (const m of s.minigames) {
       m.left = Math.max(0, (m.left ?? 0) - capped);
       if (m.left <= 0) {
-        for (const id of m.assigned ?? []) {
-          const d = s.droids.find((x) => x.id === id);
-          if (d) d.duty = "floor";
+        // Resolve offline finishes the same way as live play so the player is told the result.
+        if (Number.isFinite(m.total) && m.total > 0) resolveMission(s, m);
+        else {
+          for (const id of m.assigned ?? []) {
+            const d = s.droids.find((x) => x.id === id);
+            if (d) d.duty = "floor";
+          }
         }
         continue;
       }
@@ -1356,6 +1574,14 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
     }
     s.minigames = kept;
   }
+  for (const j of s.jobs ?? []) {
+    j.left = Math.max(0, (j.left ?? 0) - capped);
+    if (j.left <= 0) resolveJob(s, j);
+  }
+  if (s.jobs) s.jobs = s.jobs.filter((j) => j.left > 0);
+  repairQueues(s);
+  drainBuildQueue(s);
+  drainMissionQueue(s);
   if (built > 0) s.offlineBuilt = built;
   s.lastWall = Date.now();
   return s;
@@ -1437,21 +1663,18 @@ export function recallDroid(prev: GameState, id: string): GameState {
   d.duty = "floor";
   d.jobId = null;
   s.minigames = (s.minigames ?? []).filter((m) => !m.assigned.includes(id));
+  if (s.missionQueue) s.missionQueue = s.missionQueue.filter((q) => q !== id);
   return s;
 }
 
 export function freeStuckDroids(prev: GameState): GameState {
   const s = structuredClone(prev);
-  const busy = new Set((s.minigames ?? []).flatMap((m) => m.assigned));
-  let changed = false;
-  for (const d of s.droids) {
-    if (d.duty !== "floor" && !busy.has(d.id)) {
-      d.duty = "floor";
-      d.jobId = null;
-      changed = true;
-    }
-  }
-  return changed ? s : prev;
+  const snap = () => JSON.stringify([s.droids.map((d) => [d.id, d.duty, d.jobId]), s.buildQueue ?? [], s.missionQueue ?? [], (s as SimState).minigames?.length ?? 0, s.builds.length]);
+  const before = snap();
+  repairQueues(s);
+  drainBuildQueue(s);
+  drainMissionQueue(s);
+  return snap() === before ? prev : s;
 }
 
 export function cancelMiniGame(prev: GameState, id: string): GameState {
@@ -1486,6 +1709,7 @@ export function startMiniGame(prev: GameState, role: TypeId, droidId: string, ti
   let total = 40 + d.variant * 8;
   if (companionHas(s, "halves_job_speed")) total = Math.floor(total / 2);
   d.duty = "job";
+  if (s.missionQueue) s.missionQueue = s.missionQueue.filter((q) => q !== droidId);
   s.minigames.push({
     id: `m${s.serial++}`,
     role,

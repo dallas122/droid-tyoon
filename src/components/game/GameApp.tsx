@@ -5,10 +5,11 @@ import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity
 import {
   assignJob, buyOffer, buyIconic, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel, buyRebirthAlerts,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, recallDroid, freeStuckDroids, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, beltPull, beltPullCost, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, BELT_COST, BELT_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, buyBackIconic, superRebirthPreview, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, recallDroid, freeStuckDroids, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, UPGRADE_PITY_LIMIT, dismissMissionNotice, chipCost, chipRange, moveDroid, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, beltPull, beltPullCost, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, BELT_COST, BELT_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, buyBackIconic, superRebirthPreview, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus,
 } from "@/game/sim";
 import { bootGame, commit, getGame, getSaveStatus, hardReset, startLoop, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
+import { createRebirthBanner, rebirthBannerPing, rebirthBannerDismiss, REBIRTH_BANNER_MS, type RebirthBannerState } from "@/game/rebirthBanner";
 import { unlockAudio, playSfx, getAudioSettings, setSfxVolume, setMusicVolume } from "@/game/sound";
 import type { GameState, TypeId, Rarity, StoredDroid, Variant, Droid } from "@/game/types";
 
@@ -173,7 +174,7 @@ export function GameApp() {
   const [audio, setAudio] = useState(getAudioSettings());
   const [toast, setToast] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
-  const [wheel, setWheel] = useState<{ name: string; success: boolean } | null>(null);
+  const [wheel, setWheel] = useState<{ id: string; name: string; success: boolean; at: number } | null>(null);
 
   useEffect(() => {
     enableNotifications();
@@ -194,13 +195,50 @@ export function GameApp() {
     wasDone.current = !open;
   }, [game?.tutorialDone]);
 
+  // Rebirth banner. See src/game/rebirthBanner.ts: each ping is handled once, a
+  // rewrite never restarts or extends the hide timer, and the banner hides
+  // itself 6s after it appeared (timer plus a render-time expiry check).
+  const rebirthBanner = useRef<RebirthBannerState>(createRebirthBanner());
+  const rebirthTimer = useRef<number | null>(null);
+
+  const hideRebirthBanner = () => {
+    if (rebirthTimer.current !== null) window.clearTimeout(rebirthTimer.current);
+    rebirthTimer.current = null;
+    rebirthBanner.current = rebirthBannerDismiss(rebirthBanner.current);
+    setToast(null);
+  };
+
   useEffect(() => {
-    if (!game?.rebirthPing) return;
-    const label = game.rebirthPing.split("|")[0];
-    setToast(`Rebirth droid just hit the shop: ${label}`);
-    const t = setTimeout(() => setToast(null), 5000);
-    return () => clearTimeout(t);
+    const result = rebirthBannerPing(rebirthBanner.current, game?.rebirthPing ?? null, Date.now());
+    rebirthBanner.current = result.state;
+    if (result.action === "none") return;
+    setToast(`Rebirth droid just hit the shop: ${result.state.label ?? ""}`);
+    if (result.action === "update") return; // keep the original hide timer
+    if (rebirthTimer.current !== null) window.clearTimeout(rebirthTimer.current);
+    rebirthTimer.current = window.setTimeout(() => {
+      rebirthTimer.current = null;
+      rebirthBanner.current = rebirthBannerDismiss(rebirthBanner.current);
+      setToast(null);
+    }, REBIRTH_BANNER_MS);
   }, [game?.rebirthPing]);
+
+  useEffect(() => () => {
+    if (rebirthTimer.current !== null) window.clearTimeout(rebirthTimer.current);
+  }, []);
+
+  // Mission results: remember when each notice was first shown so it auto-hides.
+  const noticeSeenAt = useRef<Record<string, number>>({});
+  const [, bumpNotices] = useState(0);
+  const noticeKey = (game?.missionNotices ?? []).map((n) => n.id).join("|");
+  useEffect(() => {
+    const list = game?.missionNotices ?? [];
+    if (!list.length) return;
+    const now = Date.now();
+    for (const n of list) if (!noticeSeenAt.current[n.id]) noticeSeenAt.current[n.id] = now;
+    const t = window.setTimeout(() => bumpNotices((v) => v + 1), 8000);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noticeKey]);
 
   if (!game) return <div className="flex h-dvh items-center justify-center bg-ink text-paper">Loading...</div>;
 
@@ -352,11 +390,30 @@ export function GameApp() {
           Event active: {game.event.kind} ×{game.event.multiplier.toFixed(1)} · {formatTime(game.event.left)} left
         </div>
       )}
-      {toast && (
-        <button type="button" className="fixed left-4 right-4 z-40 rounded-sm bg-brass px-4 py-3 text-center text-sm font-medium text-ink shadow-lg" style={{ top: game.event ? "calc(7.4rem + env(safe-area-inset-top))" : "calc(4.5rem + env(safe-area-inset-top))" }} onClick={() => { setTab("shop"); setToast(null); }}>
-          {toast} · tap to open shop
-        </button>
+      {toast && !(rebirthBanner.current.visible && Date.now() - rebirthBanner.current.shownAt >= REBIRTH_BANNER_MS + 500) && (
+        <div className="fixed left-4 right-4 z-40 flex items-stretch gap-1 rounded-sm bg-brass text-ink shadow-lg" style={{ top: game.event ? "calc(7.4rem + env(safe-area-inset-top))" : "calc(4.5rem + env(safe-area-inset-top))" }}>
+          <button type="button" className="min-w-0 flex-1 px-4 py-3 text-center text-sm font-medium" onClick={() => { setTab("shop"); hideRebirthBanner(); }}>
+            {toast} · tap to open shop
+          </button>
+          <button type="button" aria-label="Dismiss rebirth alert" className="shrink-0 px-3 text-lg font-bold" onClick={hideRebirthBanner}>×</button>
+        </div>
       )}
+      {(() => {
+        const now = Date.now();
+        const visible = (game.missionNotices ?? []).filter((n) => now - (noticeSeenAt.current[n.id] ?? now) < 8000).slice(-3);
+        if (!visible.length) return null;
+        return (
+          <div className="fixed left-3 right-3 z-[45] flex flex-col gap-1" style={{ top: game.event || toast ? "calc(8.2rem + env(safe-area-inset-top))" : "calc(4.6rem + env(safe-area-inset-top))" }}>
+            {visible.map((n) => (
+              <div key={n.id} role="status" className={"flex items-center gap-2 rounded-sm border px-3 py-2 text-sm shadow-lg " + (n.success ? "border-steel/60 bg-panel text-paper" : "border-rust/70 bg-panel text-paper")}>
+                <span className={"shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold " + (n.success ? "bg-steel text-ink" : "bg-rust text-ink")}>{n.success ? "SUCCESS" : "FAILED"}</span>
+                <span className="min-w-0 flex-1">{n.text}</span>
+                <button type="button" aria-label="Dismiss mission result" className="shrink-0 px-1 text-base font-bold text-mute" onClick={() => commit(dismissMissionNotice(getGame(), n.id))}>×</button>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
       {(game.combo ?? 0) > 1 && (
         <div className="pointer-events-none fixed right-4 z-50 rounded-full bg-ink/80 px-3 py-1 text-sm font-bold text-brass" style={{ bottom: "calc(10.2rem + env(safe-area-inset-bottom))" }}>
           Combo x{Math.min(3, 1 + Math.max(0, game.combo - 1) * 0.18).toFixed(1)}
@@ -374,7 +431,7 @@ export function GameApp() {
         );
       })()}
       {statsOpen && <StatsPanel game={game} onClose={() => setStatsOpen(false)} />}
-      {wheel && <UpgradeWheel name={wheel.name} success={wheel.success} onDone={() => setWheel(null)} />}
+      {wheel && <UpgradeWheel id={wheel.id} name={wheel.name} success={wheel.success} at={wheel.at} onDone={() => setWheel(null)} />}
       {helpOpen && <Help onClose={() => setHelpOpen(false)} onWalk={() => { setHelpOpen(false); setWalk(0); setTab("shop"); }} />}
       {walk !== null && (
         <PlayTutorial
@@ -717,18 +774,97 @@ function StatsPanel({ game, onClose }: { game: GameState; onClose: () => void })
   );
 }
 
-function UpgradeWheel({ name, success, onDone }: { name: string; success: boolean; onDone: () => void }) {
-  const land = success ? 1080 + 333 : 1080 + 180;
+function UpgradeWheel({ id, name, success, at, onDone }: { id: string; name: string; success: boolean; at: number; onDone: () => void }) {
+  const game = useSyncExternalStore(subscribe, getGame);
+  const [result, setResult] = useState({ name, success, at });
+  const [auto, setAuto] = useState(false);
+  const [stopNote, setStopNote] = useState<string | null>(null);
+  const [spins, setSpins] = useState(1);
+  const land = result.success ? 1080 + 333 : 1080 + 180;
+  const droid = game.droids.find((d) => d.id === id);
+  const pity = Math.min(UPGRADE_PITY_LIMIT, Math.max(0, Math.floor(game.upgradePity ?? 0)));
+  const guaranteed = pity >= UPGRADE_PITY_LIMIT;
+  const maxed = !droid || !!droid.iconic || droid.variant >= 7;
+  const cost = droid ? chipCost(droid.variant, droid.rarity) : 0;
+  const canAfford = !!droid && (game.chips ?? 0) >= cost;
+
+  const spinAgain = () => {
+    const g = getGame();
+    const d = g.droids.find((x) => x.id === id);
+    if (!d || d.iconic || d.variant >= 7) {
+      setAuto(false);
+      setStopNote("This droid is at max variant.");
+      return false;
+    }
+    if ((g.chips ?? 0) < chipCost(d.variant, d.rarity)) {
+      setAuto(false);
+      setStopNote("Not enough chips for another spin.");
+      return false;
+    }
+    const before = g.upgradeRoll;
+    commit(upgradeDroid(g, id));
+    const roll = getGame().upgradeRoll;
+    if (!roll || roll === before) {
+      setAuto(false);
+      return false;
+    }
+    setResult({ name: roll.name, success: roll.success, at: roll.at });
+    setSpins((n) => n + 1);
+    if (roll.success) {
+      setAuto(false);
+      setStopNote(null);
+    }
+    return true;
+  };
+
+  // Continue spins: one spin per wheel animation, until success, stop, no chips, or max variant.
+  useEffect(() => {
+    if (!auto || result.success) return;
+    const t = window.setTimeout(() => {
+      spinAgain();
+    }, 1500);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, result.success, result.at]);
+
+  const close = () => {
+    setAuto(false);
+    onDone();
+  };
+
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-6">
       <div className="w-full max-w-sm rounded-xl bg-panel p-6 text-center">
-        <p className="text-lg font-semibold text-brass">Upgrade {name}</p>
+        <p className="text-lg font-semibold text-brass">Upgrade {result.name}</p>
         <div className="relative mx-auto my-4 h-28 w-28 overflow-hidden rounded-full border-4 border-brass">
-          <div className="absolute inset-0" style={{ background: "conic-gradient(#34d399 0 54deg, #6b7280 54deg 360deg)", transform: `rotate(${land}deg)`, transition: "transform 1.1s cubic-bezier(.15,.7,.2,1)" }} />
+          <div key={result.at} className="upgrade-wheel absolute inset-0" style={{ background: "conic-gradient(#34d399 0 54deg, #6b7280 54deg 360deg)", ["--land" as string]: land + "deg" }} />
           <div className="absolute left-1/2 top-0 z-10 h-4 w-1 -translate-x-1/2 bg-paper" />
         </div>
-        <p className="text-sm">{success ? "Success. Variant raised." : "Failed. Chips spent."}</p>
-        <button type="button" className="mt-4 w-full rounded-full bg-brass py-3 font-bold text-ink" onClick={onDone}>Close</button>
+        <p className="text-sm">{result.success ? "Success. Variant raised." : "Failed. Chips spent."}</p>
+        <p className={"mt-2 text-xs font-semibold " + (guaranteed ? "text-brass" : "text-mute")}>
+          {guaranteed ? "Pity: 10/10 · Guaranteed next spin!" : "Pity: " + pity + "/" + UPGRADE_PITY_LIMIT}
+        </p>
+        {spins > 1 && <p className="mt-1 text-xs text-mute">Spins this round: {spins}</p>}
+        {auto && !result.success && <p className="mt-1 text-xs text-steel">Continuing spins…</p>}
+        {stopNote && <p className="mt-1 text-xs text-rust">{stopNote}</p>}
+        {!result.success && !maxed && (
+          <div className="mt-4 flex gap-2">
+            <button type="button" className="flex-1 rounded-full bg-violet py-3 text-sm font-bold text-ink disabled:opacity-40" disabled={!canAfford} onClick={() => { setStopNote(null); spinAgain(); }}>
+              Spin again · {cost} chips
+            </button>
+            {auto ? (
+              <button type="button" className="flex-1 rounded-full bg-rust py-3 text-sm font-bold text-paper" onClick={() => { setAuto(false); setStopNote("Stopped."); }}>
+                Stop
+              </button>
+            ) : (
+              <button type="button" className="flex-1 rounded-full bg-steel py-3 text-sm font-bold text-ink disabled:opacity-40" disabled={!canAfford} onClick={() => { setStopNote(null); setAuto(true); }}>
+                Continue spins
+              </button>
+            )}
+          </div>
+        )}
+        {!result.success && !maxed && !canAfford && <p className="mt-2 text-xs text-rust">Need {cost} chips to spin again.</p>}
+        <button type="button" className="mt-3 w-full rounded-full bg-brass py-3 font-bold text-ink" onClick={close}>Close</button>
       </div>
     </div>
   );
@@ -926,6 +1062,97 @@ function BuildScene({ pct, name }: { pct: number; name?: string }) {
   );
 }
 
+function BuildArms({ active, pct, name, station }: { active: boolean; pct: number; name?: string; station: number }) {
+  const fill = Math.max(0, Math.min(100, pct));
+  const uid = "arms" + station;
+  return (
+    <div className={"build-arms relative w-full overflow-hidden " + (active ? "is-active" : "is-idle")} style={{ height: active ? 92 : 64 }}>
+      <svg viewBox="0 0 320 92" preserveAspectRatio="xMidYMid meet" className="absolute inset-0 h-full w-full" aria-hidden="true">
+        <defs>
+          <linearGradient id={uid + "bay"} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#171d33" />
+            <stop offset="1" stopColor="#0c1020" />
+          </linearGradient>
+          <radialGradient id={uid + "glow"} cx="0.5" cy="0.5" r="0.5">
+            <stop offset="0" stopColor="#7ee0ff" stopOpacity="0.55" />
+            <stop offset="1" stopColor="#7ee0ff" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <rect x="0" y="0" width="320" height="92" fill={"url(#" + uid + "bay)"} />
+        <g stroke="#33406a" strokeWidth="0.6" opacity="0.55">
+          <path d="M0 78 H320 M0 84 H320" />
+          <path d="M40 74 L20 92 M100 74 L90 92 M160 74 V92 M220 74 L230 92 M280 74 L300 92" />
+        </g>
+        <rect x="118" y="72" width="84" height="6" rx="2" fill="#222a48" stroke="#33406a" />
+        <ellipse cx="160" cy="72" rx="46" ry="5" fill={"url(#" + uid + "glow)"} className="arms-glow" />
+
+        <g className="arms-droid" opacity={active ? 0.35 + fill / 160 : 0.25}>
+          <rect x="146" y="40" width="28" height="24" rx="6" fill="#2b355c" stroke="#7ee0ff" strokeWidth="1.2" />
+          <rect x="150" y="26" width="20" height="15" rx="5" fill="#222a48" stroke="#7ee0ff" strokeWidth="1.2" />
+          <circle cx="156" cy="33" r="2" fill="#ffc857" className="arms-eye" />
+          <circle cx="164" cy="33" r="2" fill="#ffc857" className="arms-eye" />
+          <rect x="138" y="44" width="7" height="14" rx="3" fill="#222a48" stroke="#7ee0ff" strokeWidth="1" />
+          <rect x="175" y="44" width="7" height="14" rx="3" fill="#222a48" stroke="#7ee0ff" strokeWidth="1" />
+          <rect x="150" y="64" width="7" height="8" rx="2" fill="#222a48" stroke="#7ee0ff" strokeWidth="1" />
+          <rect x="163" y="64" width="7" height="8" rx="2" fill="#222a48" stroke="#7ee0ff" strokeWidth="1" />
+          <path d="M160 26 V20" stroke="#7ee0ff" strokeWidth="1.2" />
+          <circle cx="160" cy="19" r="1.6" fill="#ff7a8a" />
+        </g>
+
+        {active && <rect className="arms-scan" x="136" y="18" width="48" height="1.5" fill="#7ee0ff" opacity="0.8" />}
+
+        <g className="arms-left">
+          <rect x="8" y="70" width="22" height="10" rx="2" fill="#33406a" />
+          <g className="arms-left-shoulder">
+            <circle cx="19" cy="72" r="5" fill="#222a48" stroke="#7ee0ff" strokeWidth="1.4" />
+            <path d="M19 72 L52 40" stroke="#8f9cc9" strokeWidth="5" strokeLinecap="round" />
+            <path d="M19 72 L52 40" stroke="#7ee0ff" strokeWidth="1.2" strokeLinecap="round" opacity="0.7" />
+            <g className="arms-left-elbow">
+              <circle cx="52" cy="40" r="4.5" fill="#222a48" stroke="#ffc857" strokeWidth="1.4" />
+              <path d="M52 40 L112 50" stroke="#8f9cc9" strokeWidth="4.5" strokeLinecap="round" />
+              <path d="M52 40 L112 50" stroke="#7ee0ff" strokeWidth="1.1" strokeLinecap="round" opacity="0.7" />
+              <g className="arms-left-wrist">
+                <circle cx="112" cy="50" r="3.2" fill="#222a48" stroke="#7ee0ff" strokeWidth="1.2" />
+                <path d="M112 50 L132 52" stroke="#8f9cc9" strokeWidth="3.5" strokeLinecap="round" />
+                <path d="M132 49 L144 52 L132 55 Z" fill="#ffc857" />
+                <g className="arms-spark">
+                  <circle cx="146" cy="52" r="3" fill="#fff6d6" />
+                  <path d="M146 52 L154 46 M146 52 L155 53 M146 52 L153 59 M146 52 L140 60 M146 52 L149 44" stroke="#ffc857" strokeWidth="1.2" strokeLinecap="round" />
+                </g>
+              </g>
+            </g>
+          </g>
+        </g>
+
+        <g className="arms-right">
+          <rect x="290" y="70" width="22" height="10" rx="2" fill="#33406a" />
+          <g className="arms-right-shoulder">
+            <circle cx="301" cy="72" r="5" fill="#222a48" stroke="#7ee0ff" strokeWidth="1.4" />
+            <path d="M301 72 L268 40" stroke="#8f9cc9" strokeWidth="5" strokeLinecap="round" />
+            <path d="M301 72 L268 40" stroke="#7ee0ff" strokeWidth="1.2" strokeLinecap="round" opacity="0.7" />
+            <g className="arms-right-elbow">
+              <circle cx="268" cy="40" r="4.5" fill="#222a48" stroke="#ffc857" strokeWidth="1.4" />
+              <path d="M268 40 L208 50" stroke="#8f9cc9" strokeWidth="4.5" strokeLinecap="round" />
+              <path d="M268 40 L208 50" stroke="#7ee0ff" strokeWidth="1.1" strokeLinecap="round" opacity="0.7" />
+              <g className="arms-right-wrist">
+                <circle cx="208" cy="50" r="3.2" fill="#222a48" stroke="#7ee0ff" strokeWidth="1.2" />
+                <path d="M208 50 L188 52" stroke="#8f9cc9" strokeWidth="3.5" strokeLinecap="round" />
+                <path d="M188 48 L177 46 M188 56 L177 58" stroke="#ffc857" strokeWidth="2" strokeLinecap="round" />
+                <circle cx="176" cy="52" r="2.2" fill="#b388ff" className="arms-grip" />
+              </g>
+            </g>
+          </g>
+        </g>
+      </svg>
+      <div className="pointer-events-none absolute left-2 top-1 text-[10px] font-medium text-paper">
+        {active ? name : "Station " + station + " · standby"}
+      </div>
+      {active && <div className="pointer-events-none absolute right-2 top-1 text-[10px] text-steel">{Math.round(fill)}%</div>}
+      {!active && <div className="pointer-events-none absolute right-2 top-1 text-[10px] uppercase tracking-wider text-faint">idle</div>}
+    </div>
+  );
+}
+
 function StationVideo() {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -976,19 +1203,20 @@ function Build({ game }: { game: GameState }) {
                   <span>Station {i + 1} locked · Rebirth {needFor(i)}</span>
                 </div>
               ) : b ? (
-                <div className="px-3 py-2">
-                  <div className="mb-1 flex items-center justify-between">
-                    <span className="truncate font-medium">{b.name}</span>
-                    <span className="text-brass">{formatTime(b.left)}</span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-raised">
-                    <div className="h-full bg-steel" style={{ width: `${Math.min(100, pct)}%` }} />
+                <div>
+                  <BuildArms active pct={pct} name={b.name} station={i + 1} />
+                  <div className="px-3 py-2">
+                    <div className="mb-1 flex items-center justify-between">
+                      <span className="truncate font-medium">{b.name}</span>
+                      <span className="text-brass">{formatTime(b.left)}</span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-raised">
+                      <div className="h-full bg-steel" style={{ width: `${Math.min(100, pct)}%` }} />
+                    </div>
                   </div>
                 </div>
               ) : (
-                <div className="flex h-16 items-center justify-center text-faint">
-                  Station {i + 1} · idle
-                </div>
+                <BuildArms active={false} pct={0} station={i + 1} />
               )}
             </div>
           );
@@ -1046,7 +1274,7 @@ const MissionScene = React.memo(function MissionScene({ role, pct }: { role: str
 function Droids({ game }: { game: GameState }) {
   const total = lineRates(game);
   const [askSell, setAskSell] = useState<Droid | null>(null);
-  const [wheel, setWheel] = useState<{ name: string; success: boolean } | null>(null);
+  const [wheel, setWheel] = useState<{ id: string; name: string; success: boolean; at: number } | null>(null);
   const [picked, setPicked] = useState<Droid | null>(null);
   const selected = picked ? game.droids.find((d) => d.id === picked.id) ?? null : null;
   const companion = game.droids.find((d) => d.id === game.companion);
@@ -1148,11 +1376,16 @@ function Droids({ game }: { game: GameState }) {
             )}
             {selected.duty !== "floor" && <p className="mb-2 text-sm text-mute">On a mission</p>}
             {!selected.iconic && selected.variant < 7 && (
+              <p className={"mb-1 text-center text-xs font-semibold " + ((game.upgradePity ?? 0) >= UPGRADE_PITY_LIMIT ? "text-brass" : "text-mute")}>
+                {(game.upgradePity ?? 0) >= UPGRADE_PITY_LIMIT ? "Pity: 10/10 · Guaranteed next spin!" : "Pity: " + Math.min(UPGRADE_PITY_LIMIT, Math.max(0, game.upgradePity ?? 0)) + "/" + UPGRADE_PITY_LIMIT}
+              </p>
+            )}
+            {!selected.iconic && selected.variant < 7 && (
               <button className="mb-2 w-full rounded-sm bg-violet px-3 py-2 text-sm font-semibold text-ink disabled:opacity-40" disabled={(game.chips ?? 0) < chipCost(selected.variant, selected.rarity)} onClick={() => {
                 const before = getGame().upgradeRoll;
                 commit(upgradeDroid(getGame(), selected.id));
                 const roll = getGame().upgradeRoll;
-                if (roll && roll !== before) setWheel({ name: roll.name, success: roll.success });
+                if (roll && roll !== before) setWheel({ id: selected.id, name: roll.name, success: roll.success, at: roll.at });
                 setPicked(null);
               }}>Upgrade · {chipCost(selected.variant, selected.rarity)} chips · 15% chance</button>
             )}
@@ -1173,7 +1406,7 @@ function Droids({ game }: { game: GameState }) {
           </div>
         </div>
       )}
-      {wheel && <UpgradeWheel name={wheel.name} success={wheel.success} onDone={() => setWheel(null)} />}
+      {wheel && <UpgradeWheel id={wheel.id} name={wheel.name} success={wheel.success} at={wheel.at} onDone={() => setWheel(null)} />}
     </Card>
   );
 }
