@@ -281,15 +281,17 @@ export const SHOP_REFRESH_SECONDS = 45;
 export const SHOP_REROLL_PRICE = 40;
 
 export function rarityBuildTime(rarity: Rarity, variant: Variant, output = 5): number {
+  // v1.0.62: about 3x the v1.0.61 build times for a longer grind, still far
+  // below the v1.0.60 walls (a default common was about 9 minutes there).
   const base: Record<Rarity, number> = {
-    common: 300,
-    uncommon: 900,
-    rare: 2700,
-    epic: 7200,
-    legendary: 14400,
-    iconic: 3600,
+    common: 54,
+    uncommon: 135,
+    rare: 360,
+    epic: 840,
+    legendary: 1800,
+    iconic: 1080,
   };
-  const variantMultFactor = 1 + (variant - 1) * 0.55;
-  const outputMult = 1 + Math.log10(Math.max(1, output)) * 1.1;
-  return Math.floor((base[rarity] ?? 300) * variantMultFactor * outputMult);
+  const variantMultFactor = 1 + (Math.max(1, variant) - 1) * 0.22;
+  const outputMult = 1 + Math.log10(Math.max(1, output)) * 0.25;
+  return Math.max(5, Math.floor((base[rarity] ?? 18) * variantMultFactor * outputMult));
 }

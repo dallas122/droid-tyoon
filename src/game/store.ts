@@ -1,4 +1,4 @@
-import { applyOffline, createGame, freeStuckDroids, repairIds, step, restoreAchievements, normalizeStats } from "./sim";
+import { applyOffline, createGame, freeStuckDroids, repairIds, step, restoreAchievements, normalizeStats, refreshShopAfterAway } from "./sim";
 import { registerPlugin } from "@capacitor/core";
 import type { GameState } from "./types";
 
@@ -244,6 +244,8 @@ export async function bootGame() {
         console.log("[save] loaded", state.credits, "credits", state.droids?.length, "droids");
         state = repairIds(state);
         state = freeStuckDroids(state);
+        // Drop the previous session's rebirth-shop ping and advance the belt for the time away.
+        state = refreshShopAfterAway(state, away);
         restoreAchievements(state);
       }
     } else {
@@ -259,8 +261,44 @@ export async function bootGame() {
   window.addEventListener("pagehide", () => persist(true));
   window.addEventListener("beforeunload", () => persist(true));
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) persist(true);
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      persist(true);
+    } else {
+      catchUpAfterBackground();
+    }
   });
+  window.addEventListener("pageshow", () => catchUpAfterBackground());
+}
+
+let hiddenAt = 0;
+
+/**
+ * The game loop runs on requestAnimationFrame, which stops while the app is in
+ * the background, and the frame delta is capped at 50 ms, so time spent in the
+ * background was never applied when the app came back without a reload.
+ * Missions and builds sat frozen while their "finished" notifications fired on
+ * schedule. Apply the away time the same way a fresh launch does.
+ */
+export function catchUpAfterBackground() {
+  if (!booted || document.hidden) return;
+  const since = Math.max(hiddenAt, state.lastWall || 0);
+  hiddenAt = 0;
+  if (!since) return;
+  const away = Math.max(0, (Date.now() - since) / 1000);
+  if (away < 2) return;
+  try {
+    const before = state.offlineEarned;
+    const next = applyOffline(state, away);
+    // Coming back from a short background should not pop the offline summary
+    // unless the launch path would have shown one; keep whatever was pending.
+    if (away <= 60) next.offlineEarned = before ?? 0;
+    state = freeStuckDroids(next);
+    listeners.forEach((fn) => fn());
+    persist(true);
+  } catch (err) {
+    console.error("[save] resume catch-up failed", err);
+  }
 }
 
 export function startLoop() {

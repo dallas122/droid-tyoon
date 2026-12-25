@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.0.62 (2026-12-25)
+- **Iconic pull:** Now costs 180 shards. The Pull button and the Index note both read the same `ICONIC_PULL_COST`.
+- **Longer grind:** Build times are about 3x v1.0.61 across rarities, and higher variants add a bit more time, so build stations and the Worker / BB-8 boosts matter more. Still far below the v1.0.60 build walls.
+- **Shop prices:** Post-tutorial shop prices are higher (common 260–1,700, uncommon 2,400–18,000, rare 90k–950k, epic 1.6M–22M, legendary 32M–480M).
+- **Belt spawns:** The rebirth-needed droid boost and the high-variant boost are toned down from v1.0.61, while staying well above the old 1.6% rebirth-droid rate.
+- **Rebirth loop:** Rebirth credit requirement is now 1,100 × 1.88^rebirth (was 900 × 1.75^rebirth). Super Rebirth now needs 300,000 credits (was 150,000) in addition to rebirth 5.
+- **Pull prices:** Capsule pull 750,000 / 3,300,000 and Belt pull 180,000 / 780,000 (default variant), up from v1.0.61.
+- **Preserved:** All v1.0.54–v1.0.61 fixes and features, and save compatibility.
+
+## v1.0.61 (2026-12-25)
+- **Queued missions stuck on screen:** Queued missions were started from a copy of the save without copying the id counter back, so several active missions could share one id. Mission cards are keyed by id and Cancel removes by id, so cards could stick or disappear together and leave droids marked as on a mission. The counter is now kept, duplicate or broken missions are repaired during play and on load, finished missions are resolved instead of left on screen, and Cancel removes only the chosen mission.
+- **Missions while away:** Queued missions now use the remaining away time, so a queued chain keeps running while the app is closed. Returning from the background without reloading now applies the time spent away (the game loop pauses in the background), so missions and builds match real time.
+- **Push notifications:** Alerts are cleared before new ones are scheduled, so finished, cancelled, or shifted builds and missions no longer fire old alerts. Schedule and cancel calls run in order, alerts are only armed while the app is in the background and are cleared if the app comes back mid-schedule, finished missions are skipped, and build alerts account for the Worker companion speed.
+- **Rebirth banner on reopen:** The saved "rebirth droid in the shop" ping from the previous session is cleared on launch, so the banner no longer replays it. The shop belt also moves forward by the time spent away instead of reopening on the same rotation.
+- **Economy rebalance:** Shorter build times by rarity, lower shop prices after the tutorial, higher-variant odds that rise with shop level and rebirths, a chance for the belt to stock a droid still needed for rebirth, a gentler rebirth credit curve, and lower pull prices. Fixed the BB-8 build-speed trait being applied once per owned droid.
+- **Droid mission animations:** The emoji mission scenes are replaced with animated SVG scenes: a battle droid firing at a target drone, an astromech scanning a starfield radar, and a worker droid welding a reactor conduit. Reduced-motion support included.
+- **Preserved:** All v1.0.54–v1.0.60 fixes and features, and save compatibility.
+
 ## v1.0.60 (2026-12-25)
 - **Tab notification dots:** Small brass dots on the bottom nav. **Work** lights up when an unlocked build station is idle and storage has droids. **Index** lights up when an achievement is ready to claim, the daily reward is ready, or rebirth / super rebirth is ready.
 - **Tappable mission results:** Mission SUCCESS / FAILED banners remember which droid ran the mission. Tapping a banner opens the Droids tab and that droid's info card. The × button only dismisses the banner.

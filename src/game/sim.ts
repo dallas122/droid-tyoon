@@ -339,32 +339,57 @@ function addShopOffer(s: GameState) {
   }
   const pool = ALL_DROIDS.filter((d) => d.rarity === rarity);
   if (!pool.length) return;
-  const def = pool[Math.floor(rand(s) * pool.length)]!;
+  let def = pool[Math.floor(rand(s) * pool.length)]!;
   let variant: Variant = 1;
   if (!tutorial) {
+    // Higher variants get more common as the shop is upgraded and rebirths add up.
+    const lift = Math.min(0.12, Math.min(5, s.upgrades?.shop ?? 0) * 0.012 + Math.min(10, s.rebirth ?? 0) * 0.008);
     const vr = rand(s);
-    if (vr < 0.01) variant = 7;
-    else if (vr < 0.03) variant = 6;
-    else if (vr < 0.06) variant = 5;
-    else if (vr < 0.11) variant = 4;
-    else if (vr < 0.19) variant = 3;
-    else if (vr < 0.35) variant = 2;
+    if (vr < 0.01 + lift * 0.04) variant = 7;
+    else if (vr < 0.03 + lift * 0.1) variant = 6;
+    else if (vr < 0.06 + lift * 0.18) variant = 5;
+    else if (vr < 0.11 + lift * 0.3) variant = 4;
+    else if (vr < 0.19 + lift * 0.45) variant = 3;
+    else if (vr < 0.35 + lift * 0.6) variant = 2;
   }
+  // Rebirth help: sometimes stock a droid the next rebirth still needs (and the
+  // player does not own yet), at the variant it needs, so the hunt stays realistic.
+  let forcedVariant = 0;
+  if (!tutorial && s.rebirthNeed?.length) {
+    const missing = s.rebirthNeed.filter((n) => {
+      const need = typeof n === "string" ? { name: n, variant: 1 } : n;
+      return !s.droids.some((d) => d.name === need.name && d.variant >= (need.variant ?? 1))
+        && !s.storage.some((d) => d.name === need.name && d.variant >= (need.variant ?? 1));
+    });
+    const chance = Math.min(0.16, 0.06 + Math.min(5, s.upgrades?.shop ?? 0) * 0.008 + Math.min(8, s.rebirth ?? 0) * 0.005);
+    if (missing.length && rand(s) < chance) {
+      const pick = missing[Math.floor(rand(s) * missing.length)]!;
+      const need = typeof pick === "string" ? { name: pick, variant: 1 } : pick;
+      const wanted = ALL_DROIDS.find((d) => d.name === need.name);
+      if (wanted) {
+        def = wanted;
+        forcedVariant = Math.max(1, need.variant ?? 1);
+      }
+    }
+  }
+  if (forcedVariant) variant = Math.max(variant, Math.min(7, forcedVariant)) as Variant;
   const ranges: Partial<Record<Rarity, [number, number]>> = {
-    common: tutorial ? [25, 80] : [400, 2_500],
-    uncommon: [3_000, 22_000],
-    rare: [120_000, 1_200_000],
-    epic: [2_000_000, 28_000_000],
-    legendary: [40_000_000, 600_000_000],
+    common: tutorial ? [25, 80] : [260, 1_700],
+    uncommon: [2_400, 18_000],
+    rare: [90_000, 950_000],
+    epic: [1_600_000, 22_000_000],
+    legendary: [32_000_000, 480_000_000],
   };
-  const range = ranges[rarity];
+  // Price by the droid actually stocked (a rebirth-help droid can differ from the rolled rarity).
+  const priceRarity = def.rarity;
+  const range = ranges[priceRarity];
   let base = def.price;
   if (range) {
     let h = 0;
     for (const ch of def.name) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
     const curve = (h % 1000) / 999;
     base = Math.floor(range[0] + curve * (range[1] - range[0]));
-    const step = tutorial ? 5 : rarity === "legendary" ? 1_000_000 : rarity === "epic" ? 100_000 : rarity === "rare" ? 5_000 : 50;
+    const step = tutorial ? 5 : priceRarity === "legendary" ? 1_000_000 : priceRarity === "epic" ? 100_000 : priceRarity === "rare" ? 5_000 : 50;
     base = Math.max(range[0], Math.round(base / step) * step);
   }
   const priced = Math.floor(base * variantMult(variant));
@@ -406,11 +431,13 @@ function typeOwned(s: GameState, type: TypeId) {
   return s.droids.filter((d) => d.type === type).length;
 }
 
-export const GACHA_COST = 8_000_000;
-export const GACHA_FIVE = 35_000_000;
-export const BELT_COST = 1_500_000;
-export const BELT_FIVE = 6_500_000;
-export const ICONIC_PULL_COST = 250;
+export const GACHA_COST = 750_000;
+export const GACHA_FIVE = 3_300_000;
+export const BELT_COST = 180_000;
+export const BELT_FIVE = 780_000;
+export const ICONIC_PULL_COST = 180;
+/** Credits needed for Super Rebirth (also requires rebirth 5). */
+export const SUPER_REBIRTH_CREDITS = 300_000;
 
 export function beltPullCost(variant: Variant, count: 1 | 5) {
   const base = count === 5 ? BELT_FIVE : BELT_COST;
@@ -615,9 +642,7 @@ export function startBuild(prev: GameState, storageId: string, station: number):
   const total = rarityBuildTime(item.rarity, item.variant, baseOut);
   let speed = 1 + (s.rebirth ?? 0) * 0.25;
   if (s.event?.kind === "build") speed *= s.event.multiplier;
-  for (let i = 0; i < s.droids.length; i++) {
-    if (companionHas(s, "double_building_speed")) speed *= 2;
-  }
+  if (companionHas(s, "double_building_speed")) speed *= 2;
   s.builds.push({
     type: item.type,
     variant: item.variant,
@@ -1141,7 +1166,7 @@ export function reforgeRequirements(s: GameState) {
   }
   const need = s.rebirthNeed;
   const have = need.filter((n) => s.droids.some((d) => d.name === n.name && d.variant >= n.variant));
-  const creditNeed = Math.floor(1200 * Math.pow(1.95, s.rebirth));
+  const creditNeed = Math.floor(1100 * Math.pow(1.88, s.rebirth));
   const met = have.length === need.length && need.length > 0 && s.credits >= creditNeed;
   const text = need.map((n) => `${n.name} ${VARIANT_LABELS[n.variant] ?? "Default"}+`).join(", ");
   return { need, have, met, creditNeed, text: `Need: ${text} and ${creditNeed} credits` };
@@ -1315,6 +1340,44 @@ function drainBuildQueue(s: GameState) {
   s.buildQueue = kept;
 }
 
+/**
+ * Drop broken or duplicate active missions. Queued missions used to be started
+ * without copying the id counter back, so several active missions could share
+ * one id. The Droids tab keys mission cards by id and Cancel removes by id, so
+ * duplicates made cards stick around or vanish together and left droids marked
+ * "job" with no mission.
+ */
+export function sanitizeMissions(s: GameState) {
+  const list = missionsOf(s);
+  const droidIds = new Set((s.droids ?? []).map((d) => d.id));
+  const seenIds = new Set<string>();
+  const seenRoles = new Set<string>();
+  const seenDroids = new Set<string>();
+  const kept: MiniGame[] = [];
+  let maxSerial = Number.isFinite(s.serial) ? s.serial : 1;
+  for (const m of list) {
+    const n = typeof m?.id === "string" ? /(\d+)$/.exec(m.id) : null;
+    if (n) maxSerial = Math.max(maxSerial, Number(n[1]) + 1);
+  }
+  s.serial = maxSerial;
+  for (const m of list) {
+    if (!m || typeof m !== "object") continue;
+    const assigned = (Array.isArray(m.assigned) ? m.assigned : []).filter((id) => droidIds.has(id));
+    if (!assigned.length) continue;
+    if (seenRoles.has(m.role) || assigned.some((id) => seenDroids.has(id))) continue;
+    m.assigned = assigned;
+    if (!Number.isFinite(m.total) || m.total <= 0) m.total = Number.isFinite(m.left) && m.left > 0 ? m.left : 40;
+    if (!Number.isFinite(m.left) || m.left < 0) m.left = 0;
+    if (m.left > m.total) m.total = m.left;
+    if (typeof m.id !== "string" || !m.id || seenIds.has(m.id)) m.id = "m" + s.serial++;
+    seenIds.add(m.id);
+    seenRoles.add(m.role);
+    for (const id of assigned) seenDroids.add(id);
+    kept.push(m);
+  }
+  (s as SimState).minigames = kept;
+}
+
 function drainMissionQueue(s: GameState) {
   ensureMeta(s);
   const missions = missionsOf(s);
@@ -1347,6 +1410,10 @@ function drainMissionQueue(s: GameState) {
     (s as SimState).minigames = (next as SimState).minigames;
     s.droids = next.droids;
     s.credits = next.credits;
+    // startMiniGame mints the mission id from serial on its own copy. Without
+    // copying serial back, the next queued mission reused the same id.
+    s.serial = next.serial;
+    if (next.stats) s.stats = next.stats;
   }
   s.missionQueue = kept;
 }
@@ -1447,7 +1514,7 @@ export function reforge(prev: GameState): GameState {
 }
 
 export function superRebirth(prev: GameState): GameState {
-  if (prev.rebirth < 5 || prev.credits < 150000) return prev;
+  if (prev.rebirth < 5 || prev.credits < SUPER_REBIRTH_CREDITS) return prev;
   const payout = superRebirthPreview(prev);
   const s = createGame(prev.seed, prev.company);
   s.archive = prev.archive + 1;
@@ -1528,6 +1595,7 @@ export function step(prev: GameState, dt: number): GameState {
   s.jobs = s.jobs.filter((j) => j.left > 0);
   // minigames
   if (!s.minigames) s.minigames = [];
+  sanitizeMissions(s);
   const still: typeof s.minigames = [];
   for (const m of s.minigames) {
     if (!Number.isFinite(m.left) || !Number.isFinite(m.total) || m.total <= 0) {
@@ -1600,6 +1668,54 @@ export function step(prev: GameState, dt: number): GameState {
   return s;
 }
 
+/** Wall-clock speed of active builds (Worker companion bonus). */
+export function buildTickSpeed(s: GameState) {
+  const companion = s.droids.find((d) => d.id === s.companion);
+  const speed = companion?.type === "building" ? companionBonus(companion) : 1;
+  return Number.isFinite(speed) && speed > 0 ? speed : 1;
+}
+
+/**
+ * Advance missions by the given seconds, resolving finished ones and starting
+ * queued ones, and letting newly started queued missions use whatever away time
+ * is left. Previously queued missions only started after the offline countdown
+ * and always came back with a full timer.
+ */
+function advanceMissions(s: GameState, seconds: number) {
+  let budget = Math.max(0, seconds);
+  for (let guard = 0; guard < 500; guard++) {
+    sanitizeMissions(s);
+    repairQueues(s);
+    drainMissionQueue(s);
+    const missions = missionsOf(s);
+    const running = missions.filter((m) => m.left > 0);
+    if (!running.length) {
+      const done = missions.filter((m) => m.left <= 0);
+      for (const m of done) resolveMission(s, m);
+      (s as SimState).minigames = [];
+      if (done.length) {
+        repairQueues(s);
+        drainMissionQueue(s);
+        if (missionsOf(s).some((m) => m.left > 0) && budget > 0) continue;
+      }
+      break;
+    }
+    if (budget <= 0) break;
+    const nextEnd = Math.min(...running.map((m) => m.left));
+    const slice = Math.min(budget, nextEnd);
+    for (const m of missions) m.left = Math.max(0, m.left - slice);
+    budget -= slice;
+    const kept: MiniGame[] = [];
+    for (const m of missions) {
+      if (m.left <= 0) resolveMission(s, m);
+      else kept.push(m);
+    }
+    (s as SimState).minigames = kept;
+  }
+  repairQueues(s);
+  drainMissionQueue(s);
+}
+
 export function applyOffline(prev: GameState, seconds: number): GameState {
   const s = structuredClone(prev);
   const capped = Math.min(Math.max(0, seconds), s.offlineCap ?? 21600);
@@ -1615,8 +1731,9 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
   }
   // progress builds while away
   let built = 0;
+  const buildSpeed = buildTickSpeed(s);
   for (const b of s.builds) {
-    b.left = Math.max(0, b.left - capped);
+    b.left = Math.max(0, b.left - capped * buildSpeed);
     if (b.left <= 0) {
       addDroid(s, b.type, b.variant, b.name, false, undefined, b.rarity);
       built++;
@@ -1631,25 +1748,6 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
     }
   }
   s.fusionBuilds = s.fusionBuilds.filter((b) => b.left > 0);
-  if (s.minigames) {
-    const kept = [];
-    for (const m of s.minigames) {
-      m.left = Math.max(0, (m.left ?? 0) - capped);
-      if (m.left <= 0) {
-        // Resolve offline finishes the same way as live play so the player is told the result.
-        if (Number.isFinite(m.total) && m.total > 0) resolveMission(s, m);
-        else {
-          for (const id of m.assigned ?? []) {
-            const d = s.droids.find((x) => x.id === id);
-            if (d) d.duty = "floor";
-          }
-        }
-        continue;
-      }
-      kept.push(m);
-    }
-    s.minigames = kept;
-  }
   for (const j of s.jobs ?? []) {
     j.left = Math.max(0, (j.left ?? 0) - capped);
     if (j.left <= 0) resolveJob(s, j);
@@ -1657,9 +1755,33 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
   if (s.jobs) s.jobs = s.jobs.filter((j) => j.left > 0);
   repairQueues(s);
   drainBuildQueue(s);
-  drainMissionQueue(s);
+  advanceMissions(s, capped);
+  drainBuildQueue(s);
   if (built > 0) s.offlineBuilt = built;
   s.lastWall = Date.now();
+  return s;
+}
+
+/** Seconds of belt travel per offer (72px at 16px/s). */
+export const SHOP_OFFER_SECONDS = 4.5;
+
+/**
+ * Reopening the app: the saved rebirth ping belongs to the previous session, so
+ * drop it (the banner must not replay it), and move the belt forward by the
+ * time spent away so the shop is not frozen on the same rotation.
+ */
+export function refreshShopAfterAway(prev: GameState, awaySeconds: number): GameState {
+  const s = structuredClone(prev);
+  delete s.rebirthPing;
+  const keep = Math.max(8, s.shop?.offers?.length ?? 8);
+  const steps = Math.min(keep, Math.floor(Math.max(0, awaySeconds) / SHOP_OFFER_SECONDS));
+  for (let i = 0; i < steps; i++) {
+    if (!s.shop.offers.length) break;
+    s.shop.offers.shift();
+    addShopOffer(s);
+    while (s.shop.offers.length < keep) addShopOffer(s);
+  }
+  delete s.rebirthPing;
   return s;
 }
 
@@ -1747,24 +1869,41 @@ export function freeStuckDroids(prev: GameState): GameState {
   const s = structuredClone(prev);
   const snap = () => JSON.stringify([s.droids.map((d) => [d.id, d.duty, d.jobId]), s.buildQueue ?? [], s.missionQueue ?? [], (s as SimState).minigames?.length ?? 0, s.builds.length]);
   const before = snap();
+  sanitizeMissions(s);
   repairQueues(s);
   drainBuildQueue(s);
   drainMissionQueue(s);
+  // Resolve missions that are already finished instead of leaving them on screen.
+  const done = missionsOf(s).filter((m) => m.left <= 0);
+  if (done.length) {
+    for (const m of done) resolveMission(s, m);
+    (s as SimState).minigames = missionsOf(s).filter((m) => m.left > 0);
+    repairQueues(s);
+    drainMissionQueue(s);
+  }
   return snap() === before ? prev : s;
 }
 
 export function cancelMiniGame(prev: GameState, id: string): GameState {
   const s = structuredClone(prev);
-  const mission = (s.minigames ?? []).find((m) => m.id === id);
-  if (!mission) return prev;
-  for (const droidId of mission.assigned) {
+  sanitizeMissions(s);
+  const list = s.minigames ?? [];
+  const index = list.findIndex((m) => m.id === id);
+  if (index < 0) return prev;
+  const mission = list[index]!;
+  // Remove only this mission object, even if an older save still has duplicate ids.
+  s.minigames = list.filter((_, i) => i !== index);
+  const stillAssigned = new Set((s.minigames ?? []).flatMap((m) => m.assigned ?? []));
+  for (const droidId of mission.assigned ?? []) {
+    if (stillAssigned.has(droidId)) continue;
     const d = s.droids.find((x) => x.id === droidId);
     if (d) {
       d.duty = "floor";
       d.jobId = null;
     }
   }
-  s.minigames = (s.minigames ?? []).filter((m) => m.id !== id);
+  repairQueues(s);
+  drainMissionQueue(s);
   return s;
 }
 
