@@ -75,8 +75,42 @@ function rand(s: GameState) {
   return s.rng / 2 ** 32;
 }
 
+const EXTRA_STAT_KEYS = [
+  "creditsSpent", "peakIncomePerSec", "totalShardsEarned", "totalChipsEarned", "totalTaps", "critTaps", "playTimeSec",
+  "droidsBought", "droidsBuilt", "droidsSold", "droidsScrapped", "pulls", "highestVariant",
+  "missionsWon", "missionsFailed", "upgradesAttempted", "upgradesWon", "upgradesFailed",
+] as const;
+
+/** Fill in any stat added in v1.0.60 (or corrupted) so older saves keep working. */
+export function normalizeStats(s: GameState) {
+  if (!s.stats || typeof s.stats !== "object") s.stats = { lifetimeCredits: 0, periodIncome: 0, superIncome: [], rebirths: s.rebirth ?? 0, fusions: 0, missions: 0 };
+  const st = s.stats;
+  if (!Array.isArray(st.superIncome)) st.superIncome = [];
+  for (const k of ["lifetimeCredits", "periodIncome", "rebirths", "fusions", "missions"] as const) {
+    if (!Number.isFinite(st[k])) st[k] = 0;
+  }
+  for (const k of EXTRA_STAT_KEYS) {
+    if (!Number.isFinite(st[k])) st[k] = 0;
+  }
+}
+
+function bumpStat(s: GameState, key: (typeof EXTRA_STAT_KEYS)[number], n = 1) {
+  ensureMeta(s);
+  if (!Number.isFinite(n) || n === 0) return;
+  s.stats![key] = (s.stats![key] ?? 0) + n;
+}
+
+function noteHighestVariant(s: GameState, variant: number) {
+  ensureMeta(s);
+  if (Number.isFinite(variant) && variant > (s.stats!.highestVariant ?? 0)) s.stats!.highestVariant = variant;
+}
+
+function noteSpend(s: GameState, amount: number) {
+  if (amount > 0) bumpStat(s, "creditsSpent", amount);
+}
+
 function ensureMeta(s: GameState) {
-  if (!s.stats) s.stats = { lifetimeCredits: 0, periodIncome: 0, superIncome: [], rebirths: s.rebirth ?? 0, fusions: 0, missions: 0 };
+  normalizeStats(s);
   if (!s.achievements) s.achievements = [];
   if (!s.buildQueue) s.buildQueue = [];
   if (!s.missionQueue) s.missionQueue = [];
@@ -146,6 +180,7 @@ export function claimAchievement(prev: GameState, id: string): GameState {
   s.claimedAchievements.push(id);
   const reward = ACHIEVEMENT_REWARDS[id] ?? 1;
   s.shards += reward;
+  bumpStat(s, "totalShardsEarned", reward);
   s.feedback.push({ text: `Achievement +${reward} shards`, amount: reward, at: Date.now() });
   return s;
 }
@@ -179,7 +214,7 @@ function bumpQuest(s: GameState, kind: "tap" | "build" | "mission", n = 1) {
     q.done = true;
     if (kind === "tap") s.credits += 200;
     else if (kind === "build") s.credits += 2000;
-    else s.shards += 8;
+    else { s.shards += 8; bumpStat(s, "totalShardsEarned", 8); }
     s.feedback.push({ text: `Quest done · ${q.reward}`, amount: 0, at: Date.now() });
   }
 }
@@ -215,6 +250,8 @@ function addDroid(s: GameState, type: TypeId, variant: Variant, name?: string, i
   };
   s.droids.push(d);
   markSeen(s, type, d.name, variant);
+  bumpStat(s, "droidsBuilt");
+  noteHighestVariant(s, d.variant);
 }
 
 export function companionBonus(d: { type: string; rarity: string; variant: number; iconic?: boolean }) {
@@ -399,6 +436,7 @@ export function gachaPull(prev: GameState, count: 1 | 5): { state: GameState; pu
   }
   const s = structuredClone(prev);
   s.credits -= cost;
+  noteSpend(s, cost);
   const pulls: StoredDroid[] = [];
   const odds: [Rarity, number][] = [
     ["legendary", 0.005],
@@ -438,6 +476,7 @@ export function gachaPull(prev: GameState, count: 1 | 5): { state: GameState; pu
     s.storage.push(item);
     pulls.push(item);
   }
+  bumpStat(s, "pulls", pulls.length);
   return { state: s, pulls };
 }
 
@@ -451,6 +490,7 @@ export function beltPull(prev: GameState, count: 1 | 5, variant: Variant = 1): {
   }
   const s = structuredClone(prev);
   s.credits -= cost;
+  noteSpend(s, cost);
   const pulls: StoredDroid[] = [];
   const odds: [Rarity, number][] = [
     ["legendary", 0.01],
@@ -482,6 +522,7 @@ export function beltPull(prev: GameState, count: 1 | 5, variant: Variant = 1): {
     s.storage.push(item);
     pulls.push(item);
   }
+  bumpStat(s, "pulls", pulls.length);
   return { state: s, pulls };
 }
 
@@ -514,6 +555,7 @@ export function iconicPull(prev: GameState): { state: GameState; pulls: StoredDr
   s.storage.push(item);
   ensureMeta(s);
   if (item.name && !s.ownedIconics!.includes(item.name)) s.ownedIconics!.push(item.name);
+  bumpStat(s, "pulls", 1);
   return { state: s, pulls: [item] };
 }
 
@@ -527,6 +569,7 @@ export function buyIconic(prev: GameState, name: string): GameState {
   const cost = def.shardPrice ?? 200;
   if (s.shards < shardCost(cost)) return prev;
   s.shards -= shardCost(cost);
+  bumpStat(s, "droidsBought");
   s.storage.push({
     id: `ic${s.serial++}`,
     type: def.type,
@@ -550,6 +593,9 @@ export function buyOffer(prev: GameState, offerId: string, snapshot?: StoredDroi
   if (storageFull(s)) return s;
   if (s.credits < offer.price) return prev;
   s.credits -= offer.price;
+  noteSpend(s, offer.price);
+  bumpStat(s, "droidsBought");
+  noteHighestVariant(s, offer.variant);
   s.storage.push({ ...offer, id: offer.id || `b${s.serial++}`, boughtAt: Date.now() });
   const idx = s.shop.offers.findIndex((o) => o.id === offerId);
   if (idx >= 0) s.shop.offers.splice(idx, 1);
@@ -592,6 +638,7 @@ export function scrapStorage(prev: GameState, id: string): GameState {
   if (!item || item.iconic) return prev;
   const def = findDroidDef(item.type, item.variant);
   s.credits += Math.floor((def?.price ?? item.price) * 0.35);
+  bumpStat(s, "droidsScrapped");
   s.storage = s.storage.filter((x) => x.id !== id);
   if (s.buildQueue) s.buildQueue = s.buildQueue.filter((q) => q !== id);
   return s;
@@ -645,6 +692,8 @@ export function tapAction(prev: GameState): GameState {
   const finalAmount = Math.floor((isCrit ? amount * critMult * 3 : amount) * comboMult);
   s.credits += finalAmount;
   trackCredits(s, finalAmount);
+  bumpStat(s, "totalTaps");
+  if (isCrit) bumpStat(s, "critTaps");
   s.combo = combo;
   s.comboTimer = 3.2;
   bumpQuest(s, "tap");
@@ -658,6 +707,7 @@ export function tapAction(prev: GameState): GameState {
     s.eventTaps = (s.eventTaps ?? 0) + 1;
     if (s.eventTaps >= 20) {
       s.shards += 1;
+      bumpStat(s, "totalShardsEarned", 1);
       s.eventTaps = 0;
       shardNote = " +shard";
     }
@@ -666,6 +716,7 @@ export function tapAction(prev: GameState): GameState {
     s.eventTaps = (s.eventTaps ?? 0) + 1;
     if (s.eventTaps >= 10) {
       s.chips = (s.chips ?? 0) + 1;
+      bumpStat(s, "totalChipsEarned", 1);
       s.eventTaps = 0;
       shardNote = " +chip";
     }
@@ -712,17 +763,21 @@ export function upgradeDroid(prev: GameState, id: string): GameState {
   const cost = chipCost(d.variant, d.rarity);
   if ((s.chips ?? 0) < cost) return prev;
   s.chips -= cost;
+  bumpStat(s, "upgradesAttempted");
   const pity = Math.max(0, Math.floor(s.upgradePity ?? 0));
   // After 10 consecutive failed upgrade spins, the next spin is guaranteed.
   const success = pity >= UPGRADE_PITY_LIMIT || rand(s) < 0.15;
   s.upgradePity = success ? 0 : Math.min(UPGRADE_PITY_LIMIT, pity + 1);
   s.upgradeRoll = { name: d.name, success, at: Date.now() };
   if (!success) {
+    bumpStat(s, "upgradesFailed");
     s.feedback.push({ text: `${d.name} upgrade failed`, amount: cost, at: Date.now() });
     s.feedback = s.feedback.slice(-4);
     return s;
   }
   d.variant = (d.variant + 1) as Variant;
+  bumpStat(s, "upgradesWon");
+  noteHighestVariant(s, d.variant);
   markSeen(s, d.type, d.name, d.variant);
   s.feedback.push({ text: `${d.name} → ${VARIANT_LABELS[d.variant]}`, amount: cost, at: Date.now() });
   return s;
@@ -770,6 +825,7 @@ export function sellDroid(prev: GameState, id: string): GameState {
   if (!d) return prev;
   const def = findDroidDef(d.type, d.variant);
   s.credits += Math.floor((def?.price ?? 50) * 0.35);
+  bumpStat(s, "droidsSold");
   s.droids = s.droids.filter((x) => x.id !== id);
   if (s.missionQueue) s.missionQueue = s.missionQueue.filter((q) => q !== id);
   if (s.companion === id) s.companion = null;
@@ -855,6 +911,7 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
     return s;
   }
   s.credits -= cost;
+  noteSpend(s, cost);
   for (const id of ids) {
     s.droids = s.droids.filter((d) => d.id !== id);
   }
@@ -881,6 +938,7 @@ export function buyTapLevel(prev: GameState): GameState {
   const cost = Math.floor(80 * Math.pow(1.55, s.tapLevel));
   if (s.credits < cost) return prev;
   s.credits -= cost;
+  noteSpend(s, cost);
   s.tapLevel += 1;
   return s;
 }
@@ -979,6 +1037,7 @@ export function claimDaily(prev: GameState): GameState {
   s.daily.day = new Date(s.daily.nextAt).toISOString();
   const reward = 2 + Math.floor(s.daily.streak * 0.8) + (s.daily.streak >= 30 ? 10 : 0);
   s.shards += reward;
+  bumpStat(s, "totalShardsEarned", reward);
   if (s.daily.streak >= 30) {
     s.daily.streak = 0;
     s.daily.cycle += 1;
@@ -1101,10 +1160,11 @@ function fmtCredits(n: number) {
 }
 
 /** Record a mission result so the UI can tell the player whether it succeeded or failed. */
-function pushMissionNotice(s: GameState, success: boolean, text: string) {
+function pushMissionNotice(s: GameState, success: boolean, text: string, droidId?: string) {
   if (!Array.isArray(s.missionNotices)) s.missionNotices = [];
   s.missionNoticeSeq = (s.missionNoticeSeq ?? 0) + 1;
   const notice: MissionNotice = { id: "n" + s.missionNoticeSeq + "-" + Date.now(), success, text, at: Date.now() };
+  if (droidId) notice.droidId = droidId;
   s.missionNotices.push(notice);
   s.missionNotices = s.missionNotices.slice(-8);
 }
@@ -1126,6 +1186,7 @@ function droidNames(s: GameState, ids: string[] | undefined) {
  */
 function resolveMission(s: GameState, m: MiniGame) {
   const who = droidNames(s, m.assigned);
+  const noticeDroid = (m.assigned ?? []).find((id) => s.droids.some((d) => d.id === id)) ?? m.assigned?.[0];
   try {
     const failed = rand(s) < (m.fail ?? 0);
     if (!failed) {
@@ -1142,11 +1203,15 @@ function resolveMission(s: GameState, m: MiniGame) {
       const shards = (s.shards ?? 0) - before.shards;
       const extras = [chips > 0 ? "+" + chips + " chips" : "", shards > 0 ? "+" + shards + " shard" + (shards === 1 ? "" : "s") : ""].filter(Boolean);
       const text = "Mission succeeded: " + who + " · " + m.title + " · +" + fmtCredits(m.reward ?? 0) + " credits" + (extras.length ? " · " + extras.join(" · ") : "");
-      pushMissionNotice(s, true, text);
+      pushMissionNotice(s, true, text, noticeDroid);
+      bumpStat(s, "missionsWon");
+      if (chips > 0) bumpStat(s, "totalChipsEarned", chips);
+      if (shards > 0) bumpStat(s, "totalShardsEarned", shards);
       s.feedback.push({ text: "Mission succeeded · +" + fmtCredits(m.reward ?? 0), amount: m.reward ?? 0, at: Date.now() });
     } else {
       const text = "Mission failed: " + who + " · " + m.title + " · no reward";
-      pushMissionNotice(s, false, text);
+      pushMissionNotice(s, false, text, noticeDroid);
+      bumpStat(s, "missionsFailed");
       s.feedback.push({ text: m.title + " failed", amount: 0, at: Date.now() });
     }
     ensureMeta(s);
@@ -1165,14 +1230,18 @@ function resolveMission(s: GameState, m: MiniGame) {
 
 function resolveJob(s: GameState, j: GameState["jobs"][number]) {
   const who = droidNames(s, j.assigned);
+  const noticeDroid = (j.assigned ?? []).find((id) => s.droids.some((d) => d.id === id)) ?? j.assigned?.[0];
   const failed = rand(s) < (j.failChance ?? 0.12);
   if (!failed) {
     s.credits += j.pay ?? 0;
     const gotShard = rand(s) < (j.shardChance ?? 0.15);
     if (gotShard) s.shards += 1;
-    pushMissionNotice(s, true, "Mission succeeded: " + who + " · " + j.title + " · +" + fmtCredits(j.pay ?? 0) + " credits" + (gotShard ? " · +1 shard" : ""));
+    if (gotShard) bumpStat(s, "totalShardsEarned", 1);
+    bumpStat(s, "missionsWon");
+    pushMissionNotice(s, true, "Mission succeeded: " + who + " · " + j.title + " · +" + fmtCredits(j.pay ?? 0) + " credits" + (gotShard ? " · +1 shard" : ""), noticeDroid);
   } else {
-    pushMissionNotice(s, false, "Mission failed: " + who + " · " + j.title + " · no reward");
+    bumpStat(s, "missionsFailed");
+    pushMissionNotice(s, false, "Mission failed: " + who + " · " + j.title + " · no reward", noticeDroid);
   }
   for (const id of j.assigned ?? []) {
     const d = s.droids.find((x) => x.id === id);
@@ -1364,6 +1433,8 @@ export function reforge(prev: GameState): GameState {
   ensureMeta(s);
   s.stats = structuredClone(prev.stats ?? s.stats);
   s.stats!.rebirths = (s.stats!.rebirths ?? 0) + 1;
+  ensureMeta(s);
+  s.stats!.totalShardsEarned = (s.stats!.totalShardsEarned ?? 0) + 3;
   s.achievements = [...new Set([...(prev.achievements ?? []), ...(s.achievements ?? [])])];
   s.claimedAchievements = [...new Set([...(prev.claimedAchievements ?? [])])];
   s.ownedIconics = [...(prev.ownedIconics ?? [])];
@@ -1401,6 +1472,8 @@ export function superRebirth(prev: GameState): GameState {
   s.stats = structuredClone(prev.stats ?? s.stats);
   s.stats!.superIncome = [...(s.stats!.superIncome ?? []), Math.floor(prev.stats?.periodIncome ?? 0)];
   s.stats!.periodIncome = 0;
+  ensureMeta(s);
+  s.stats!.totalShardsEarned = (s.stats!.totalShardsEarned ?? 0) + payout;
   s.achievements = [...new Set([...(prev.achievements ?? []), ...(s.achievements ?? [])])];
   s.claimedAchievements = [...new Set([...(prev.claimedAchievements ?? [])])];
   s.ownedIconics = [...(prev.ownedIconics ?? [])];
@@ -1423,9 +1496,13 @@ function maybeStartEvent(s: GameState, dt: number) {
 export function step(prev: GameState, dt: number): GameState {
   const s = prev;
   s.tick += dt;
-  const earned = lineRates(s) * dt;
+  const rate = lineRates(s);
+  const earned = rate * dt;
   s.credits += earned;
   trackCredits(s, earned);
+  ensureMeta(s);
+  if (dt > 0) s.stats!.playTimeSec = (s.stats!.playTimeSec ?? 0) + dt;
+  if (rate > (s.stats!.peakIncomePerSec ?? 0)) s.stats!.peakIncomePerSec = rate;
   if (s.comboTimer > 0) {
     s.comboTimer -= dt;
     if (s.comboTimer <= 0) s.combo = 0;
@@ -1490,6 +1567,11 @@ export function step(prev: GameState, dt: number): GameState {
       s.eventTaps = tapped.eventTaps;
       s.rng = tapped.rng;
       s.feedback = tapped.feedback;
+      if (tapped.stats && s.stats) {
+        for (const k of ["totalTaps", "critTaps", "totalShardsEarned", "totalChipsEarned"] as const) {
+          s.stats[k] = Math.max(s.stats[k] ?? 0, tapped.stats[k] ?? 0);
+        }
+      }
     }
   } else {
     s.autoAcc = 0;
@@ -1696,6 +1778,7 @@ export function startMiniGame(prev: GameState, role: TypeId, droidId: string, ti
   const fail = tier === "hard" ? 0.16 : tier === "medium" ? 0.08 : 0.02;
   if (s.credits < fee) return prev;
   s.credits -= fee;
+  noteSpend(s, fee);
   const def = findByName(d.name);
   const companion = s.droids.find((x) => x.id === s.companion);
   let reward = Math.floor((def?.output ?? 5) * variantIncome(d.variant) * 12 * (tier === "hard" ? 2.4 : tier === "medium" ? 1.6 : 1) * (companion?.type === "battle" && !companion.iconic ? companionBonus(companion) : 1));
@@ -1715,6 +1798,62 @@ export function startMiniGame(prev: GameState, role: TypeId, droidId: string, ti
     fee,
     fail,
   });
+  return s;
+}
+
+/** True when this droid matches a droid still needed for the next rebirth (same check as the Shop belt). */
+export function isRebirthNeeded(game: GameState, name: string | undefined, variant: number): boolean {
+  if (!name) return false;
+  return (game.rebirthNeed ?? []).some((n) => {
+    const need = typeof n === "string" ? { name: n, variant: 1 } : n;
+    return need.name === name && variant >= (need.variant ?? 1);
+  });
+}
+
+function moveIdFront(queue: string[], id: string): string[] {
+  if (!queue.includes(id)) return queue;
+  return [id, ...queue.filter((q) => q !== id)];
+}
+
+export function removeBuildQueue(prev: GameState, storageId: string): GameState {
+  const s = structuredClone(prev);
+  ensureMeta(s);
+  s.buildQueue = s.buildQueue!.filter((q) => q !== storageId);
+  return s;
+}
+
+export function moveBuildQueueFront(prev: GameState, storageId: string): GameState {
+  const s = structuredClone(prev);
+  ensureMeta(s);
+  s.buildQueue = moveIdFront(s.buildQueue!, storageId);
+  return s;
+}
+
+export function clearBuildQueue(prev: GameState): GameState {
+  const s = structuredClone(prev);
+  ensureMeta(s);
+  s.buildQueue = [];
+  return s;
+}
+
+export function removeMissionQueue(prev: GameState, droidId: string): GameState {
+  const s = structuredClone(prev);
+  ensureMeta(s);
+  s.missionQueue = s.missionQueue!.filter((q) => q !== droidId);
+  return s;
+}
+
+export function moveMissionQueueFront(prev: GameState, droidId: string): GameState {
+  const s = structuredClone(prev);
+  ensureMeta(s);
+  s.missionQueue = moveIdFront(s.missionQueue!, droidId);
+  return s;
+}
+
+export function clearMissionQueue(prev: GameState): GameState {
+  const s = structuredClone(prev);
+  ensureMeta(s);
+  s.missionQueue = [];
   return s;
 }
 
@@ -1751,6 +1890,8 @@ export function buyBackIconic(prev: GameState, name: string): GameState {
   const cost = Math.floor((def.price || 200000) * 4);
   if (s.credits < cost) return prev;
   s.credits -= cost;
+  noteSpend(s, cost);
+  bumpStat(s, "droidsBought");
   s.storage.push({
     id: `ic${s.serial++}`,
     type: def.type,

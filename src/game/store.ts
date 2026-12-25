@@ -1,4 +1,4 @@
-import { applyOffline, createGame, freeStuckDroids, repairIds, step, restoreAchievements } from "./sim";
+import { applyOffline, createGame, freeStuckDroids, repairIds, step, restoreAchievements, normalizeStats } from "./sim";
 import { registerPlugin } from "@capacitor/core";
 import type { GameState } from "./types";
 
@@ -224,6 +224,7 @@ export async function bootGame() {
         if (loaded.upgradePity === undefined || !Number.isFinite(loaded.upgradePity)) loaded.upgradePity = 0;
         if (!Array.isArray(loaded.missionNotices)) loaded.missionNotices = [];
         if (!loaded.stats) loaded.stats = { lifetimeCredits: 0, periodIncome: 0, superIncome: [], rebirths: loaded.rebirth ?? 0, fusions: 0, missions: 0 };
+        normalizeStats(loaded as GameState);
         if (!loaded.achievements) loaded.achievements = [];
         if (!loaded.claimedAchievements) loaded.claimedAchievements = [];
         if (!loaded.buildQueue) loaded.buildQueue = [];

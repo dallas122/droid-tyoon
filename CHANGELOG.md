@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.0.60 (2026-12-25)
+- **Tab notification dots:** Small brass dots on the bottom nav. **Work** lights up when an unlocked build station is idle and storage has droids. **Index** lights up when an achievement is ready to claim, the daily reward is ready, or rebirth / super rebirth is ready.
+- **Tappable mission results:** Mission SUCCESS / FAILED banners remember which droid ran the mission. Tapping a banner opens the Droids tab and that droid's info card. The × button only dismisses the banner.
+- **Rebirth highlights:** Storage, the Droids tab, and the Fuse picker now show the same gold rebirth ring and a Rebirth badge as the Shop belt, using one shared `isRebirthNeeded` check.
+- **Fusion warning:** If Fuse would consume a droid still needed for the next rebirth, a confirmation asks "Fuse anyway?" with Cancel and Fuse anyway.
+- **Queue controls:** Build and mission queues are chips. Tap a chip to move it to the front, tap × to remove it, and use Clear when two or more are queued.
+- **Daily reward in Achievements:** The daily shard reward moved from the Rebirth card to a Daily reward card at the top of Index → Achievements, with streak, countdown, Claim, and daily quest progress.
+- **Deeper stats:** Stats now tracks credits spent, peak income/sec, shards and chips earned, taps, crit taps, play time, droids bought/built/sold/scrapped, pulls, highest variant, mission wins/losses, and upgrade wins/losses. New counters default safely on older saves and carry through rebirth and super rebirth. The Settings stats panel is grouped into Economy, Tapping & time, Droids & factory, Missions & upgrades, and Rebirth & progress.
+- **Preserved:** All v1.0.54–v1.0.59 fixes and features.
+
 ## v1.0.59 (2026-12-25)
 - **Tappable companion badge:** Tapping the floating companion pill now switches to the Droids tab and opens that companion droid's info card.
 

@@ -67,14 +67,7 @@ export type GameState = {
   goals: { id: string; text: string; met: boolean }[];
   combo: number;
   comboTimer: number;
-  stats?: {
-    lifetimeCredits: number;
-    periodIncome: number;
-    superIncome: number[];
-    rebirths: number;
-    fusions: number;
-    missions: number;
-  };
+  stats?: GameStats;
   quests?: { day: string; easy: DailyQuest; medium: DailyQuest; hard: DailyQuest };
   achievements?: string[];
   claimedAchievements?: string[];
@@ -119,6 +112,36 @@ export type MissionNotice = {
   success: boolean;
   text: string;
   at: number;
+  /** Droid the mission was assigned to, so the banner can open its info card. Missing on older notices. */
+  droidId?: string;
+};
+
+/** Lifetime gameplay stats. Everything past the original six fields is optional so older saves load cleanly. */
+export type GameStats = {
+  lifetimeCredits: number;
+  periodIncome: number;
+  superIncome: number[];
+  rebirths: number;
+  fusions: number;
+  missions: number;
+  creditsSpent?: number;
+  peakIncomePerSec?: number;
+  totalShardsEarned?: number;
+  totalChipsEarned?: number;
+  totalTaps?: number;
+  critTaps?: number;
+  playTimeSec?: number;
+  droidsBought?: number;
+  droidsBuilt?: number;
+  droidsSold?: number;
+  droidsScrapped?: number;
+  pulls?: number;
+  highestVariant?: number;
+  missionsWon?: number;
+  missionsFailed?: number;
+  upgradesAttempted?: number;
+  upgradesWon?: number;
+  upgradesFailed?: number;
 };
 
 export type DailyQuest = {
