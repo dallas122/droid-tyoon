@@ -1066,8 +1066,8 @@ function BuildArms({ active, pct, name, station }: { active: boolean; pct: numbe
   const fill = Math.max(0, Math.min(100, pct));
   const uid = "arms" + station;
   return (
-    <div className={"build-arms relative w-full overflow-hidden " + (active ? "is-active" : "is-idle")} style={{ height: active ? 92 : 64 }}>
-      <svg viewBox="0 0 320 92" preserveAspectRatio="xMidYMid meet" className="absolute inset-0 h-full w-full" aria-hidden="true">
+    <div className={"build-arms relative w-full overflow-hidden " + (active ? "is-active" : "is-idle")} style={{ height: 58 }}>
+      <svg viewBox="0 12 320 76" preserveAspectRatio="xMidYMid meet" className="absolute inset-0 h-full w-full" aria-hidden="true">
         <defs>
           <linearGradient id={uid + "bay"} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#171d33" />
@@ -1144,11 +1144,11 @@ function BuildArms({ active, pct, name, station }: { active: boolean; pct: numbe
           </g>
         </g>
       </svg>
-      <div className="pointer-events-none absolute left-2 top-1 text-[10px] font-medium text-paper">
-        {active ? name : "Station " + station + " · standby"}
+      <div className="pointer-events-none absolute left-1.5 top-0.5 text-[9px] font-medium text-paper/90">
+        S{station}
       </div>
-      {active && <div className="pointer-events-none absolute right-2 top-1 text-[10px] text-steel">{Math.round(fill)}%</div>}
-      {!active && <div className="pointer-events-none absolute right-2 top-1 text-[10px] uppercase tracking-wider text-faint">idle</div>}
+      {active && <div className="pointer-events-none absolute right-1.5 top-0.5 text-[9px] text-steel">{Math.round(fill)}%</div>}
+      {!active && <div className="pointer-events-none absolute right-1.5 top-0.5 text-[9px] uppercase tracking-wider text-faint">idle</div>}
     </div>
   );
 }
@@ -1190,33 +1190,39 @@ function Build({ game }: { game: GameState }) {
         <span className="text-xs text-mute">{unlocked}/3 stations</span>
       </div>
       {game.combo > 1 && <p className="text-sm text-brass">Combo x{game.combo}</p>}
-      <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-3 gap-1.5">
         {Array.from({ length: 3 }).map((_, i) => {
           const locked = i >= unlocked;
           const b = locked ? undefined : game.builds[i];
           const pct = b ? Math.max(0, 100 - (b.left / b.total) * 100) : 0;
           return (
-            <div key={i} className="overflow-hidden rounded-sm border-2 border-steel/40 bg-ink text-xs">
+            <div key={i} className="flex min-w-0 flex-col overflow-hidden rounded-sm border-2 border-steel/40 bg-ink text-xs">
               {locked ? (
-                <div className="flex h-16 items-center justify-center gap-2 px-3 text-faint">
-                  <span className="text-base">🔒</span>
-                  <span>Station {i + 1} locked · Rebirth {needFor(i)}</span>
+                <div className="flex h-full min-h-[90px] flex-col items-center justify-center gap-0.5 px-1.5 text-center text-[10px] leading-tight text-faint">
+                  <span className="text-sm">🔒</span>
+                  <span className="font-medium">Station {i + 1}</span>
+                  <span>Rebirth {needFor(i)}</span>
                 </div>
               ) : b ? (
-                <div>
+                <div className="flex flex-1 flex-col">
                   <BuildArms active pct={pct} name={b.name} station={i + 1} />
-                  <div className="px-3 py-2">
-                    <div className="mb-1 flex items-center justify-between">
+                  <div className="px-1.5 py-1">
+                    <div className="mb-1 flex items-center justify-between gap-1 text-[10px]">
                       <span className="truncate font-medium">{b.name}</span>
-                      <span className="text-brass">{formatTime(b.left)}</span>
+                      <span className="shrink-0 text-brass">{formatTime(b.left)}</span>
                     </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-raised">
+                    <div className="h-1.5 overflow-hidden rounded-full bg-raised">
                       <div className="h-full bg-steel" style={{ width: `${Math.min(100, pct)}%` }} />
                     </div>
                   </div>
                 </div>
               ) : (
-                <BuildArms active={false} pct={0} station={i + 1} />
+                <div className="flex flex-1 flex-col">
+                  <BuildArms active={false} pct={0} station={i + 1} />
+                  <div className="flex flex-1 items-center justify-center px-1.5 py-1 text-[10px] text-faint">
+                    Standby
+                  </div>
+                </div>
               )}
             </div>
           );

@@ -1360,6 +1360,7 @@ export function reforge(prev: GameState): GameState {
   s.critMultLevel = prev.critMultLevel ?? 0;
   s.unlockedRecipes = [...(prev.unlockedRecipes ?? [])];
   s.multiTap = prev.multiTap ?? false;
+  s.autoTapUntil = (prev.autoTapUntil ?? 0) > Date.now() ? prev.autoTapUntil! : 0;
   s.autoTapReady = prev.autoTapReady ?? 0;
   s.seenIntro = true;
   s.tutorialDone = prev.tutorialDone !== false;
@@ -1396,8 +1397,9 @@ export function superRebirth(prev: GameState): GameState {
   s.critMultLevel = prev.critMultLevel ?? 0;
   s.unlockedRecipes = [];
   s.multiTap = false;
-  s.autoTapUntil = 0;
-  s.autoTapReady = 0;
+  const autoTapActive = (prev.autoTapUntil ?? 0) > Date.now();
+  s.autoTapUntil = autoTapActive ? prev.autoTapUntil! : 0;
+  s.autoTapReady = autoTapActive ? (prev.autoTapReady ?? 0) : 0;
   s.seenIntro = true;
   s.tutorialDone = prev.tutorialDone !== false;
   s.rebirthAlerts = false;
