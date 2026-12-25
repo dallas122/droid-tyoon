@@ -1,5 +1,5 @@
 import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid, MiniGame, MissionNotice } from "./types";
-import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, SHOP_OFFERS, rarityBuildTime, variantMult, variantIncome, rarityIncome, VARIANT_LABELS, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
+import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, rarityBuildTime, variantMult, variantIncome, rarityIncome, VARIANT_LABELS, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
 
 export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company = "Droid Tycoon"): GameState {
   const s: GameState = {
@@ -275,21 +275,6 @@ export function lineRates(s: GameState) {
   return c;
 }
 
-function rollIconic(s: GameState) {
-  const ic = ICONIC_DROIDS[Math.floor(rand(s) * ICONIC_DROIDS.length)]!;
-  s.shop.iconic = {
-    id: `ic${s.serial++}`,
-    type: ic.type,
-    variant: 1,
-    rarity: "iconic",
-    price: 200,
-    name: ic.name,
-    iconic: true,
-    boost: ic.boost,
-  };
-  s.shop.iconicUntil = Date.now() + 30 * 60 * 1000;
-}
-
 function addShopOffer(s: GameState) {
   const tutorial = s.tutorialDone === false;
   let rarity: Rarity = "common";
@@ -456,17 +441,6 @@ export function gachaPull(prev: GameState, count: 1 | 5): { state: GameState; pu
   return { state: s, pulls };
 }
 
-function rollVariant(s: GameState): Variant {
-  const vr = rand(s);
-  if (vr < 0.01) return 7;
-  if (vr < 0.03) return 6;
-  if (vr < 0.06) return 5;
-  if (vr < 0.11) return 4;
-  if (vr < 0.19) return 3;
-  if (vr < 0.35) return 2;
-  return 1;
-}
-
 export function beltPull(prev: GameState, count: 1 | 5, variant: Variant = 1): { state: GameState; pulls: StoredDroid[] } {
   const cost = beltPullCost(variant, count);
   if (prev.credits < cost) return { state: prev, pulls: [] };
@@ -595,7 +569,7 @@ export function startBuild(prev: GameState, storageId: string, station: number):
   const total = rarityBuildTime(item.rarity, item.variant, baseOut);
   let speed = 1 + (s.rebirth ?? 0) * 0.25;
   if (s.event?.kind === "build") speed *= s.event.multiplier;
-  for (const d of s.droids) {
+  for (let i = 0; i < s.droids.length; i++) {
     if (companionHas(s, "double_building_speed")) speed *= 2;
   }
   s.builds.push({
@@ -633,8 +607,33 @@ export function tapBuild(prev: GameState): GameState {
   return s;
 }
 
+/**
+ * Lightweight copy for the tap hot path. Copies only the slices tapAction (and
+ * the helpers it calls) may mutate, so the previous state stays untouched
+ * exactly like structuredClone, without cloning droids, storage, shop, etc.
+ * Nested objects that auto-tap does NOT copy back (stats, achievements, quests)
+ * are copied too, so auto-tap keeps the same behavior as before.
+ */
+function cloneForTap(prev: GameState): GameState {
+  const s: GameState = { ...prev };
+  if (prev.stats) s.stats = { ...prev.stats };
+  if (prev.achievements) s.achievements = prev.achievements.slice();
+  if (prev.quests) {
+    s.quests = {
+      ...prev.quests,
+      easy: { ...prev.quests.easy },
+      medium: { ...prev.quests.medium },
+      hard: { ...prev.quests.hard },
+    };
+  }
+  s.builds = prev.builds.map((b) => ({ ...b }));
+  s.fusionBuilds = prev.fusionBuilds.map((b) => ({ ...b }));
+  s.feedback = prev.feedback ? prev.feedback.slice() : [];
+  return s;
+}
+
 export function tapAction(prev: GameState): GameState {
-  const s = structuredClone(prev);
+  const s = cloneForTap(prev);
   const base = 4 + s.tapLevel * 2;
   const progress = 1 + (s.rebirth ?? 0) * 0.28;
   const amount = Math.floor(base * progress * (companionHas(s, "double_tap_power") ? 2 : 1));
@@ -877,8 +876,6 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
   return s;
 }
 
-const RARITY_COST: Record<string, number> = { common: 1, uncommon: 2, rare: 4, epic: 8, legendary: 16 };
-
 export function buyTapLevel(prev: GameState): GameState {
   const s = structuredClone(prev);
   const cost = Math.floor(80 * Math.pow(1.55, s.tapLevel));
@@ -900,7 +897,6 @@ export function buyFusionSlots(prev: GameState): GameState {
 }
 
 const RECIPE_ORDER = ["common", "uncommon", "rare", "epic", "legendary"] as const;
-const RECIPE_COST: Record<string, number> = { common: 25, uncommon: 55, rare: 95, epic: 150, legendary: 250 };
 
 export function nextRecipeOffer(s: GameState) {
   const owned = new Set(s.unlockedRecipes ?? []);
@@ -964,10 +960,6 @@ export function buyRebirthAlerts(prev: GameState): GameState {
   const s = structuredClone(prev);
   s.rebirthAlerts = true;
   return s;
-}
-
-function utcDay(offsetMs = 0) {
-  return new Date(Date.now() + offsetMs).toISOString().slice(0, 10);
 }
 
 export function claimDaily(prev: GameState): GameState {

@@ -87,6 +87,20 @@ export function getSaveStatus() {
   return saveStatus;
 }
 
+let lastLocal = 0;
+let localPending = false;
+let localTimer: number | null = null;
+
+function writeLocal(data: string) {
+  try { localStorage.setItem(KEY, data); saveStatus = "saved"; } catch { saveStatus = "save failed"; }
+  lastLocal = Date.now();
+  localPending = false;
+  if (localTimer !== null) {
+    window.clearTimeout(localTimer);
+    localTimer = null;
+  }
+}
+
 function persist(force = false) {
   if (!booted) return "";
   state.lastWall = Date.now();
@@ -96,7 +110,21 @@ function persist(force = false) {
     try { saver.save(data); saveStatus = "saved"; } catch { saveStatus = "save failed"; }
     return data;
   }
-  try { localStorage.setItem(KEY, data); saveStatus = "saved"; } catch { saveStatus = "save failed"; }
+  // localStorage writes are synchronous and stall rapid tapping if done on every
+  // tap and every 250 ms tick. Write at most about once a second, and always
+  // flush the latest state shortly after (and on hide/unload via force).
+  const nowLocal = Date.now();
+  if (force || nowLocal - lastLocal >= 1000) {
+    writeLocal(data);
+  } else {
+    localPending = true;
+    if (localTimer === null) {
+      localTimer = window.setTimeout(() => {
+        localTimer = null;
+        if (localPending) persist(true);
+      }, Math.max(50, 1000 - (nowLocal - lastLocal)));
+    }
+  }
   const now = Date.now();
   if (force || now - lastDisk > 1500) {
     lastDisk = now;
@@ -183,8 +211,9 @@ export async function bootGame() {
         if (loaded.tapLevel === undefined) loaded.tapLevel = 0;
         if (!loaded.upgrades) loaded.upgrades = { tap: 0, money: 0, shop: 0, slots: 3, fusionSlots: 1 };
         if (loaded.upgrades.fusionSlots === undefined) loaded.upgrades.fusionSlots = 1;
-        if (!loaded.daily) loaded.daily = { day: "", done: false, streak: 0, cycle: 0 };
+        if (!loaded.daily) loaded.daily = { day: "", done: false, streak: 0, cycle: 0, nextAt: 0 };
         if (loaded.daily.cycle === undefined) loaded.daily.cycle = 0;
+        if (loaded.daily.nextAt === undefined) loaded.daily.nextAt = 0;
         if (loaded.notifiedRebirth === undefined) loaded.notifiedRebirth = false;
         if (loaded.notifiedIconic === undefined) loaded.notifiedIconic = false;
         if (loaded.chips === undefined) loaded.chips = 0;

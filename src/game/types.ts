@@ -96,7 +96,7 @@ export type GameState = {
   notifiedRebirth: boolean;
   rebirthPing?: string;
   notifiedIconic: boolean;
-  feedback: { text: string; amount: number; at: number }[];
+  feedback: { text: string; amount: number; at: number; crit?: boolean }[];
   eventCooldown: number;
   gachaPity?: number;
   /** Consecutive failed droid upgrade spins. At 10 the next spin is guaranteed. */
@@ -104,6 +104,14 @@ export type GameState = {
   /** Recent mission results shown to the player. */
   missionNotices?: MissionNotice[];
   missionNoticeSeq?: number;
+  /** Active missions (minigames). */
+  minigames?: MiniGame[];
+  /** Taps counted toward shard/chip events. */
+  eventTaps?: number;
+  /** Whether rebirth-droid shop alerts are enabled. */
+  rebirthAlerts?: boolean;
+  /** Counter used when minting wire voucher ids. */
+  vouchersMinted?: number;
 };
 
 export type MissionNotice = {

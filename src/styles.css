@@ -197,3 +197,38 @@ body {
   from { transform: rotate(0deg); }
   to { transform: rotate(var(--land, 1260deg)); }
 }
+
+/* v1.0.56 polish: lighter surfaces, steady numbers, consistent controls */
+.game-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 28px rgba(0, 0, 0, 0.22);
+}
+
+.hud-pill {
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.notice-stack > * {
+  animation: noticeIn 180ms var(--ease-smooth);
+}
+
+@keyframes noticeIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+button:not(:disabled) {
+  transition: filter var(--motion-quick) var(--ease-out), transform var(--motion-quick) var(--ease-out), background-color var(--motion-quick) var(--ease-out);
+}
+
+@media (hover: hover) {
+  button:not(:disabled):hover {
+    filter: brightness(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notice-stack > * {
+    animation: none;
+  }
+}

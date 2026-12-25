@@ -34,11 +34,6 @@ function at(ms: number) {
   return new Date(Math.max(Date.now() + 5000, ms));
 }
 
-function nextUtcMidnight() {
-  const now = new Date();
-  return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-}
-
 export async function scheduleAlerts(game: GameState = getGame()) {
   const n = plugin();
   if (!n) return;

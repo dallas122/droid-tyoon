@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.56 (2026-12-25)
+- **Type safety:** Added the active `minigames`, `eventTaps`, `rebirthAlerts`, and `vouchersMinted` fields, plus `crit` on feedback, to the game types, and fixed save-load daily defaults and optional droid names. `npx tsc --noEmit` now reports 0 errors.
+- **Dead code removed:** Deleted unused `lessons.ts`, `wire.ts`, `audio.ts`, `format.ts`, `worth-chart.tsx`, and `ui/modal.tsx`, plus unused components (`StationVideo`, `BuildScene`, `Yard`, `Walkthrough`), unused helpers, and unused imports.
+- **Smoother play:** `tapAction` now copies only the fields it changes instead of deep-cloning the whole save. Results match v1.0.55, including auto-tap. Hidden tabs skip the 250 ms re-render until opened, the shop belt skips per-frame React updates while hidden (rotation still continues), droid portraits are cached, and `localStorage` writes are throttled to about once a second with a forced flush on hide/unload.
+- **Cleaner look:** Lighter 1px card and station borders with subtle elevation, a steadier HUD with tabular numbers, a clearer active tab, and one top stack for the event, rebirth, and mission success/fail banners so they no longer overlap. The 3-column `BuildArms` stations stay compact.
+- **Preserved:** All v1.0.54 and v1.0.55 fixes and features, and save compatibility.
+
 ## v1.0.55 (2026-12-24)
 - **Compact side-by-side build stations:** Placed all 3 build stations in a single 3-column side-by-side row while keeping the `BuildArms` robotic assembly animation, progress bar, timer, and locked/standby states compact so Storage has much more room on screen.
 
