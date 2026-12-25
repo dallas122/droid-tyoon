@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.0.58 (2026-12-25)
+- **Droids tab card borders:** Updated Droids tab cards in `src/components/game/GameApp.tsx` to use the same 3px colored variant border and crisp dark outline + glow as the Shop belt cards.
+
 ## v1.0.57 (2026-12-25)
 - **Shop conveyor belt glitch fix:** Removed `transform` from the global `button:not(:disabled)` CSS transition in `src/styles.css`, which was fighting the per-frame `translateY(...)` updates on shop belt buttons and making them jitter/snap back and forth.
 

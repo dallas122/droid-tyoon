@@ -1288,7 +1288,7 @@ const Droids = React.memo(function Droids({ game }: { game: GameState; active: b
                 const perSec = baseOut * variantIncome(d.variant) * rarityIncome(d.rarity) * 0.44 * (findByName(d.name)?.gachaOnly ? 1.75 : 1) * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
                 const isCompanion = game.companion === d.id;
                 return (
-                <button key={d.id} type="button" className="flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px]" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`, boxShadow: VARIANT_GLOW[d.variant], opacity: isCompanion ? 0.45 : 1 }} onClick={() => setPicked(d)}>
+                <button key={d.id} type="button" className="flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px]" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`, border: `3px solid ${VARIANT_COLORS[d.variant] ?? "#6b7280"}`, boxShadow: `0 0 0 1px #000, ${VARIANT_GLOW[d.variant] ?? "none"}`, opacity: isCompanion ? 0.45 : 1 }} onClick={() => setPicked(d)}>
                   <img src={droidPhoto(d.name, d.type, d.rarity)} alt="" className="mx-auto h-10 w-10 rounded-sm object-cover bg-ink" />
                   <span className="truncate font-medium leading-tight">{d.name}</span>
                   <span className="truncate text-[10px] capitalize text-mute">{d.rarity} · <VariantTag v={d.variant} /></span>
