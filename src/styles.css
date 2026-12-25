@@ -218,7 +218,7 @@ body {
 }
 
 button:not(:disabled) {
-  transition: filter var(--motion-quick) var(--ease-out), transform var(--motion-quick) var(--ease-out), background-color var(--motion-quick) var(--ease-out);
+  transition: filter var(--motion-quick) var(--ease-out), background-color var(--motion-quick) var(--ease-out);
 }
 
 @media (hover: hover) {

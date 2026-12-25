@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.0.57 (2026-12-25)
+- **Shop conveyor belt glitch fix:** Removed `transform` from the global `button:not(:disabled)` CSS transition in `src/styles.css`, which was fighting the per-frame `translateY(...)` updates on shop belt buttons and making them jitter/snap back and forth.
+
 ## v1.0.56 (2026-12-25)
 - **Type safety:** Added the active `minigames`, `eventTaps`, `rebirthAlerts`, and `vouchersMinted` fields, plus `crit` on feedback, to the game types, and fixed save-load daily defaults and optional droid names. `npx tsc --noEmit` now reports 0 errors.
 - **Dead code removed:** Deleted unused `lessons.ts`, `wire.ts`, `audio.ts`, `format.ts`, `worth-chart.tsx`, and `ui/modal.tsx`, plus unused components (`StationVideo`, `BuildScene`, `Yard`, `Walkthrough`), unused helpers, and unused imports.
