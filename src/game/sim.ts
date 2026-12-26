@@ -1,4 +1,4 @@
-import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid, MiniGame, MissionNotice } from "./types";
+import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid, MiniGame, MissionNotice, DailyQuest } from "./types";
 import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, rarityBuildTime, variantMult, variantIncome, rarityIncome, VARIANT_LABELS, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
 
 export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company = "Droid Tycoon"): GameState {
@@ -194,14 +194,45 @@ export const ACHIEVEMENT_REWARDS: Record<string, number> = {
   dex_10: 3, dex_25: 6, dex_50: 12, dex_100: 20, dex_150: 30, dex_300: 50,
 };
 
-function rollQuests(s: GameState) {
-  const day = new Date().toISOString().slice(0, 10);
-  if (s.quests?.day === day) return;
+/** Local calendar day (YYYY-MM-DD). Daily quests used to roll over at UTC midnight, which is late afternoon in the Americas. */
+export function questDay(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return y + "-" + m + "-" + d;
+}
+
+const QUEST_DEFS = {
+  easy: { text: "Tap 40 times", goal: 40, reward: "200 credits" },
+  medium: { text: "Build or buy 3 droids", goal: 3, reward: "2,000 credits" },
+  hard: { text: "Finish 2 missions", goal: 2, reward: "8 shards" },
+} as const;
+
+function freshQuest(id: keyof typeof QUEST_DEFS): DailyQuest {
+  const def = QUEST_DEFS[id];
+  return { id, text: def.text, progress: 0, goal: def.goal, done: false, reward: def.reward };
+}
+
+function cleanQuest(id: keyof typeof QUEST_DEFS, q: DailyQuest | undefined): DailyQuest {
+  const base = freshQuest(id);
+  if (!q || typeof q !== "object") return base;
+  const progress = Number.isFinite(q.progress) ? Math.max(0, Math.min(base.goal, Math.floor(q.progress))) : 0;
+  return { ...base, progress, done: !!q.done || progress >= base.goal };
+}
+
+/** Start today's quests if the day changed, and repair missing or broken quest entries. */
+export function rollQuests(s: GameState) {
+  const day = questDay();
+  const q = s.quests;
+  if (!q || typeof q !== "object" || q.day !== day) {
+    s.quests = { day, easy: freshQuest("easy"), medium: freshQuest("medium"), hard: freshQuest("hard") };
+    return;
+  }
   s.quests = {
     day,
-    easy: { id: "easy", text: "Tap 40 times", progress: 0, goal: 40, done: false, reward: "200 credits" },
-    medium: { id: "medium", text: "Build or buy 3 droids", progress: 0, goal: 3, done: false, reward: "2,000 credits" },
-    hard: { id: "hard", text: "Finish 2 missions", progress: 0, goal: 2, done: false, reward: "8 shards" },
+    easy: cleanQuest("easy", q.easy),
+    medium: cleanQuest("medium", q.medium),
+    hard: cleanQuest("hard", q.hard),
   };
 }
 
@@ -209,7 +240,7 @@ function bumpQuest(s: GameState, kind: "tap" | "build" | "mission", n = 1) {
   rollQuests(s);
   const q = kind === "tap" ? s.quests!.easy : kind === "build" ? s.quests!.medium : s.quests!.hard;
   if (q.done) return;
-  q.progress = Math.min(q.goal, q.progress + n);
+  q.progress = Math.min(q.goal, (Number.isFinite(q.progress) ? q.progress : 0) + n);
   if (q.progress >= q.goal) {
     q.done = true;
     if (kind === "tap") s.credits += 200;
@@ -291,16 +322,32 @@ function companionHas(s: GameState, boost: string) {
   return !!c?.iconic && c.boost === boost;
 }
 
+/**
+ * v1.0.64: every Iconic droid earns this fixed credit/sec base. Before, Iconics
+ * used output 2 x rarity scale 8 x 0.22, about 3.5 credits/sec, less than a common.
+ */
+export const ICONIC_CREDITS_PER_SEC = 50_000;
+
+/** Credits/sec one droid adds before the global money, archive, rebirth, event, and companion multipliers. */
+export function droidBaseIncome(d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string }) {
+  const named = findByName(d.name);
+  if (d.iconic || d.rarity === "iconic" || named?.iconic) {
+    return ICONIC_CREDITS_PER_SEC * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
+  }
+  const def = named ?? findDroidDef(d.type, d.variant as Variant);
+  const rarity = d.rarity || named?.rarity || def?.rarity || "common";
+  let out = (named ? named.output * variantIncome(d.variant) : def?.output ?? 2) * rarityIncome(rarity) * 0.22;
+  if (named?.gachaOnly) out *= 1.75;
+  if (d.boost === "credits") out *= 2;
+  return out;
+}
+
 export function lineRates(s: GameState) {
   let c = 0;
   for (const d of s.droids) {
     if (d.duty !== "floor") continue;
-    const named = findByName(d.name);
-    const def = named ?? findDroidDef(d.type, d.variant);
-    const rarity = d.rarity || named?.rarity || def?.rarity || "common";
-    let out = (named ? named.output * variantIncome(d.variant) : def?.output ?? 2) * rarityIncome(rarity) * 0.22;
-    if (named?.gachaOnly) out *= 1.75;
-    if (companionHas(s, "double_credits") || d.boost === "credits") out *= 2;
+    let out = droidBaseIncome(d);
+    if (companionHas(s, "double_credits")) out *= 2;
     c += out;
   }
   c *= 1 + (s.upgrades?.money ?? 0) * 0.02;
@@ -374,7 +421,8 @@ function addShopOffer(s: GameState) {
         && !s.builds.some((b) => b.name === need.name && b.variant >= minV)
         && !s.shop.offers.some((o) => o.name === need.name && o.variant >= minV);
     });
-    const chance = Math.min(0.16, 0.06 + Math.min(5, s.upgrades?.shop ?? 0) * 0.008 + Math.min(8, s.rebirth ?? 0) * 0.005);
+    // v1.0.64: rebirth droids appear about half as often as in v1.0.63, still above the old drought.
+    const chance = Math.min(0.07, 0.025 + Math.min(5, s.upgrades?.shop ?? 0) * 0.004 + Math.min(8, s.rebirth ?? 0) * 0.0025);
     if (missing.length && rand(s) < chance) {
       const pick = missing[Math.floor(rand(s) * missing.length)]!;
       const need = typeof pick === "string" ? { name: pick, variant: 1 } : pick;
@@ -648,6 +696,7 @@ export function buyOffer(prev: GameState, offerId: string, snapshot?: StoredDroi
   const idx = s.shop.offers.findIndex((o) => o.id === offerId);
   if (idx >= 0) s.shop.offers.splice(idx, 1);
   addShopOffer(s);
+  bumpQuest(s, "build");
   s.feedback.push({ text: `Bought ${offer.name}`, amount: offer.price, at: Date.now() });
   return s;
 }
@@ -674,6 +723,8 @@ export function startBuild(prev: GameState, storageId: string, station: number):
   });
   s.storage = s.storage.filter((x) => x.id !== storageId);
   if (s.buildQueue) s.buildQueue = s.buildQueue.filter((q) => q !== storageId);
+  // The "Build or buy" daily quest only counted builds started from the queue before.
+  bumpQuest(s, "build");
   return s;
 }
 
@@ -830,6 +881,32 @@ export function chipCost(variant: number, rarity: string) {
 
 export const UPGRADE_PITY_LIMIT = 10;
 
+/**
+ * Failed upgrade spins for one specific droid (keyed by droid id). Pity used to be
+ * one shared counter for the whole game. A droid with no entry yet inherits the
+ * old shared counter, so existing saves keep the pity they had built up.
+ */
+export function droidUpgradePity(s: GameState, id: string) {
+  const own = s.upgradePityById?.[id];
+  const v = own === undefined ? s.upgradePity ?? 0 : own;
+  return Math.min(UPGRADE_PITY_LIMIT, Math.max(0, Math.floor(Number.isFinite(v) ? v : 0)));
+}
+
+/** Give every owned droid its own pity entry, seeded from the old shared counter. */
+export function migrateUpgradePity(s: GameState) {
+  const shared = Math.min(UPGRADE_PITY_LIMIT, Math.max(0, Math.floor(Number.isFinite(s.upgradePity) ? s.upgradePity! : 0)));
+  const prev = s.upgradePityById && typeof s.upgradePityById === "object" ? s.upgradePityById : {};
+  const next: Record<string, number> = {};
+  for (const d of s.droids ?? []) {
+    const own = prev[d.id];
+    next[d.id] = own === undefined || !Number.isFinite(own) ? shared : Math.min(UPGRADE_PITY_LIMIT, Math.max(0, Math.floor(own)));
+  }
+  s.upgradePityById = next;
+  // The shared counter has been handed to each droid; droids built later start at 0.
+  s.upgradePity = 0;
+  return s;
+}
+
 export function upgradeDroid(prev: GameState, id: string): GameState {
   const s = structuredClone(prev);
   const d = s.droids.find((x) => x.id === id);
@@ -838,11 +915,13 @@ export function upgradeDroid(prev: GameState, id: string): GameState {
   if ((s.chips ?? 0) < cost) return prev;
   s.chips -= cost;
   bumpStat(s, "upgradesAttempted");
-  const pity = Math.max(0, Math.floor(s.upgradePity ?? 0));
-  // After 10 consecutive failed upgrade spins, the next spin is guaranteed.
+  // Pity belongs to this droid only, so two droids with the same name upgrade independently.
+  const pity = droidUpgradePity(s, d.id);
+  // After 10 consecutive failed upgrade spins on this droid, its next spin is guaranteed.
   const success = pity >= UPGRADE_PITY_LIMIT || rand(s) < 0.15;
-  s.upgradePity = success ? 0 : Math.min(UPGRADE_PITY_LIMIT, pity + 1);
-  s.upgradeRoll = { name: d.name, success, at: Date.now() };
+  if (!s.upgradePityById || typeof s.upgradePityById !== "object") s.upgradePityById = {};
+  s.upgradePityById[d.id] = success ? 0 : Math.min(UPGRADE_PITY_LIMIT, pity + 1);
+  s.upgradeRoll = { name: d.name, success, at: Date.now(), id: d.id };
   if (!success) {
     bumpStat(s, "upgradesFailed");
     s.feedback.push({ text: `${d.name} upgrade failed`, amount: cost, at: Date.now() });
@@ -901,6 +980,7 @@ export function sellDroid(prev: GameState, id: string): GameState {
   s.credits += Math.floor((def?.price ?? 50) * 0.35);
   bumpStat(s, "droidsSold");
   s.droids = s.droids.filter((x) => x.id !== id);
+  if (s.upgradePityById) delete s.upgradePityById[id];
   if (s.missionQueue) s.missionQueue = s.missionQueue.filter((q) => q !== id);
   if (s.companion === id) s.companion = null;
   return s;
@@ -988,6 +1068,7 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
   noteSpend(s, cost);
   for (const id of ids) {
     s.droids = s.droids.filter((d) => d.id !== id);
+    if (s.upgradePityById) delete s.upgradePityById[id];
   }
   if (s.missionQueue) s.missionQueue = s.missionQueue.filter((q) => !ids.includes(q));
   if (s.companion && ids.includes(s.companion)) s.companion = null;
@@ -1007,13 +1088,41 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
   return s;
 }
 
-export function buyTapLevel(prev: GameState): GameState {
+/** Credit cost of the next Tap Level when the current level is `level`. */
+export function tapLevelCost(level: number) {
+  return Math.floor(80 * Math.pow(1.55, Math.max(0, level)));
+}
+
+/** Exact cumulative credit cost of buying `count` Tap Levels starting from `level`. */
+export function tapLevelBulkCost(level: number, count: number) {
+  let total = 0;
+  for (let i = 0; i < Math.max(0, Math.floor(count)); i++) total += tapLevelCost(level + i);
+  return total;
+}
+
+/** How many Tap Levels `credits` can buy starting from `level`. */
+export function tapLevelMaxCount(credits: number, level: number) {
+  let n = 0;
+  let spent = 0;
+  while (n < 10_000) {
+    const c = tapLevelCost(level + n);
+    if (spent + c > credits) break;
+    spent += c;
+    n++;
+  }
+  return n;
+}
+
+/** Buy `count` Tap Levels at once (paid in credits). Nothing is bought if the full cost is not affordable. */
+export function buyTapLevel(prev: GameState, count = 1): GameState {
+  const n = Math.max(0, Math.floor(count));
+  if (n <= 0) return prev;
+  const cost = tapLevelBulkCost(prev.tapLevel ?? 0, n);
+  if (prev.credits < cost) return prev;
   const s = structuredClone(prev);
-  const cost = Math.floor(80 * Math.pow(1.55, s.tapLevel));
-  if (s.credits < cost) return prev;
   s.credits -= cost;
   noteSpend(s, cost);
-  s.tapLevel += 1;
+  s.tapLevel = (s.tapLevel ?? 0) + n;
   return s;
 }
 
@@ -1133,7 +1242,7 @@ export function assignJob(prev: GameState, droidId: string): GameState {
   const hasDoubleJob = companionHas(s, "double_job_rewards");
   const hasHalfSpeed = companionHas(s, "halves_job_speed");
   const hasShardJobs = companionHas(s, "gives_shards_from_jobs") || companionHas(s, "shards");
-  const pay = (role.base + Math.floor(rand(s) * 25)) * (hasDoubleJob ? 2 : 1);
+  const pay = (role.base + Math.floor(rand(s) * 25)) * MISSION_PAYOUT_MULT * (hasDoubleJob ? 2 : 1);
   s.jobs.push({
     id: `j${s.serial++}`,
     title: role.title,
@@ -1233,6 +1342,11 @@ function fmtCredits(n: number) {
   return Math.floor(n).toLocaleString("en-US");
 }
 
+/** v1.0.64: mission credit payouts are multiplied by this (was 1). */
+export const MISSION_PAYOUT_MULT = 5;
+/** v1.0.64: chips dropped by a successful mission are multiplied by this. */
+export const MISSION_CHIP_MULT = 2;
+
 /** Record a mission result so the UI can tell the player whether it succeeded or failed. */
 function pushMissionNotice(s: GameState, success: boolean, text: string, droidId?: string) {
   if (!Array.isArray(s.missionNotices)) s.missionNotices = [];
@@ -1269,10 +1383,10 @@ function resolveMission(s: GameState, m: MiniGame) {
       trackCredits(s, m.reward ?? 0);
       const assigned = (m.assigned ?? []).map((id) => s.droids.find((d) => d.id === id)).filter(Boolean);
       const rarity = assigned[0]?.rarity ?? "common";
-      s.chips = (s.chips ?? 0) + chipRoll(rarity, s);
+      s.chips = (s.chips ?? 0) + chipRoll(rarity, s) * MISSION_CHIP_MULT;
       const pullDroid = assigned.some((d) => findByName(d?.name ?? "")?.gachaOnly);
-      const shardChance = companionHas(s, "shards") || companionHas(s, "gives_shards_from_jobs") ? 1 : pullDroid ? 0.8 : m.role === "astro" ? 0.4 : 0.12;
-      if (rand(s) < shardChance) s.shards += pullDroid ? 1 + Math.floor(rand(s) * 2) : 1;
+      const shardChance = missionShardChance(s, m.role, pullDroid);
+      if (rand(s) < shardChance) s.shards += pullDroid ? 2 + Math.floor(rand(s) * 3) : m.role === "astro" ? 2 : 1;
       const chips = (s.chips ?? 0) - before.chips;
       const shards = (s.shards ?? 0) - before.shards;
       const extras = [chips > 0 ? "+" + chips + " chips" : "", shards > 0 ? "+" + shards + " shard" + (shards === 1 ? "" : "s") : ""].filter(Boolean);
@@ -1300,6 +1414,13 @@ function resolveMission(s: GameState, m: MiniGame) {
       d.jobId = null;
     }
   }
+}
+
+/** Shard drop chance for a successful mission. v1.0.64 raised the base chances and amounts. */
+export function missionShardChance(s: GameState, role: TypeId, pullDroid = false) {
+  if (companionHas(s, "shards") || companionHas(s, "gives_shards_from_jobs")) return 1;
+  if (pullDroid) return 1;
+  return role === "astro" ? 0.6 : 0.3;
 }
 
 function resolveJob(s: GameState, j: GameState["jobs"][number]) {
@@ -1381,7 +1502,12 @@ function drainBuildQueue(s: GameState) {
     if (next !== s && next.builds.length > before) {
       s.storage = next.storage;
       s.builds = next.builds;
-      bumpQuest(s, "build");
+      if (next.quests) s.quests = next.quests;
+      // Quest completion rewards (credits/shards) and counters live on the copy.
+      s.credits = next.credits;
+      s.shards = next.shards;
+      if (next.stats) s.stats = next.stats;
+      s.feedback = next.feedback;
     } else {
       kept.push(id);
     }
@@ -1556,6 +1682,7 @@ export function reforge(prev: GameState): GameState {
   s.ownedIconics = [...(prev.ownedIconics ?? [])];
   s.companion = prev.companion ?? null;
   s.upgradePity = Math.max(0, Math.floor(prev.upgradePity ?? 0));
+  if (prev.upgradePityById) s.upgradePityById = { ...prev.upgradePityById };
   restoreAchievements(s);
   // Keep the id counter so droids built after rebirth never reuse a kept droid's id.
   s.serial = Number.isFinite(prev.serial) ? prev.serial : 1;
@@ -1685,6 +1812,8 @@ export function step(prev: GameState, dt: number): GameState {
       s.eventTaps = tapped.eventTaps;
       s.rng = tapped.rng;
       s.feedback = tapped.feedback;
+      // Auto-tap progress on the tap daily quest (and its reward) used to be thrown away.
+      if (tapped.quests) s.quests = tapped.quests;
       if (tapped.stats && s.stats) {
         for (const k of ["totalTaps", "critTaps", "totalShardsEarned", "totalChipsEarned"] as const) {
           s.stats[k] = Math.max(s.stats[k] ?? 0, tapped.stats[k] ?? 0);
@@ -1850,6 +1979,9 @@ export function creditPackAmount(kind: "credits_s" | "credits_m" | "credits_l", 
   return Math.floor(400_000 * Math.pow(3.2, r));
 }
 
+/** v1.0.64: shard cost to finish all builds (was 800). Shared by the Shard Shop and buyShardPack. */
+export const INSTANT_FINISH_SHARDS = 200;
+
 export function buyShardPack(prev: GameState, kind: "credits_s" | "credits_m" | "credits_l" | "instant" | "offline"): GameState {
   const s = structuredClone(prev);
   if (kind === "credits_s") {
@@ -1866,7 +1998,8 @@ export function buyShardPack(prev: GameState, kind: "credits_s" | "credits_m" | 
     s.credits += creditPackAmount("credits_l", s.rebirth);
   } else if (kind === "instant") {
     if (s.builds.length === 0 && s.fusionBuilds.length === 0) return prev;
-    s.shards -= 800;
+    if (s.shards < INSTANT_FINISH_SHARDS) return prev;
+    s.shards -= INSTANT_FINISH_SHARDS;
     for (const b of s.builds) b.left = 0;
     for (const b of s.fusionBuilds) b.left = 0;
   } else if (kind === "offline") {
@@ -1971,7 +2104,7 @@ export function startMiniGame(prev: GameState, role: TypeId, droidId: string, ti
   noteSpend(s, fee);
   const def = findByName(d.name);
   const companion = s.droids.find((x) => x.id === s.companion);
-  let reward = Math.floor((def?.output ?? 5) * variantIncome(d.variant) * 12 * (tier === "hard" ? 2.4 : tier === "medium" ? 1.6 : 1) * (companion?.type === "battle" && !companion.iconic ? companionBonus(companion) : 1));
+  let reward = Math.floor((def?.output ?? 5) * variantIncome(d.variant) * 12 * MISSION_PAYOUT_MULT * (tier === "hard" ? 2.4 : tier === "medium" ? 1.6 : 1) * (companion?.type === "battle" && !companion.iconic ? companionBonus(companion) : 1));
   if (companionHas(s, "double_job_rewards")) reward *= 2;
   let total = 40 + d.variant * 8;
   if (companionHas(s, "halves_job_speed")) total = Math.floor(total / 2);

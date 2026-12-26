@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.0.64 (2026-12-26)
+- **Iconic flat income & mission payouts:** Iconic droids now earn a set flat 50,000 credits/sec (100,000/s with the double-credits trait) instead of scaling by variant. Mission credit payouts are 5x higher (`MISSION_PAYOUT_MULT = 5`) and chip drops are 2x higher (`MISSION_CHIP_MULT = 2`).
+- **Slower build timers:** Build times are ~2.2x longer than v1.0.63 (default variant: ~6.6 min common, 18.7 min uncommon, 49.5 min rare, 115 min epic, 231 min legendary, 148 min iconic), scaling up with variant. Running builds keep their saved timers.
+- **Daily quests fixed:** Fixed the "Build or buy 3 droids" quest so it tracks direct builds and shop buys (not just queued starts), fixed auto-tap saving quest progress, and ensured completed daily quests register and claim cleanly.
+- **Rarer rebirth droids on belt:** Cut the rebirth-help belt spawn boost roughly in half (`2.5%` base up to `7%` max), keeping rebirth droids rarer while avoiding the old drought.
+- **Next-goal achievements:** Achievements in Index now display the next active/claimable goal rather than a full list of every tier.
+- **Stats rename:** Renamed "Stats and quests" to "Stats" and removed the duplicate daily quests block from Settings.
+- **Finish all builds = 200 shards:** Lowered instant build finish cost to 200 shards (`INSTANT_FINISH_SHARDS = 200`).
+- **Shard purchase confirmations:** Added confirmation dialogs before spending shards across the Shard Shop and Iconic Pull.
+- **Bigger multi-buy Tap Level:** Enlarged the Tap Level upgrade control and added multi-buy support (`buyTapLevel(prev, count)`).
+- **Updated walkthrough tutorial:** Refreshed tutorial steps and copy to match current mechanics (rebirth rings, 3 side-by-side build stations, tapping builds, missions, companion tap, per-droid upgrade chips & pity, achievements/daily quests, and shard confirmations).
+- **Per-droid upgrade chip pity:** Moved upgrade chip gamble pity from a shared counter to per-droid tracking (`upgradePityById`, keyed by `droid.id`) with automatic backwards-compatible save migration (`migrateUpgradePity`).
+- **Preserved:** All v1.0.54–v1.0.63 fixes and features, and save compatibility.
+
 ## v1.0.63 (2026-12-25)
 - **Longer builds:** Builds were too quick in v1.0.62. Default-variant builds now take about common 3 min, uncommon 8.5 min, rare 22.5 min, epic 52.5 min, legendary 105 min, and iconic 67.5 min, scaling up with variant. Builds already in progress keep their original timers.
 - **Tapping builds:** Each tap now removes 0.6 s plus 0.4% of that build's full length, multiplied by tap level, crits, and combo. Tapping stays worthwhile on long builds without finishing them instantly (about 137 taps to finish a common by tapping alone). Tap feedback shows the time removed (for example "build -1.3s"), and active build stations flash briefly on each tap, brighter on crits. The compact 3-column BuildArms layout is unchanged.

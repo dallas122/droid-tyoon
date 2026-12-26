@@ -1,4 +1,4 @@
-import { applyOffline, createGame, freeStuckDroids, repairIds, step, restoreAchievements, normalizeStats, refreshShopAfterAway } from "./sim";
+import { applyOffline, createGame, freeStuckDroids, repairIds, step, restoreAchievements, normalizeStats, refreshShopAfterAway, migrateUpgradePity } from "./sim";
 import { registerPlugin } from "@capacitor/core";
 import type { GameState } from "./types";
 
@@ -222,6 +222,7 @@ export async function bootGame() {
         if (loaded.autoTapReady === undefined) loaded.autoTapReady = 0;
         if (loaded.gachaPity === undefined) loaded.gachaPity = 0;
         if (loaded.upgradePity === undefined || !Number.isFinite(loaded.upgradePity)) loaded.upgradePity = 0;
+        migrateUpgradePity(loaded as GameState);
         if (!Array.isArray(loaded.missionNotices)) loaded.missionNotices = [];
         if (!loaded.stats) loaded.stats = { lifetimeCredits: 0, periodIncome: 0, superIncome: [], rebirths: loaded.rebirth ?? 0, fusions: 0, missions: 0 };
         normalizeStats(loaded as GameState);

@@ -75,7 +75,7 @@ export type GameState = {
   buildQueue?: string[];
   missionQueue?: string[];
   ownedIconics?: string[];
-  upgradeRoll?: { name: string; success: boolean; at: number } | null;
+  upgradeRoll?: { name: string; success: boolean; at: number; id?: string } | null;
   milestones: string[];
   event: { kind: "credits" | "shop" | "build" | "shards" | "chips"; left: number; multiplier: number } | null;
   challenge: { text: string; progress: number; goal: number; done: boolean };
@@ -96,6 +96,8 @@ export type GameState = {
   gachaPity?: number;
   /** Consecutive failed droid upgrade spins. At 10 the next spin is guaranteed. */
   upgradePity?: number;
+  /** Failed upgrade spins per droid id (v1.0.64). Missing entries inherit the old shared upgradePity. */
+  upgradePityById?: Record<string, number>;
   /** Recent mission results shown to the player. */
   missionNotices?: MissionNotice[];
   missionNoticeSeq?: number;
