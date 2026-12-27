@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.71 — 2026-12-27
+
+- **Variant Boost duration reduced to 2 minutes:** Automatic 30–60 minute Variant Boost surges and Shard Shop Variant Boost purchases now last 2 minutes (120 seconds) instead of 10 minutes. Buying the same active surge extends it by +2 minutes.
+
 ## 1.0.70 — 2026-12-27
 
 - **Removed Belt Pull & added 30–60 min Per-Variant Boost Events:** Removed Belt Pull from the Pull tab and added scheduled Variant Boost Events firing every 30 to 60 minutes for 10 minutes each. Each event boosts a single non-default variant (**Quartz**, **Gold**, **Sapphire**, **Diamond**, **Rainbow**, **Obsidian** at +30% direct belt rate, or **Prism** at 20% / 5× Inactive Prism spawn rate) with live top-bar and Shop countdown banners.

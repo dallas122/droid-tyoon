@@ -2285,7 +2285,7 @@ const ShardShop = React.memo(function ShardShop({ game }: { game: GameState; act
                   <span className="font-bold text-brass">{cost}</span>
                 </div>
                 <span className="mt-0.5 text-[10px] text-mute">
-                  {isActive ? `Active · ${formatTime(game.variantBoost!.left)} (+10m)` : target === "prism" ? "5× Inactive Prism" : "+30% belt rate"}
+                  {isActive ? `Active · ${formatTime(game.variantBoost!.left)} (+${Math.round(VARIANT_BOOST_DURATION / 60)}m)` : target === "prism" ? "5× Inactive Prism" : "+30% belt rate"}
                 </span>
               </button>
             );

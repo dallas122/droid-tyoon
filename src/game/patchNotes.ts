@@ -4,9 +4,16 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.0.70";
+export const CURRENT_VERSION = "1.0.71";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.0.71",
+    date: "2026-12-27",
+    highlights: [
+      "Variant Boost Events now last 2 minutes instead of 10 minutes, for both automatic 30–60 minute surges and Shard Shop purchases. Buying the same active surge extends it by +2 minutes.",
+    ],
+  },
   {
     version: "1.0.70",
     date: "2026-12-27",

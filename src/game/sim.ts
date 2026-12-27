@@ -412,7 +412,7 @@ export const PRISM_PACK_AMOUNT = 5;
 /** v1.0.70: Per-variant boost events (every 30–60 min) for each non-default variant (v2–v7 & Prism). */
 export const VARIANT_BOOST_MIN_COOLDOWN = 1800; // 30 minutes
 export const VARIANT_BOOST_MAX_COOLDOWN = 3600; // 60 minutes
-export const VARIANT_BOOST_DURATION = 600;      // 10 minutes
+export const VARIANT_BOOST_DURATION = 120;      // 2 minutes
 export const VARIANT_BOOST_DIRECT_CHANCE = 0.30; // +30% direct belt roll for boosted variant (v2–v7)
 export const PRISM_BOOST_SPAWN_CHANCE = 0.20;    // 20% (5× normal 4%) Inactive Prism spawn chance during Prism surge
 
