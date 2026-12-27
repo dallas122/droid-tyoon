@@ -5,9 +5,10 @@ import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity
 import {
   buyOffer, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, UPGRADE_PITY_LIMIT, dismissMissionNotice, chipCost, chipRange, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, beltPull, beltPullCost, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, superRebirthPreview, SUPER_REBIRTH_CREDITS, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus, ownsIconic, ownedIconicCount, OVERDRIVE_TAPS, OVERDRIVE_SECONDS, overdriveActive,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, UPGRADE_PITY_LIMIT, dismissMissionNotice, chipCost, chipRange, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, superRebirthPreview, SUPER_REBIRTH_CREDITS, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus, ownsIconic, ownedIconicCount, OVERDRIVE_TAPS, OVERDRIVE_SECONDS, overdriveActive,
   droidBaseIncome, INSTANT_FINISH_SHARDS, MISSION_PAYOUT_MULT, MISSION_CHIP_MULT, missionShardChance,
   PRISM_TIERS, INACTIVE_PRISM_INCOME, PRISM_ROLL_COST, PRISM_ROLL_ODDS, PRISM_PACK_SHARDS, PRISM_PACK_AMOUNT, rollPrismVariant,
+  VARIANT_BOOST_TARGETS, VARIANT_BOOST_COSTS, VARIANT_BOOST_DURATION, variantBoostName, buyVariantBoost, droidIndexProgress,
   tapLevelCost, tapLevelBulkCost, tapLevelMaxCount, droidUpgradePity,
   floorSynergies, markPatchNotesSeen, buildTickSpeed, MONEY_UPGRADE_STEP, REBIRTH_MULT_BASE, SUPER_REBIRTH_MULT_BASE,
   indexCollectionBonus, droidEffectiveBaseIncome, upgradePityLimit, upgradeSuccessChance,
@@ -19,7 +20,7 @@ import { commit, getGame, hardReset, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
 import { createRebirthBanner, rebirthBannerPing, rebirthBannerDismiss, REBIRTH_BANNER_MS, type RebirthBannerState } from "@/game/rebirthBanner";
 import { unlockAudio, playSfx, getAudioSettings, setSfxVolume, setMusicVolume } from "@/game/sound";
-import type { GameState, TypeId, Rarity, StoredDroid, Variant, Droid } from "@/game/types";
+import type { GameState, TypeId, Rarity, StoredDroid, Variant, Droid, VariantBoostEvent } from "@/game/types";
 
 const VARIANT_COLORS: Record<number, string> = {
   1: "#6b7280",
@@ -183,6 +184,13 @@ function eventBonusText(event: { kind: string; multiplier: number }) {
     case "chips": return "Event: +1 chip every 10 taps";
     default: return `Event active: ${event.kind}`;
   }
+}
+
+function variantBoostText(boost: VariantBoostEvent) {
+  if (boost.target === "prism") {
+    return "◆ Prism Surge: 5× Inactive Prism rate on belt & pulls";
+  }
+  return `★ ${variantBoostName(boost.target)} Surge: boosted ${variantBoostName(boost.target)} rate on belt`;
 }
 
 function formatTime(sec: number) {
@@ -534,6 +542,18 @@ export function GameApp() {
           {eventBonusText(game.event)} · {formatTime(game.event.left)} left
         </div>
       )}
+      {game.variantBoost && game.variantBoost.left > 0 && (
+        <div
+          className="pointer-events-auto rounded-md border px-4 py-2 text-center text-sm font-semibold shadow-lg"
+          style={{
+            borderColor: game.variantBoost.target === "prism" ? "#67e8f9" : (VARIANT_COLORS[game.variantBoost.target] ?? "#fbbf24"),
+            background: game.variantBoost.target === "prism" ? "rgba(15, 23, 42, 0.94)" : "rgba(24, 24, 27, 0.94)",
+            color: game.variantBoost.target === "prism" ? "#a5f3fc" : (VARIANT_COLORS[game.variantBoost.target] === "#18181b" ? "#f5f5f5" : (VARIANT_COLORS[game.variantBoost.target] ?? "#fde68a")),
+          }}
+        >
+          {variantBoostText(game.variantBoost)} · {formatTime(game.variantBoost.left)} left
+        </div>
+      )}
       {toast && !(rebirthBanner.current.visible && Date.now() - rebirthBanner.current.shownAt >= REBIRTH_BANNER_MS + 500) && (
         <div className="pointer-events-auto flex items-stretch gap-1 overflow-hidden rounded-md border border-brass/50 bg-brass text-ink shadow-lg">
           <button type="button" className="min-w-0 flex-1 px-4 py-2.5 text-center text-sm font-medium" onClick={() => { setTab("shop"); hideRebirthBanner(); }}>
@@ -793,10 +813,6 @@ function Gacha({ game }: { game: GameState }) {
     const { state, pulls } = gachaPull(getGame(), count);
     finish(pulls, state);
   };
-  const pullBelt = (count: 1 | 5, variant: Variant) => {
-    const { state, pulls } = beltPull(getGame(), count, variant);
-    finish(pulls, state);
-  };
   const pullIconic = () => {
     const { state, pulls } = iconicPull(getGame());
     finish(pulls, state);
@@ -808,30 +824,13 @@ function Gacha({ game }: { game: GameState }) {
       <h2 className="text-base font-semibold text-brass">Pull</h2>
       <p className="text-xs text-mute">All pulls go to storage and still have to be built. Storage holds 100.</p>
       <Card title="Capsule">
-        <p className="text-xs text-mute">Gacha-only droids. Common 55% · Uncommon 26% · Rare 13% · Epic 5.5% · Legendary 0.5%</p>
+        <p className="text-xs text-mute">Gacha-only droids. Common 55% · Uncommon 26% · Rare 13% · Epic 5.5% · Legendary 0.5% · 4% Inactive Prism (20% during Prism Surge).</p>
         <button type="button" disabled={game.credits < GACHA_COST || game.storage.length >= 100} className="rounded-full bg-brass py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={() => pull(1)}>
           Pull 1 · {compact(GACHA_COST)}
         </button>
         <button type="button" disabled={game.credits < GACHA_FIVE || game.storage.length > 95} className="rounded-full bg-steel py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={() => pull(5)}>
           Pull 5 · {compact(GACHA_FIVE)}
         </button>
-      </Card>
-      <Card title="Belt pull">
-        <p className="text-xs text-mute">Pick a variant. Higher variants cost more. Common 56% · Uncommon 23% · Rare 12% · Epic 8% · Legendary 1%</p>
-        <div className="grid grid-cols-2 gap-2">
-          {([1, 2, 3, 4, 5, 6, 7] as Variant[]).map((v) => (
-            <div key={v} className="rounded-sm bg-raised p-2 text-xs">
-              <p className="font-semibold text-brass">{VARIANT_LABELS[v]}</p>
-              <p className="text-mute">1 · {compact(beltPullCost(v, 1))}</p>
-              <p className="text-mute">5 · {compact(beltPullCost(v, 5))}</p>
-              <div className="mt-1 flex gap-1">
-                <button type="button" disabled={game.credits < beltPullCost(v, 1) || game.storage.length >= 100} className="flex-1 rounded-full bg-brass py-2 font-bold text-ink disabled:opacity-40" onClick={() => pullBelt(1, v)}>1</button>
-                <button type="button" disabled={game.credits < beltPullCost(v, 5) || game.storage.length > 95} className="flex-1 rounded-full bg-steel py-2 font-bold text-ink disabled:opacity-40" onClick={() => pullBelt(5, v)}>5</button>
-              </div>
-            </div>
-          ))}
-        </div>
-        <p className="mt-2 text-[11px] text-mute">Prism droids appear on the Shop belt as Inactive Prism — awaken them with Prisms inside their info card.</p>
       </Card>
       <Card title="Iconic pull">
         <p className="text-xs text-mute">Spend shards for a random iconic you do not own. One of each. {ownedIconics}/{ICONIC_DROIDS.length} owned.</p>
@@ -858,7 +857,7 @@ function Gacha({ game }: { game: GameState }) {
             {!spinning && current && (
               <div className="mt-3 text-center">
                 <p className="text-base font-semibold">{current.name}</p>
-                <p className="capitalize text-sm text-mute">{current.rarity} · {current.iconic ? current.boost : VARIANT_LABELS[current.variant]}</p>
+                <p className="capitalize text-sm text-mute">{current.rarity} · {current.iconic ? current.boost : current.prismInactive ? "◇ Inactive Prism" : VARIANT_LABELS[current.variant]}</p>
               </div>
             )}
             <div className="mt-4 flex gap-2">
@@ -947,9 +946,9 @@ function StatsPanel({ game, onClose }: { game: GameState; onClose: () => void })
   const pct = (won: number, total: number) => (total > 0 ? `${Math.round((won / total) * 100)}%` : "—");
   const play = n(stats.playTimeSec);
   const playLabel = play >= 3600 ? `${Math.floor(play / 3600)}h ${Math.floor((play % 3600) / 60)}m` : `${Math.floor(play / 60)}m ${Math.floor(play % 60)}s`;
-  const regular = [...ALL_DROIDS, ...FUSION_ONLY];
-  const dexTotal = regular.length * 7;
-  const dexSeen = regular.reduce((sum, d) => sum + (game.seen?.[`${d.type}:${d.name}`]?.length ?? 0), 0);
+  const regular = [...ALL_DROIDS, ...GACHA_DROIDS, ...FUSION_ONLY];
+  const dexTotal = regular.length * 8;
+  const dexSeen = regular.reduce((sum, d) => sum + droidIndexProgress(game.seen?.[`${d.type}:${d.name}`]).count, 0);
   const companion = game.droids.find((d) => d.id === game.companion);
   const missionsWon = n(stats.missionsWon);
   const missionsFailed = n(stats.missionsFailed);
@@ -2080,6 +2079,20 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
       <h2 className="mb-2 shrink-0 text-base font-semibold text-brass">Shop</h2>
       <p className="text-xs text-mute">Conveyor keeps moving · buy before it scrolls off · storage {game.storage.length}/100</p>
+      {game.variantBoost && game.variantBoost.left > 0 ? (
+        <div
+          className="my-1.5 shrink-0 rounded-md border px-2.5 py-1.5 text-xs font-semibold"
+          style={{
+            borderColor: game.variantBoost.target === "prism" ? "#67e8f9" : (VARIANT_COLORS[game.variantBoost.target] ?? "#fbbf24"),
+            background: "rgba(15, 23, 42, 0.7)",
+            color: game.variantBoost.target === "prism" ? "#a5f3fc" : (VARIANT_COLORS[game.variantBoost.target] === "#18181b" ? "#f5f5f5" : (VARIANT_COLORS[game.variantBoost.target] ?? "#fde68a")),
+          }}
+        >
+          {variantBoostText(game.variantBoost)} · {formatTime(game.variantBoost.left)}
+        </div>
+      ) : typeof game.variantBoostCooldown === "number" && game.variantBoostCooldown > 0 ? (
+        <p className="mb-1 shrink-0 text-[11px] text-mute">Next variant boost event in {formatTime(game.variantBoostCooldown)} · or buy one in Shard Shop</p>
+      ) : null}
       {game.storage.length >= 100 && <p className="text-xs text-rust">Storage full. Build or scrap droids first.</p>}
       <div ref={beltRef} className="relative min-h-[320px] flex-1 overflow-hidden rounded-xl border border-line/70 bg-panel/80">
         {offers.map((offer, i) => {
@@ -2239,11 +2252,45 @@ const ShardShop = React.memo(function ShardShop({ game }: { game: GameState; act
           <p className="text-xs font-semibold uppercase tracking-wider text-cyan-200">◆ Prisms</p>
           <span className="text-[11px] font-semibold text-cyan-200">◆ {compact(game.prisms ?? 0)} owned</span>
         </div>
-        <p className="mb-2.5 text-xs text-mute">Buy Inactive Prism droids on the Shop belt, then spend Prisms in their info card to roll Solar, Nova, or Radiant Prism. Also earned from missions, Rebirth (+3), and Super Rebirth (+15).</p>
+        <p className="mb-2.5 text-xs text-mute">Buy Inactive Prism droids on the Shop belt or Capsule pulls, then spend Prisms in their info card to roll Solar, Nova, or Radiant Prism. Also earned from missions, Rebirth (+3), and Super Rebirth (+15).</p>
         <Button onClick={() => tryBuy(PRISM_PACK_SHARDS, () => commit(buyShardPack(getGame(), "prisms")), "shards", `${PRISM_PACK_AMOUNT} Prisms`)}>
           <span>◆ {PRISM_PACK_AMOUNT} Prisms</span>
           <span className="text-brass">{PRISM_PACK_SHARDS} shards</span>
         </Button>
+      </div>
+      <div className="mt-4 rounded-xl border border-brass/40 bg-raised p-3">
+        <div className="mb-1 flex items-center justify-between">
+          <p className="text-xs font-semibold uppercase tracking-wider text-brass">★ Variant Boost Events</p>
+          <span className="text-[11px] text-mute">{Math.round(VARIANT_BOOST_DURATION / 60)} min each</span>
+        </div>
+        <p className="mb-2.5 text-xs text-mute">Start a {Math.round(VARIANT_BOOST_DURATION / 60)}-minute surge for any individual non-default variant on the Shop belt (Prism Surge also boosts Capsule pulls). Buying the active surge extends its timer.</p>
+        <div className="grid grid-cols-2 gap-2">
+          {VARIANT_BOOST_TARGETS.map((target) => {
+            const cost = VARIANT_BOOST_COSTS[target];
+            const name = variantBoostName(target);
+            const isActive = game.variantBoost?.target === target && (game.variantBoost?.left ?? 0) > 0;
+            const dotColor = target === "prism" ? "#67e8f9" : (VARIANT_COLORS[target] ?? "#fbbf24");
+            return (
+              <button
+                key={String(target)}
+                type="button"
+                className={"flex flex-col items-start rounded-lg border px-2.5 py-2 text-left text-xs " + (isActive ? "border-brass bg-panel" : "border-line/60 bg-panel/70")}
+                onClick={() => tryBuy(cost, () => commit(buyVariantBoost(getGame(), target)), "shards", `${name} Surge (${Math.round(VARIANT_BOOST_DURATION / 60)}m)`)}
+              >
+                <div className="flex w-full items-center justify-between gap-1">
+                  <span className="flex items-center gap-1.5 font-semibold text-paper">
+                    <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-white/40" style={{ background: dotColor }} />
+                    {target === "prism" ? "◆ Prism" : name}
+                  </span>
+                  <span className="font-bold text-brass">{cost}</span>
+                </div>
+                <span className="mt-0.5 text-[10px] text-mute">
+                  {isActive ? `Active · ${formatTime(game.variantBoost!.left)} (+10m)` : target === "prism" ? "5× Inactive Prism" : "+30% belt rate"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
       <div className="mt-4 rounded-sm bg-raised p-3">
         <p className="mb-1 text-xs uppercase tracking-wider text-mute">Iconic droids</p>
@@ -2590,21 +2637,23 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
         })}
       </Card>
       <Card title="Gacha Pool">
-        <p className="text-xs text-mute">These droids only come from Pull. They have the same 7 variants as belt droids, and pay more.</p>
+        <p className="text-xs text-mute">These droids only come from Pull. They have all 8 variants (7 standard + Prism, with Solar/Nova/Radiant sub-variants counting) and can arrive as Inactive Prism.</p>
         {GACHA_DROIDS.map((d) => {
           const key = `${d.type}:${d.name}`;
           const seen = game.seen[key] ?? [];
-          const baseCount = new Set(seen.filter((v) => v >= 1 && v <= 7)).size;
-          const complete = baseCount >= 7;
-          const showPrism = seen.some((v) => v >= 8);
+          const prog = droidIndexProgress(seen);
+          const highestPrism = prog.prismSubVariants[prog.prismSubVariants.length - 1];
+          const prismTitle = prog.hasPrism
+            ? `Prism (${prog.prismSubVariants.map((v) => VARIANT_LABELS[v]).join(", ")})`
+            : "Prism (Solar, Nova, or Radiant)";
           return (
             <div key={d.name} className="py-1 text-sm">
               <div className="flex justify-between items-center">
                 <span>{d.name} <span className="text-xs capitalize text-mute">{TYPES[d.type].name}</span></span>
-                {complete ? (
-                  <span className="rounded-full bg-brass px-1.5 py-0.5 text-[10px] font-bold text-ink">7/7 ★</span>
+                {prog.complete ? (
+                  <span className="rounded-full bg-brass px-1.5 py-0.5 text-[10px] font-bold text-ink">8/8 ★</span>
                 ) : (
-                  <span className="text-xs text-mute">{baseCount}/7</span>
+                  <span className="text-xs text-mute">{prog.count}/8</span>
                 )}
               </div>
               <div className="mt-1 flex flex-wrap gap-1">
@@ -2616,14 +2665,17 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
                     </span>
                   );
                 })}
-                {showPrism && PRISM_TIERS.filter((pt) => seen.includes(pt.variant)).map((pt) => {
-                  const owned = seen.includes(pt.variant);
-                  return (
-                    <span key={pt.variant} title={pt.name} className="rounded-sm px-1 text-[10px] font-semibold" style={{ background: owned ? VARIANT_COLORS[pt.variant] : "rgba(255,255,255,0.06)", color: owned ? "#111" : "#666", border: `1px solid ${VARIANT_COLORS[pt.variant]}66` }}>
-                      {pt.name.slice(0, 3)}
-                    </span>
-                  );
-                })}
+                <span
+                  title={prismTitle}
+                  className="rounded-sm px-1 text-[10px] font-semibold"
+                  style={{
+                    background: prog.hasPrism ? VARIANT_COLORS[highestPrism ?? 8] : "rgba(255,255,255,0.06)",
+                    color: prog.hasPrism ? "#111" : "#666",
+                    border: prog.hasPrism ? `1px solid ${VARIANT_COLORS[highestPrism ?? 8]}` : "1px solid rgba(103,232,249,0.28)",
+                  }}
+                >
+                  ◆ {prog.hasPrism ? prog.prismSubVariants.map((v) => VARIANT_LABELS[v]?.slice(0, 3)).join("/") : "Pri"}
+                </span>
               </div>
             </div>
           );
@@ -2668,7 +2720,7 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
           return (
             <div className="mb-2 rounded-sm border border-brass/40 bg-raised/90 p-2.5 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-brass">Collection Book · {cb.completed}/{cb.total} sets (7/7)</span>
+                <span className="font-semibold text-brass">Collection Book · {cb.completed}/{cb.total} sets (8/8)</span>
                 <span className="text-[11px] text-mute">+1% credits & +0.5% build/set</span>
               </div>
               <div className="mt-1 flex flex-wrap gap-2">
@@ -2684,17 +2736,19 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
             {list.map((d) => {
               const key = `${d.type}:${d.name}`;
               const seen = game.seen[key] ?? [];
-              const baseCount = new Set(seen.filter((v) => v >= 1 && v <= 7)).size;
-              const complete = baseCount >= 7;
-              const showPrism = seen.some((v) => v >= 8);
+              const prog = droidIndexProgress(seen);
+              const highestPrism = prog.prismSubVariants[prog.prismSubVariants.length - 1];
+              const prismTitle = prog.hasPrism
+                ? `Prism (${prog.prismSubVariants.map((v) => VARIANT_LABELS[v]).join(", ")})`
+                : "Prism (Solar, Nova, or Radiant)";
               return (
                 <div key={d.name} className="py-1 text-sm">
                   <div className="flex justify-between items-center">
                     <span>{d.name} <span className="text-xs capitalize text-mute">{TYPES[d.type].name}</span></span>
-                    {complete ? (
-                      <span className="rounded-full bg-brass px-1.5 py-0.5 text-[10px] font-bold text-ink">7/7 ★</span>
+                    {prog.complete ? (
+                      <span className="rounded-full bg-brass px-1.5 py-0.5 text-[10px] font-bold text-ink">8/8 ★</span>
                     ) : (
-                      <span className="text-xs text-mute">{baseCount}/7</span>
+                      <span className="text-xs text-mute">{prog.count}/8</span>
                     )}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
@@ -2714,23 +2768,17 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
                         </span>
                       );
                     })}
-                    {showPrism && PRISM_TIERS.filter((pt) => seen.includes(pt.variant)).map((pt) => {
-                      const owned = seen.includes(pt.variant);
-                      return (
-                        <span
-                          key={pt.variant}
-                          title={pt.name}
-                          className="rounded-sm px-1 text-[10px] font-semibold"
-                          style={{
-                            background: owned ? VARIANT_COLORS[pt.variant] : "rgba(255,255,255,0.06)",
-                            color: owned ? "#111" : "#666",
-                            border: `1px solid ${VARIANT_COLORS[pt.variant]}66`,
-                          }}
-                        >
-                          {pt.name.slice(0, 3)}
-                        </span>
-                      );
-                    })}
+                    <span
+                      title={prismTitle}
+                      className="rounded-sm px-1 text-[10px] font-semibold"
+                      style={{
+                        background: prog.hasPrism ? VARIANT_COLORS[highestPrism ?? 8] : "rgba(255,255,255,0.06)",
+                        color: prog.hasPrism ? "#111" : "#666",
+                        border: prog.hasPrism ? `1px solid ${VARIANT_COLORS[highestPrism ?? 8]}` : "1px solid rgba(103,232,249,0.28)",
+                      }}
+                    >
+                      ◆ {prog.hasPrism ? prog.prismSubVariants.map((v) => VARIANT_LABELS[v]?.slice(0, 3)).join("/") : "Pri"}
+                    </span>
                   </div>
                 </div>
               );

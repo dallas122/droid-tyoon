@@ -1,6 +1,13 @@
 export type TypeId = "battle" | "astro" | "building";
 export type Variant = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "iconic";
+export type VariantBoostTarget = 2 | 3 | 4 | 5 | 6 | 7 | "prism";
+export type VariantBoostEvent = {
+  target: VariantBoostTarget;
+  left: number;
+  duration: number;
+  source?: "auto" | "shop";
+};
 
 export type Droid = {
   id: string;
@@ -120,6 +127,9 @@ export type GameState = {
   overdriveLeft?: number;
   /** v1.0.68 Unlockable Prism variant tier: 0 = inactive, 1 = Solar Prism (v8), 2 = Nova Prism (v9), 3 = Radiant Prism (v10). */
   prismTier?: 0 | 1 | 2 | 3;
+  /** v1.0.70 Per-variant belt boost event (non-default variants 2..7 or Inactive Prism) and 30–60 min schedule timer. */
+  variantBoost?: VariantBoostEvent | null;
+  variantBoostCooldown?: number;
 };
 
 export type MissionNotice = {

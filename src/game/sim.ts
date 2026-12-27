@@ -1,4 +1,4 @@
-import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid, MiniGame, MissionNotice, DailyQuest } from "./types";
+import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid, MiniGame, MissionNotice, DailyQuest, VariantBoostTarget } from "./types";
 import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, rarityBuildTime, variantMult, variantIncome, rarityIncome, VARIANT_LABELS, VARIANT_INCOME, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
 import { CURRENT_VERSION } from "./patchNotes";
 
@@ -63,6 +63,8 @@ export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company 
     notifiedIconic: false,
     feedback: [],
     eventCooldown: 600 + Math.floor(Math.random() * 300),
+    variantBoost: null,
+    variantBoostCooldown: VARIANT_BOOST_MIN_COOLDOWN + Math.floor(Math.random() * (VARIANT_BOOST_MAX_COOLDOWN - VARIANT_BOOST_MIN_COOLDOWN + 1)),
     gachaPity: 0,
     upgradePity: 0,
     missionNotices: [],
@@ -407,6 +409,52 @@ export const PRISM_ROLL_COST = 5;
 export const PRISM_PACK_SHARDS = 40;
 export const PRISM_PACK_AMOUNT = 5;
 
+/** v1.0.70: Per-variant boost events (every 30–60 min) for each non-default variant (v2–v7 & Prism). */
+export const VARIANT_BOOST_MIN_COOLDOWN = 1800; // 30 minutes
+export const VARIANT_BOOST_MAX_COOLDOWN = 3600; // 60 minutes
+export const VARIANT_BOOST_DURATION = 600;      // 10 minutes
+export const VARIANT_BOOST_DIRECT_CHANCE = 0.30; // +30% direct belt roll for boosted variant (v2–v7)
+export const PRISM_BOOST_SPAWN_CHANCE = 0.20;    // 20% (5× normal 4%) Inactive Prism spawn chance during Prism surge
+
+export const VARIANT_BOOST_TARGETS: VariantBoostTarget[] = [2, 3, 4, 5, 6, 7, "prism"];
+
+export const VARIANT_BOOST_COSTS: Record<VariantBoostTarget, number> = {
+  2: 15,
+  3: 20,
+  4: 25,
+  5: 35,
+  6: 45,
+  7: 60,
+  prism: 75,
+};
+
+export function variantBoostName(target: VariantBoostTarget): string {
+  return target === "prism" ? "Prism" : (VARIANT_LABELS[target] ?? `Variant ${target}`);
+}
+
+function nextVariantBoostCooldown(s: GameState): number {
+  return VARIANT_BOOST_MIN_COOLDOWN + Math.floor(rand(s) * (VARIANT_BOOST_MAX_COOLDOWN - VARIANT_BOOST_MIN_COOLDOWN + 1));
+}
+
+export function isPrismVariant(v: number): boolean {
+  return v === 8 || v === 9 || v === 10;
+}
+
+export function droidIndexProgress(variants: number[] | undefined): {
+  count: number;
+  baseCount: number;
+  hasPrism: boolean;
+  prismSubVariants: Variant[];
+  complete: boolean;
+} {
+  const list = Array.isArray(variants) ? variants : [];
+  const baseCount = new Set(list.filter((v) => Number.isFinite(v) && v >= 1 && v <= 7)).size;
+  const prismSubVariants = ([8, 9, 10] as Variant[]).filter((v) => list.includes(v));
+  const hasPrism = prismSubVariants.length > 0;
+  const count = baseCount + (hasPrism ? 1 : 0);
+  return { count, baseCount, hasPrism, prismSubVariants, complete: baseCount >= 7 && hasPrism };
+}
+
 export const PRISM_ROLL_ODDS = [
   { variant: 8 as Variant, name: "Solar Prism", weight: 0.60 },
   { variant: 9 as Variant, name: "Nova Prism", weight: 0.30 },
@@ -680,16 +728,14 @@ export type IndexCollectionBonus = {
 };
 
 /**
- * v1.0.67: Index Collection Book bonuses.
- * Each droid entry in s.seen with all 7 variants collected grants +1% credits and +0.5% build speed.
+ * v1.0.70: Index Collection Book bonuses.
+ * Each droid entry in s.seen with all 8 variants (1–7 + any Prism sub-variant 8/9/10) grants +1% credits and +0.5% build speed.
  */
 export function indexCollectionBonus(s: GameState): IndexCollectionBonus {
   const seen = s.seen ?? {};
   let completed = 0;
   for (const variants of Object.values(seen)) {
-    if (!Array.isArray(variants)) continue;
-    const uniq = new Set(variants.filter((v) => Number.isFinite(v) && v >= 1 && v <= 7));
-    if (uniq.size >= 7) completed++;
+    if (droidIndexProgress(variants).complete) completed++;
   }
   const total = ALL_DROIDS.length + GACHA_DROIDS.length + FUSION_ONLY.length;
   const creditBonus = completed * 0.01;
@@ -910,15 +956,20 @@ function addShopOffer(s: GameState) {
   let def = pool[Math.floor(rand(s) * pool.length)]!;
   let variant: Variant = 1;
   if (!tutorial) {
-    // Higher variants get more common as the shop is upgraded and rebirths add up.
-    const lift = Math.min(0.12, Math.min(5, s.upgrades?.shop ?? 0) * 0.012 + Math.min(10, s.rebirth ?? 0) * 0.008);
-    const vr = rand(s);
-    if (vr < 0.01 + lift * 0.04) variant = 7;
-    else if (vr < 0.03 + lift * 0.1) variant = 6;
-    else if (vr < 0.06 + lift * 0.18) variant = 5;
-    else if (vr < 0.11 + lift * 0.3) variant = 4;
-    else if (vr < 0.19 + lift * 0.45) variant = 3;
-    else if (vr < 0.35 + lift * 0.6) variant = 2;
+    const activeBoost = s.variantBoost && s.variantBoost.left > 0 ? s.variantBoost.target : null;
+    if (activeBoost && activeBoost !== "prism" && rand(s) < VARIANT_BOOST_DIRECT_CHANCE) {
+      variant = activeBoost;
+    } else {
+      // Higher variants get more common as the shop is upgraded and rebirths add up.
+      const lift = Math.min(0.12, Math.min(5, s.upgrades?.shop ?? 0) * 0.012 + Math.min(10, s.rebirth ?? 0) * 0.008);
+      const vr = rand(s);
+      if (vr < 0.01 + lift * 0.04) variant = 7;
+      else if (vr < 0.03 + lift * 0.1) variant = 6;
+      else if (vr < 0.06 + lift * 0.18) variant = 5;
+      else if (vr < 0.11 + lift * 0.3) variant = 4;
+      else if (vr < 0.19 + lift * 0.45) variant = 3;
+      else if (vr < 0.35 + lift * 0.6) variant = 2;
+    }
   }
   // Rebirth help: sometimes stock a droid the next rebirth still needs (and the
   // player does not own yet), at the variant it needs, so the hunt stays realistic.
@@ -946,7 +997,10 @@ function addShopOffer(s: GameState) {
   }
   if (forcedVariant) variant = Math.max(variant, Math.min(7, forcedVariant)) as Variant;
   let prismInactive = false;
-  if (!tutorial && !forcedVariant && rand(s) < INACTIVE_PRISM_SPAWN_CHANCE) {
+  const prismChance = s.variantBoost && s.variantBoost.left > 0 && s.variantBoost.target === "prism"
+    ? PRISM_BOOST_SPAWN_CHANCE
+    : INACTIVE_PRISM_SPAWN_CHANCE;
+  if (!tutorial && !forcedVariant && rand(s) < prismChance) {
     prismInactive = true;
     variant = 1;
   }
@@ -1055,6 +1109,14 @@ export function gachaPull(prev: GameState, count: 1 | 5): { state: GameState; pu
     else if (vr < 0.11) variant = 4;
     else if (vr < 0.19) variant = 3;
     else if (vr < 0.35) variant = 2;
+    let prismInactive = false;
+    const prismChance = s.variantBoost && s.variantBoost.left > 0 && s.variantBoost.target === "prism"
+      ? PRISM_BOOST_SPAWN_CHANCE
+      : INACTIVE_PRISM_SPAWN_CHANCE;
+    if (rand(s) < prismChance) {
+      prismInactive = true;
+      variant = 1;
+    }
     const item: StoredDroid = {
       id: `g${s.serial++}`,
       type: def.type,
@@ -1063,6 +1125,7 @@ export function gachaPull(prev: GameState, count: 1 | 5): { state: GameState; pu
       price: 0,
       name: def.name,
       boughtAt: Date.now(),
+      ...(prismInactive ? { prismInactive: true } : {}),
     };
     s.storage.push(item);
     pulls.push(item);
@@ -2319,6 +2382,10 @@ export function reforge(prev: GameState): GameState {
   s.claimedAchievements = [...new Set([...(prev.claimedAchievements ?? [])])];
   s.ownedIconics = [...(prev.ownedIconics ?? [])];
   s.prismTier = prismTierOf(prev);
+  s.variantBoost = prev.variantBoost ? { ...prev.variantBoost } : null;
+  if (typeof prev.variantBoostCooldown === "number" && Number.isFinite(prev.variantBoostCooldown)) {
+    s.variantBoostCooldown = prev.variantBoostCooldown;
+  }
   s.companion = prev.companion ?? null;
   s.upgradePity = Math.max(0, Math.floor(prev.upgradePity ?? 0));
   if (prev.upgradePityById) s.upgradePityById = { ...prev.upgradePityById };
@@ -2362,6 +2429,10 @@ export function superRebirth(prev: GameState): GameState {
   s.claimedAchievements = [...new Set([...(prev.claimedAchievements ?? [])])];
   s.ownedIconics = [...(prev.ownedIconics ?? [])];
   s.prismTier = prismTierOf(prev);
+  s.variantBoost = prev.variantBoost ? { ...prev.variantBoost } : null;
+  if (typeof prev.variantBoostCooldown === "number" && Number.isFinite(prev.variantBoostCooldown)) {
+    s.variantBoostCooldown = prev.variantBoostCooldown;
+  }
   s.upgradePity = Math.max(0, Math.floor(prev.upgradePity ?? 0));
   restoreAchievements(s);
   return s;
@@ -2376,6 +2447,23 @@ function maybeStartEvent(s: GameState, dt: number) {
   const mult = kind === "credits" ? 1.8 : kind === "shop" ? 1 : kind === "build" ? 1.6 : 1;
   s.event = { kind, left: 50 + Math.floor(rand(s) * 40), multiplier: mult };
   s.eventCooldown = 600 + Math.floor(rand(s) * 300); // 10-15 min
+}
+
+function maybeStartVariantBoost(s: GameState, dt: number) {
+  if (s.variantBoost) return;
+  if (typeof s.variantBoostCooldown !== "number" || !Number.isFinite(s.variantBoostCooldown)) {
+    s.variantBoostCooldown = nextVariantBoostCooldown(s);
+  }
+  s.variantBoostCooldown -= dt;
+  if (s.variantBoostCooldown > 0) return;
+  const target = VARIANT_BOOST_TARGETS[Math.floor(rand(s) * VARIANT_BOOST_TARGETS.length)]!;
+  s.variantBoost = {
+    target,
+    left: VARIANT_BOOST_DURATION,
+    duration: VARIANT_BOOST_DURATION,
+    source: "auto",
+  };
+  s.variantBoostCooldown = nextVariantBoostCooldown(s);
 }
 
 export function step(prev: GameState, dt: number): GameState {
@@ -2479,6 +2567,13 @@ export function step(prev: GameState, dt: number): GameState {
     if (s.event.left <= 0) s.event = null;
   } else {
     maybeStartEvent(s, dt);
+  }
+  // v1.0.70: individual non-default variant boost events (every 30-60 min)
+  if (s.variantBoost) {
+    s.variantBoost.left -= dt;
+    if (s.variantBoost.left <= 0) s.variantBoost = null;
+  } else {
+    maybeStartVariantBoost(s, dt);
   }
   // daily unlocks 24 hours after the last claim, not on rebirth or midnight
   if (s.daily) s.daily.done = (s.daily.nextAt ?? 0) > Date.now();
@@ -2597,6 +2692,12 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
   advanceMissions(s, capped);
   settleQuests(s);
   drainBuildQueue(s);
+  if (s.variantBoost) {
+    s.variantBoost.left -= capped;
+    if (s.variantBoost.left <= 0) s.variantBoost = null;
+  } else if (typeof s.variantBoostCooldown === "number" && Number.isFinite(s.variantBoostCooldown)) {
+    s.variantBoostCooldown = Math.max(0, s.variantBoostCooldown - capped);
+  }
   if (built > 0) s.offlineBuilt = built;
   s.lastWall = Date.now();
   return s;
@@ -2673,6 +2774,35 @@ export function buyShardPack(prev: GameState, kind: "credits_s" | "credits_m" | 
   } else {
     return prev;
   }
+  return s;
+}
+
+export function buyVariantBoost(prev: GameState, target: VariantBoostTarget): GameState {
+  if (!VARIANT_BOOST_TARGETS.includes(target)) return prev;
+  const cost = shardCost(VARIANT_BOOST_COSTS[target]);
+  if (prev.shards < cost) return prev;
+  const s = structuredClone(prev);
+  s.shards -= cost;
+  if (s.variantBoost && s.variantBoost.target === target && s.variantBoost.left > 0) {
+    s.variantBoost.left += VARIANT_BOOST_DURATION;
+    s.variantBoost.duration = Math.max(s.variantBoost.duration, s.variantBoost.left);
+    s.variantBoost.source = "shop";
+  } else {
+    s.variantBoost = {
+      target,
+      left: VARIANT_BOOST_DURATION,
+      duration: VARIANT_BOOST_DURATION,
+      source: "shop",
+    };
+  }
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({
+    text: `${target === "prism" ? "◆ " : "★ "}${variantBoostName(target)} Surge active (${Math.round(s.variantBoost.left / 60)}m)!`,
+    amount: cost,
+    at: Date.now(),
+    crit: true,
+  });
+  s.feedback = s.feedback.slice(-4);
   return s;
 }
 

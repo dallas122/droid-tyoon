@@ -4,9 +4,18 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.0.69";
+export const CURRENT_VERSION = "1.0.70";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.0.70",
+    date: "2026-12-27",
+    highlights: [
+      "Removed Belt Pull from the Pull tab and added scheduled Variant Boost Events every 30 to 60 minutes — each surge boosts one individual non-default variant (Quartz, Gold, Sapphire, Diamond, Rainbow, Obsidian, or Prism) for 10 minutes on the Shop belt (and 5× Inactive Prism rate on belt & Capsule pulls).",
+      "Variant Boost Events are now purchasable in the Shard Shop for any non-default variant (15–75 Shards for a 10-minute surge, or +10m to extend the active surge).",
+      "Prism is now the 8th highest variant in the Index Collection Book (8/8 ★ sets) — unlocking any Prism sub-variant (Solar, Nova, or Radiant) counts toward the 8th Prism slot, and Capsule pulls now also have a chance to drop Inactive Prism droids.",
+    ],
+  },
   {
     version: "1.0.69",
     date: "Dec 27, 2026",

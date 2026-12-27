@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.70 — 2026-12-27
+
+- **Removed Belt Pull & added 30–60 min Per-Variant Boost Events:** Removed Belt Pull from the Pull tab and added scheduled Variant Boost Events firing every 30 to 60 minutes for 10 minutes each. Each event boosts a single non-default variant (**Quartz**, **Gold**, **Sapphire**, **Diamond**, **Rainbow**, **Obsidian** at +30% direct belt rate, or **Prism** at 20% / 5× Inactive Prism spawn rate) with live top-bar and Shop countdown banners.
+- **Shard Shop Variant Boost Events:** Players can now purchase a 10-minute Variant Boost Event for any non-default variant in the Shard Shop (15–75 Shards, extending by +10m if already active).
+- **Prism as the 8th Index Variant & Pulled Inactive Prisms:** Added Prism as the 8th variant slot in the Index Collection Book (`8/8 ★` sets), where any Prism sub-variant (**Solar**, **Nova**, or **Radiant**) fills the 8th Prism slot. Capsule pulls (`gachaPull`) now also have a chance (4% normal, 20% during Prism Surge) to drop Inactive Prism droids.
+
 ## 1.0.69 — 2026-12-27
 
 - **New Prisms currency:** Added **Prisms** to the header bar and Stats panel. Earn Prisms from successful missions (Easy 20% for 1, Medium 45% for 1–2, Hard 100% for 2–3), Rebirth (+3), Super Rebirth (+15), and the Shard Shop (`5 Prisms` for `40 Shards`). Prisms persist across Rebirth and Super Rebirth.
