@@ -1,0 +1,68 @@
+export type PatchNote = {
+  version: string;
+  date: string;
+  highlights: string[];
+};
+
+export const CURRENT_VERSION = "1.0.66";
+
+export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.0.66",
+    date: "Dec 27, 2026",
+    highlights: [
+      "Prestige multipliers: Rebirth now scales ×1.20^rebirth, Super Rebirth scales ×1.5^superRebirth, and Money boost gives +9% income per level.",
+      "Floor Synergies: Balanced Squad (+15% to +25% income), Rarity Diversity (+5%/+10%/+20% mission speed), and Variant Set (+10% build speed).",
+      "Rebalanced shop belt prices so each rarity pays itself back cleanly (Common ~5m, Uncommon 12–15m, Rare 30–40m, Epic 1.5–2h, Legendary 4–5h).",
+      "Added sort & filter controls (Idle, Rebirth, Role, and sort chips) to Droids and Storage.",
+      "Added this in-game Patch Notes page and one-time What's New summary on updates.",
+    ],
+  },
+  {
+    version: "1.0.65",
+    date: "Dec 27, 2026",
+    highlights: [
+      "Limited Iconic droids to one copy of each Iconic owned at a time across floor, storage, and builds.",
+      "Lowered rebirth-needed droid belt spawn chance to a flat 1%.",
+      "Fixed the daily 'Finish 2 missions' quest not flagging on completion.",
+      "Steepened normal Rebirth credit gates past Rebirth 3 (×5 per loop).",
+      "Added the Tap Overdrive bar: 100 manual taps trigger 15s of 2× build speed and 2× tap power.",
+    ],
+  },
+  {
+    version: "1.0.64",
+    date: "Dec 26, 2026",
+    highlights: [
+      "Iconic droids now earn a fixed 50,000 credits/s base and missions pay higher rewards.",
+      "Slowed droid build timers further and lowered Finish All Builds to 200 shards.",
+      "Added shard purchase confirmation, bigger multi-buy Tap Level button, per-droid upgrade pity, and next-goal Achievement cards.",
+      "Updated the walkthrough tutorial and fixed daily quest tracking.",
+    ],
+  },
+  {
+    version: "1.0.63",
+    date: "Dec 25, 2026",
+    highlights: [
+      "Fixed purchasing rebirth/bottom-of-belt droids duplicating them.",
+      "Slowed build timers so tapping feels more impactful and fixed Storage rebirth card borders.",
+      "Verified all live events provide beneficial bonuses.",
+    ],
+  },
+  {
+    version: "1.0.62",
+    date: "Dec 25, 2026",
+    highlights: [
+      "Made progression longer and more grindy across economy and timers.",
+      "Set Iconic Pull cost to 180 shards.",
+    ],
+  },
+  {
+    version: "1.0.61",
+    date: "Dec 25, 2026",
+    highlights: [
+      "Fixed stuck queued missions and premature finished notifications.",
+      "Prevented rebirth-shop banner replays on reopen and rotated the shop while away.",
+      "Replaced mission emojis with in-game droid animations and rebalanced economy curves.",
+    ],
+  },
+];

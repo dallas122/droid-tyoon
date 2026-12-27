@@ -8,7 +8,9 @@ import {
   sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, UPGRADE_PITY_LIMIT, dismissMissionNotice, chipCost, chipRange, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, beltPull, beltPullCost, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, superRebirthPreview, SUPER_REBIRTH_CREDITS, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus, ownsIconic, ownedIconicCount, OVERDRIVE_TAPS, OVERDRIVE_SECONDS, overdriveActive,
   droidBaseIncome, ICONIC_CREDITS_PER_SEC, INSTANT_FINISH_SHARDS, MISSION_PAYOUT_MULT, MISSION_CHIP_MULT, missionShardChance,
   tapLevelCost, tapLevelBulkCost, tapLevelMaxCount, droidUpgradePity,
+  floorSynergies, markPatchNotesSeen, buildTickSpeed, MONEY_UPGRADE_STEP, REBIRTH_MULT_BASE, SUPER_REBIRTH_MULT_BASE,
 } from "@/game/sim";
+import { PATCH_NOTES, CURRENT_VERSION } from "@/game/patchNotes";
 import { commit, getGame, hardReset, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
 import { createRebirthBanner, rebirthBannerPing, rebirthBannerDismiss, REBIRTH_BANNER_MS, type RebirthBannerState } from "@/game/rebirthBanner";
@@ -210,6 +212,7 @@ export function GameApp() {
   const [audio, setAudio] = useState(getAudioSettings());
   const [toast, setToast] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [patchNotesOpen, setPatchNotesOpen] = useState(false);
   const [wheel, setWheel] = useState<{ id: string; name: string; success: boolean; at: number } | null>(null);
 
   useEffect(() => {
@@ -291,6 +294,14 @@ export function GameApp() {
             <img src="/icon-only.png" alt="" className="h-6 w-6 shrink-0 rounded-sm object-cover" />
             <span className="truncate">Droid Tycoon</span>
           </span>
+          <button
+            type="button"
+            className="shrink-0 rounded-full border border-line/60 bg-raised px-2 py-0.5 text-[11px] font-medium text-mute hover:text-brass"
+            onClick={() => setPatchNotesOpen(true)}
+            title="View Patch Notes"
+          >
+            v{CURRENT_VERSION}
+          </button>
         </div>
         <div className="mt-2 flex items-center justify-between gap-1">
           <span className="hud-pill flex min-w-0 items-center gap-1 rounded-full bg-brass px-2.5 py-1 text-xs font-bold tabular-nums text-ink">
@@ -349,6 +360,13 @@ export function GameApp() {
           </label>
           <button
             type="button"
+            className="mb-2 w-full rounded-sm bg-raised px-3 py-2 text-sm font-semibold text-brass"
+            onClick={() => { setPatchNotesOpen(true); setMenu(false); }}
+          >
+            Patch Notes (v{CURRENT_VERSION})
+          </button>
+          <button
+            type="button"
             className="mb-2 w-full rounded-sm bg-raised px-3 py-2 text-sm font-semibold"
             onClick={() => { setStatsOpen(true); setMenu(false); }}
           >
@@ -379,6 +397,74 @@ export function GameApp() {
           >
             Reset game
           </button>
+          </div>
+        </div>
+      )}
+      {patchNotesOpen && (
+        <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4" onClick={() => setPatchNotesOpen(false)}>
+          <div className="flex max-h-[82dvh] w-full max-w-md flex-col rounded-xl border border-line bg-panel p-5 shadow-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <p className="text-lg font-semibold text-brass">Patch Notes</p>
+                <p className="text-xs text-mute">Current version: v{CURRENT_VERSION}</p>
+              </div>
+              <button type="button" className="rounded-full bg-raised px-3 py-1 text-xs font-semibold" onClick={() => setPatchNotesOpen(false)}>
+                Close
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
+              {PATCH_NOTES.map((note, idx) => (
+                <div
+                  key={note.version}
+                  className={"rounded-sm p-3 text-sm " + (idx === 0 ? "border border-brass/60 bg-brass/10" : "bg-raised")}
+                >
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className={"font-semibold " + (idx === 0 ? "text-brass" : "text-paper")}>
+                      v{note.version}
+                      {idx === 0 && <span className="ml-1.5 rounded-full bg-brass px-1.5 py-0.5 text-[10px] font-bold text-ink">Latest</span>}
+                    </span>
+                    <span className="text-xs text-mute">{note.date}</span>
+                  </div>
+                  <ul className="list-disc space-y-1 pl-4 text-xs text-paper/90">
+                    {note.highlights.map((h, i) => (
+                      <li key={i}>{h}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {game.seenIntro && game.lastSeenVersion !== CURRENT_VERSION && !patchNotesOpen && !askReset && game.offlineEarned <= 0 && (
+        <div className="fixed inset-0 z-[78] flex items-center justify-center bg-black/75 p-5">
+          <div className="w-full max-w-sm rounded-xl border border-brass/60 bg-panel p-5 shadow-lg">
+            <p className="text-xs font-semibold uppercase tracking-wider text-steel">Update</p>
+            <p className="mt-0.5 text-lg font-semibold text-brass">What&apos;s New in v{CURRENT_VERSION}</p>
+            <ul className="mt-3 list-disc space-y-1.5 pl-4 text-xs text-paper/90">
+              {(PATCH_NOTES[0]?.highlights ?? []).map((h, i) => (
+                <li key={i}>{h}</li>
+              ))}
+            </ul>
+            <div className="mt-5 flex gap-2">
+              <button
+                type="button"
+                className="flex-1 rounded-full bg-raised py-2.5 text-xs font-semibold text-paper"
+                onClick={() => {
+                  commit(markPatchNotesSeen(getGame(), CURRENT_VERSION));
+                  setPatchNotesOpen(true);
+                }}
+              >
+                All Patch Notes
+              </button>
+              <button
+                type="button"
+                className="flex-1 rounded-full bg-brass py-2.5 text-xs font-bold text-ink"
+                onClick={() => commit(markPatchNotesSeen(getGame(), CURRENT_VERSION))}
+              >
+                Got it
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1409,8 +1495,24 @@ function Build({ game }: { game: GameState }) {
   const unlocked = Math.min(3, game.upgrades.slots ?? 1);
   const needFor = (i: number) => (i === 1 ? 1 : 3);
   const [storeFilter, setStoreFilter] = useState<"all" | TypeId>("all");
+  const [storeRebirthOnly, setStoreRebirthOnly] = useState(false);
+  const [storeSort, setStoreSort] = useState<"newest" | "rarity" | "variant" | "name">("newest");
   const [askScrap, setAskScrap] = useState<StoredDroid | null>(null);
-  const stored = game.storage.filter((item) => storeFilter === "all" || item.type === storeFilter);
+  const RARITY_RANK: Record<string, number> = { iconic: 6, legendary: 5, epic: 4, rare: 3, uncommon: 2, common: 1 };
+  const isStoreFiltered = storeFilter !== "all" || storeRebirthOnly;
+  const stored = game.storage
+    .filter((item) => {
+      if (storeFilter !== "all" && item.type !== storeFilter) return false;
+      if (storeRebirthOnly && !isRebirthNeeded(game, item.name, item.variant)) return false;
+      return true;
+    })
+    .slice()
+    .sort((a, b) => {
+      if (storeSort === "newest") return (b.boughtAt ?? 0) - (a.boughtAt ?? 0);
+      if (storeSort === "rarity") return (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0) || b.variant - a.variant;
+      if (storeSort === "variant") return b.variant - a.variant || (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0);
+      return (a.name ?? a.type).localeCompare(b.name ?? b.type);
+    });
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden">
       <div className="flex items-center justify-between">
@@ -1457,7 +1559,20 @@ function Build({ game }: { game: GameState }) {
         })}
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
-        <p className="mb-1 text-xs text-mute">Storage · {game.storage.length}/100</p>
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <p className="text-xs text-mute">
+            Storage · {isStoreFiltered ? stored.length + "/" + game.storage.length : game.storage.length}/100
+          </p>
+          {isStoreFiltered && (
+            <button
+              type="button"
+              className="text-[11px] text-steel underline"
+              onClick={() => { setStoreFilter("all"); setStoreRebirthOnly(false); }}
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
         <QueueChips
           label="Queued"
           ids={game.buildQueue ?? []}
@@ -1466,10 +1581,30 @@ function Build({ game }: { game: GameState }) {
           onRemove={(id) => commit(removeBuildQueue(getGame(), id))}
           onClear={() => commit(clearBuildQueue(getGame()))}
         />
-        <div className="mb-1 flex flex-wrap gap-1">
+        <div className="mb-1 flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            className={"rounded-full px-2 py-1 text-xs font-medium " + (storeRebirthOnly ? "bg-brass text-ink" : "bg-raised text-mute")}
+            onClick={() => setStoreRebirthOnly((v) => !v)}
+          >
+            Rebirth
+          </button>
           {(["all", "battle", "astro", "building"] as const).map((t) => (
-            <button key={t} className={`rounded-full px-2 py-1 text-xs capitalize ${storeFilter === t ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => setStoreFilter(t)}>
+            <button key={t} type="button" className={"rounded-full px-2 py-1 text-xs capitalize " + (storeFilter === t ? "bg-steel text-ink" : "bg-raised text-mute")} onClick={() => setStoreFilter(t)}>
               {t === "building" ? "worker" : t}
+            </button>
+          ))}
+        </div>
+        <div className="mb-1.5 flex flex-wrap items-center gap-1">
+          <span className="text-[10px] uppercase tracking-wider text-faint">Sort:</span>
+          {(["newest", "rarity", "variant", "name"] as const).map((by) => (
+            <button
+              key={by}
+              type="button"
+              className={"rounded-full px-2 py-0.5 text-[11px] capitalize " + (storeSort === by ? "bg-brass/90 font-semibold text-ink" : "bg-raised text-mute")}
+              onClick={() => setStoreSort(by)}
+            >
+              {by}
             </button>
           ))}
         </div>
@@ -1478,7 +1613,7 @@ function Build({ game }: { game: GameState }) {
           {stored.map((item) => {
             const baseOut = findByName(item.name ?? "")?.output ?? 5;
             const raw = rarityBuildTime(item.rarity, item.variant, baseOut);
-            const speed = 1 + (game.rebirth ?? 0) * 0.25;
+            const speed = (1 + (game.rebirth ?? 0) * 0.25) * buildTickSpeed(game);
             const eta = Math.floor(raw / speed);
             return (
             <div key={item.id} className={`mb-1 flex items-center gap-2 rounded-sm bg-raised px-2 py-2 text-sm ${isRebirthNeeded(game, item.name, item.variant) ? "ring-2 ring-brass" : ""}`}>
@@ -1514,6 +1649,11 @@ const MissionScene = React.memo(function MissionScene({ role, pct }: { role: str
 
 const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameState; active: boolean; openDroidReq: { id: string; seq: number } | null }) {
   const total = lineRates(game);
+  const syn = floorSynergies(game);
+  const [idleOnly, setIdleOnly] = useState(false);
+  const [rebirthOnly, setRebirthOnly] = useState(false);
+  const [roleFilter, setRoleFilter] = useState<"all" | TypeId>("all");
+  const [droidSort, setDroidSort] = useState<"output" | "rarity" | "variant" | "name">("output");
   const [askSell, setAskSell] = useState<Droid | null>(null);
   const [wheel, setWheel] = useState<{ id: string; name: string; success: boolean; at: number } | null>(null);
   const [picked, setPicked] = useState<Droid | null>(null);
@@ -1540,6 +1680,35 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
   return (
     <Card title="Droids">
       <p className="text-sm font-medium text-brass">Total +{compact(total)} credits/s</p>
+      <div className="rounded-sm border border-line/60 bg-raised/80 p-2.5 text-xs">
+        <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-steel">Floor Synergies</p>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className={syn.balancedBonus > 0 ? "font-medium text-brass" : "text-mute"}>
+              Balanced Squad ({syn.battleCount}B · {syn.astroCount}A · {syn.workerCount}W)
+            </span>
+            <span className={syn.balancedBonus > 0 ? "shrink-0 rounded-full bg-brass/20 px-2 py-0.5 text-[11px] font-semibold text-brass" : "shrink-0 text-[11px] text-faint"}>
+              {syn.balancedBonus > 0 ? Math.min(5, syn.minRoleCount) + "/5 · +" + Number((syn.balancedBonus * 100).toFixed(1)) + "% inc" : "1+ each → +15%–25%"}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className={syn.missionSpeedBonus > 0 ? "font-medium text-steel" : "text-mute"}>
+              Rarity Diversity ({syn.distinctRarities}/5 rarities)
+            </span>
+            <span className={syn.missionSpeedBonus > 0 ? "shrink-0 rounded-full bg-steel/20 px-2 py-0.5 text-[11px] font-semibold text-steel" : "shrink-0 text-[11px] text-faint"}>
+              {syn.missionSpeedBonus > 0 ? "+" + Math.round(syn.missionSpeedBonus * 100) + "% mission spd" : "3/4/5 → +5/10/20%"}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className={syn.variantSetActive ? "font-medium text-violet" : "text-mute"}>
+              Variant Set ({syn.topVariant ? syn.topVariantCount + "/3 " + (VARIANT_LABELS[syn.topVariant] ?? "") : "0/3"})
+            </span>
+            <span className={syn.variantSetActive ? "shrink-0 rounded-full bg-violet/20 px-2 py-0.5 text-[11px] font-semibold text-violet" : "shrink-0 text-[11px] text-faint"}>
+              {syn.variantSetActive ? "✓ +10% build spd" : "3 same → +10% build"}
+            </span>
+          </div>
+        </div>
+      </div>
       <QueueChips
         label="Build queue"
         ids={game.buildQueue ?? []}
@@ -1571,23 +1740,91 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
           </div>
         );
       })}
-      <div className="flex flex-wrap gap-1">
-        {(["output", "name", "variant", "rarity"] as const).map((by) => (
-          <button key={by} className="rounded-full bg-raised px-2 py-1 text-xs capitalize text-mute" onClick={() => commit(sortDroids(getGame(), by))}>
-            sort {by}
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-col gap-4">
-        {[
-          { title: "Battle", types: ["battle"] as TypeId[] },
-          { title: "Astromech", types: ["astro"] as TypeId[] },
-          { title: "Worker", types: ["building"] as TypeId[] },
-        ].map((section) => {
-          const list = game.droids.filter((d) => section.types.includes(d.type));
+      {(() => {
+        const RARITY_RANK: Record<string, number> = { iconic: 6, legendary: 5, epic: 4, rare: 3, uncommon: 2, common: 1 };
+        const isFiltered = idleOnly || rebirthOnly || roleFilter !== "all";
+        const filteredDroids = game.droids
+          .filter((d) => {
+            if (idleOnly && d.duty !== "floor") return false;
+            if (rebirthOnly && !isRebirthNeeded(game, d.name, d.variant)) return false;
+            if (roleFilter !== "all" && d.type !== roleFilter) return false;
+            return true;
+          })
+          .slice()
+          .sort((a, b) => {
+            if (droidSort === "output") return droidBaseIncome(b) - droidBaseIncome(a);
+            if (droidSort === "rarity") return (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0) || b.variant - a.variant;
+            if (droidSort === "variant") return b.variant - a.variant || (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0);
+            return a.name.localeCompare(b.name);
+          });
+        const sections = [
+          { title: "Battle", type: "battle" as TypeId },
+          { title: "Astromech", type: "astro" as TypeId },
+          { title: "Worker", type: "building" as TypeId },
+        ].filter((sec) => roleFilter === "all" || sec.type === roleFilter);
+        return (
+          <>
+            <div className="flex flex-col gap-1.5 rounded-sm bg-raised/60 p-2">
+              <div className="flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  className={"rounded-full px-2 py-1 text-xs font-medium " + (idleOnly ? "bg-steel text-ink" : "bg-raised text-mute")}
+                  onClick={() => setIdleOnly((v) => !v)}
+                >
+                  Idle
+                </button>
+                <button
+                  type="button"
+                  className={"rounded-full px-2 py-1 text-xs font-medium " + (rebirthOnly ? "bg-brass text-ink" : "bg-raised text-mute")}
+                  onClick={() => setRebirthOnly((v) => !v)}
+                >
+                  Rebirth
+                </button>
+                {(["all", "battle", "astro", "building"] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    className={"rounded-full px-2 py-1 text-xs capitalize " + (roleFilter === r ? "bg-steel text-ink" : "bg-raised text-mute")}
+                    onClick={() => setRoleFilter(r)}
+                  >
+                    {r === "building" ? "worker" : r}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-[10px] uppercase tracking-wider text-faint">Sort:</span>
+                  {([
+                    { id: "output", label: "Income" },
+                    { id: "rarity", label: "Rarity" },
+                    { id: "variant", label: "Variant" },
+                    { id: "name", label: "Name" },
+                  ] as const).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={"rounded-full px-2 py-0.5 text-[11px] " + (droidSort === opt.id ? "bg-brass/90 font-semibold text-ink" : "bg-raised text-mute")}
+                      onClick={() => {
+                        setDroidSort(opt.id);
+                        commit(sortDroids(getGame(), opt.id));
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] tabular-nums text-mute">
+                  {isFiltered ? filteredDroids.length + " / " + game.droids.length + " droids" : game.droids.length + " droids"}
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-col gap-4">
+              {sections.map((section) => {
+                const totalInRole = game.droids.filter((d) => d.type === section.type).length;
+                const list = filteredDroids.filter((d) => d.type === section.type);
           return (
             <div key={section.title} className="rounded-sm bg-raised p-3">
-              <p className="mb-2 text-xs uppercase tracking-wider text-mute">{section.title} · {list.length}/20</p>
+              <p className="mb-2 text-xs uppercase tracking-wider text-mute">{section.title} · {isFiltered ? list.length + " shown (" + totalInRole + "/20)" : totalInRole + "/20"}</p>
               <div className="grid grid-cols-2 gap-2">
               {list.map((d) => {
                 const iconicDroid = !!d.iconic || d.rarity === "iconic";
@@ -1606,10 +1843,14 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                 );
               })}
               </div>
+              {list.length === 0 && <p className="text-xs text-faint">No matching droids</p>}
             </div>
           );
         })}
       </div>
+          </>
+        );
+      })()}
       {selected && (
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 p-3" style={{ paddingBottom: "calc(11rem + env(safe-area-inset-bottom))" }} onClick={() => setPicked(null)}>
           <div className="max-h-[60dvh] w-full max-w-sm overflow-y-auto rounded-xl bg-panel p-4" onClick={(e) => e.stopPropagation()}>
@@ -1856,7 +2097,7 @@ const ShardShop = React.memo(function ShardShop({ game }: { game: GameState; act
           Crit multiplier ×{(1 + (game.critMultLevel ?? 0) * 0.4).toFixed(1)} · {critMultCost} shards
         </Button>
         <Button onClick={() => tryBuy(moneyCost, () => commit(buyUpgrade(getGame(), "money")), "shards", "Money boost")}>
-          Money boost lv{game.upgrades.money} · {moneyCost} shards
+          Money boost lv{game.upgrades.money} (+{Math.round(game.upgrades.money * MONEY_UPGRADE_STEP * 100)}% · +{Math.round(MONEY_UPGRADE_STEP * 100)}%/lv) · {moneyCost} shards
         </Button>
         <Button disabled={game.upgrades.shop >= 5} onClick={() => tryBuy(shopCost, () => commit(buyUpgrade(getGame(), "shop")), "shards", "Shop boost")}>
           Shop boost lv{game.upgrades.shop}/5 · better rarities · {shopCost} shards
@@ -2183,7 +2424,9 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
       )}
       {page === "index" && <>
       <Card title="Rebirth">
-        <p className="text-sm text-mute">Rebirth {game.rebirth} · archive {game.archive}</p>
+        <p className="text-sm text-mute">
+          Rebirth {game.rebirth} (×{Math.pow(REBIRTH_MULT_BASE, game.rebirth).toFixed(2)} income) · Super Rebirth {game.archive} (×{Math.pow(SUPER_REBIRTH_MULT_BASE, game.archive).toFixed(2)} income)
+        </p>
         <div className="flex flex-col gap-1">
           {req.need.map((n, i) => {
             const owned = game.droids.some((d) => d.name === n.name && d.variant >= n.variant);
@@ -2199,7 +2442,7 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
         <div className="mt-3 rounded-sm bg-raised p-3 text-sm">
           <p>Super Rebirth</p>
           <p className="text-xs text-mute">
-            Opens at rebirth 5 and {SUPER_REBIRTH_CREDITS.toLocaleString("en-US")} credits. Pays {compact(superRebirthPreview(game))} shards. Higher rebirths pay more.
+            Opens at rebirth 5 and {SUPER_REBIRTH_CREDITS.toLocaleString("en-US")} credits. Each Super Rebirth grants ×1.5 permanent income and pays {compact(superRebirthPreview(game))} shards. Higher rebirths pay more.
           </p>
           <Button variant="danger" disabled={game.rebirth < 5 || game.credits < SUPER_REBIRTH_CREDITS} onClick={() => commit(superRebirth(getGame()))}>
             Super Rebirth · {compact(superRebirthPreview(game))} shards

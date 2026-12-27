@@ -36,6 +36,7 @@ export type GameState = {
   rng: number;
   serial: number;
   seenIntro: boolean;
+  lastSeenVersion?: string;
   tutorialDone?: boolean;
   credits: number;
   shards: number;

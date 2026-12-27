@@ -1,5 +1,6 @@
 import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid, MiniGame, MissionNotice, DailyQuest } from "./types";
 import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, rarityBuildTime, variantMult, variantIncome, rarityIncome, VARIANT_LABELS, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
+import { CURRENT_VERSION } from "./patchNotes";
 
 export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company = "Droid Tycoon"): GameState {
   const s: GameState = {
@@ -9,6 +10,7 @@ export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company 
     rng: seed,
     serial: 1,
     seenIntro: false,
+    lastSeenVersion: CURRENT_VERSION,
     tutorialDone: false,
     credits: 120,
     shards: 0,
@@ -416,6 +418,89 @@ export function droidBaseIncome(d: { name: string; type: TypeId; variant: number
   return out;
 }
 
+export const MONEY_UPGRADE_STEP = 0.09;
+export const REBIRTH_MULT_BASE = 1.2;
+export const SUPER_REBIRTH_MULT_BASE = 1.5;
+
+export type FloorSynergySummary = {
+  battleCount: number;
+  astroCount: number;
+  workerCount: number;
+  minRoleCount: number;
+  balancedBonus: number;
+  incomeMult: number;
+  distinctRarities: number;
+  missionSpeedBonus: number;
+  missionSpeedMult: number;
+  topVariant: Variant | null;
+  topVariantCount: number;
+  variantSetActive: boolean;
+  buildSpeedBonus: number;
+  buildSpeedMult: number;
+};
+
+/**
+ * v1.0.66: Floor Synergies / Set Bonuses computed from owned droids.
+ * - Balanced Squad: 1+ of Battle, Astro & Worker gives +15% income, scaling +2.5% per additional set up to +25% at 5+ of each role.
+ * - Rarity Diversity: 3/4/5+ distinct rarities give +5%/+10%/+20% mission completion speed.
+ * - Variant Set: 3+ droids of the same variant give +10% build speed.
+ */
+export function floorSynergies(s: GameState): FloorSynergySummary {
+  const droids = s.droids ?? [];
+  let battleCount = 0;
+  let astroCount = 0;
+  let workerCount = 0;
+  const rarities = new Set<string>();
+  const variantCounts: Record<number, number> = {};
+
+  for (const d of droids) {
+    if (d.type === "battle") battleCount++;
+    else if (d.type === "astro") astroCount++;
+    else if (d.type === "building") workerCount++;
+    if (d.rarity) rarities.add(d.rarity);
+    const v = d.variant ?? 1;
+    variantCounts[v] = (variantCounts[v] ?? 0) + 1;
+  }
+
+  const minRoleCount = Math.min(battleCount, astroCount, workerCount);
+  const balancedBonus = minRoleCount >= 1 ? 0.15 + Math.min(4, minRoleCount - 1) * 0.025 : 0;
+  const incomeMult = 1 + balancedBonus;
+
+  const distinctRarities = rarities.size;
+  const missionSpeedBonus = distinctRarities >= 5 ? 0.20 : distinctRarities >= 4 ? 0.10 : distinctRarities >= 3 ? 0.05 : 0;
+  const missionSpeedMult = 1 + missionSpeedBonus;
+
+  let topVariant: Variant | null = null;
+  let topVariantCount = 0;
+  for (let v = 1; v <= 7; v++) {
+    const cnt = variantCounts[v] ?? 0;
+    if (cnt > topVariantCount) {
+      topVariantCount = cnt;
+      topVariant = v as Variant;
+    }
+  }
+  const variantSetActive = topVariantCount >= 3;
+  const buildSpeedBonus = variantSetActive ? 0.10 : 0;
+  const buildSpeedMult = 1 + buildSpeedBonus;
+
+  return {
+    battleCount,
+    astroCount,
+    workerCount,
+    minRoleCount,
+    balancedBonus,
+    incomeMult,
+    distinctRarities,
+    missionSpeedBonus,
+    missionSpeedMult,
+    topVariant,
+    topVariantCount,
+    variantSetActive,
+    buildSpeedBonus,
+    buildSpeedMult,
+  };
+}
+
 export function lineRates(s: GameState) {
   let c = 0;
   for (const d of s.droids) {
@@ -424,13 +509,67 @@ export function lineRates(s: GameState) {
     if (companionHas(s, "double_credits")) out *= 2;
     c += out;
   }
-  c *= 1 + (s.upgrades?.money ?? 0) * 0.02;
-  c *= 1 + (s.archive ?? 0) * 0.03;
-  c *= 1 + (s.rebirth ?? 0) * 0.06;
+  c *= 1 + (s.upgrades?.money ?? 0) * MONEY_UPGRADE_STEP;
+  c *= Math.pow(SUPER_REBIRTH_MULT_BASE, s.archive ?? 0);
+  c *= Math.pow(REBIRTH_MULT_BASE, s.rebirth ?? 0);
+  c *= floorSynergies(s).incomeMult;
   if (s.event?.kind === "credits") c *= s.event.multiplier;
   const companion = s.droids.find((d) => d.id === s.companion);
   if (companion?.type === "astro") c *= companionBonus(companion);
   return c;
+}
+
+/**
+ * v1.0.66: Target payback windows (in seconds of single-droid base income)
+ * so shop belt prices scale smoothly without an early-to-mid payback cliff.
+ */
+export const PAYBACK_WINDOWS: Record<Exclude<Rarity, "iconic">, [number, number]> = {
+  common: [270, 330],        // ~4.5 - 5.5 mins (~5 mins)
+  uncommon: [720, 900],      // 12 - 15 mins
+  rare: [1800, 2400],        // 30 - 40 mins
+  epic: [5400, 7200],        // 1.5 - 2 hrs
+  legendary: [14400, 18000], // 4 - 5 hrs
+};
+
+export function targetPaybackSeconds(rarity: Rarity, name = ""): number {
+  const key = (rarity === "iconic" ? "legendary" : rarity) as Exclude<Rarity, "iconic">;
+  const [minSec, maxSec] = PAYBACK_WINDOWS[key] ?? PAYBACK_WINDOWS.common;
+  if (!name) return (minSec + maxSec) / 2;
+  let h = 0;
+  for (const ch of name) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
+  const curve = (h % 1000) / 999;
+  return minSec + curve * (maxSec - minSec);
+}
+
+export function offerPriceFor(
+  def: { name: string; type: TypeId; rarity: Rarity; price?: number },
+  variant: Variant,
+  tutorial = false
+): number {
+  if (tutorial) {
+    let h = 0;
+    for (const ch of def.name) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
+    const curve = (h % 1000) / 999;
+    const base = Math.floor(25 + curve * (80 - 25));
+    const rounded = Math.max(25, Math.round(base / 5) * 5);
+    return Math.floor(rounded * variantMult(variant));
+  }
+  const income = droidBaseIncome({ name: def.name, type: def.type, variant, rarity: def.rarity });
+  const key = (def.rarity === "iconic" ? "legendary" : def.rarity) as Exclude<Rarity, "iconic">;
+  const [minSec, maxSec] = PAYBACK_WINDOWS[key] ?? PAYBACK_WINDOWS.common;
+  const payback = targetPaybackSeconds(def.rarity, def.name);
+  const raw = income * payback;
+  const step =
+    raw >= 10_000_000 ? 500_000
+    : raw >= 1_000_000 ? 50_000
+    : raw >= 100_000 ? 5_000
+    : raw >= 10_000 ? 500
+    : raw >= 1_000 ? 50
+    : 10;
+  const minPrice = Math.ceil(income * minSec);
+  const maxPrice = Math.floor(income * maxSec);
+  const rounded = Math.round(raw / step) * step;
+  return Math.max(minPrice, Math.min(maxPrice, rounded));
 }
 
 function addShopOffer(s: GameState) {
@@ -508,26 +647,8 @@ function addShopOffer(s: GameState) {
     }
   }
   if (forcedVariant) variant = Math.max(variant, Math.min(7, forcedVariant)) as Variant;
-  const ranges: Partial<Record<Rarity, [number, number]>> = {
-    common: tutorial ? [25, 80] : [260, 1_700],
-    uncommon: [2_400, 18_000],
-    rare: [90_000, 950_000],
-    epic: [1_600_000, 22_000_000],
-    legendary: [32_000_000, 480_000_000],
-  };
   // Price by the droid actually stocked (a rebirth-help droid can differ from the rolled rarity).
-  const priceRarity = def.rarity;
-  const range = ranges[priceRarity];
-  let base = def.price;
-  if (range) {
-    let h = 0;
-    for (const ch of def.name) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
-    const curve = (h % 1000) / 999;
-    base = Math.floor(range[0] + curve * (range[1] - range[0]));
-    const step = tutorial ? 5 : priceRarity === "legendary" ? 1_000_000 : priceRarity === "epic" ? 100_000 : priceRarity === "rare" ? 5_000 : 50;
-    base = Math.max(range[0], Math.round(base / step) * step);
-  }
-  const priced = Math.floor(base * variantMult(variant));
+  const priced = offerPriceFor(def, variant, tutorial);
   s.shop.offers.push({
     id: `o${s.serial++}`,
     type: def.type,
@@ -1899,23 +2020,24 @@ export function step(prev: GameState, dt: number): GameState {
   }
   const odBuild = overdriveMult(s);
   tickOverdrive(s, dt);
-  // builds
+  // builds & synergies
+  const syn = floorSynergies(s);
   const companion = s.droids.find((d) => d.id === s.companion);
   const companionBuild = companion?.type === "building" ? companionBonus(companion) : 1;
   const eventBuild = s.event?.kind === "build" && Number.isFinite(s.event.multiplier) && s.event.multiplier > 0 ? s.event.multiplier : 1;
   for (const b of s.builds) {
-    b.left = Math.max(0, b.left - dt * companionBuild * eventBuild * odBuild);
+    b.left = Math.max(0, b.left - dt * companionBuild * eventBuild * odBuild * syn.buildSpeedMult);
     if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity);
   }
   s.builds = s.builds.filter((b) => b.left > 0);
   for (const b of s.fusionBuilds) {
-    b.left = Math.max(0, b.left - dt * eventBuild * odBuild);
+    b.left = Math.max(0, b.left - dt * eventBuild * odBuild * syn.buildSpeedMult);
     if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity);
   }
   s.fusionBuilds = s.fusionBuilds.filter((b) => b.left > 0);
   // jobs
   for (const j of s.jobs) {
-    j.left = Math.max(0, j.left - dt);
+    j.left = Math.max(0, j.left - dt * syn.missionSpeedMult);
     if (j.left <= 0) resolveJob(s, j);
   }
   s.jobs = s.jobs.filter((j) => j.left > 0);
@@ -1931,7 +2053,7 @@ export function step(prev: GameState, dt: number): GameState {
       }
       continue;
     }
-    m.left = Math.max(0, m.left - dt);
+    m.left = Math.max(0, m.left - dt * syn.missionSpeedMult);
     if (m.left <= 0) {
       resolveMission(s, m);
       continue;
@@ -2002,6 +2124,7 @@ export function buildTickSpeed(s: GameState) {
   let speed = companion?.type === "building" ? companionBonus(companion) : 1;
   if (s.event?.kind === "build" && Number.isFinite(s.event.multiplier) && s.event.multiplier > 1) speed *= s.event.multiplier;
   speed *= overdriveMult(s);
+  speed *= floorSynergies(s).buildSpeedMult;
   return Number.isFinite(speed) && speed > 0 ? speed : 1;
 }
 
@@ -2012,7 +2135,7 @@ export function buildTickSpeed(s: GameState) {
  * and always came back with a full timer.
  */
 function advanceMissions(s: GameState, seconds: number) {
-  let budget = Math.max(0, seconds);
+  let budget = Math.max(0, seconds) * floorSynergies(s).missionSpeedMult;
   for (let guard = 0; guard < 500; guard++) {
     sanitizeMissions(s);
     repairQueues(s);
@@ -2061,6 +2184,7 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
   }
   // progress builds while away
   let built = 0;
+  const syn = floorSynergies(s);
   const buildSpeed = buildTickSpeed(s);
   for (const b of s.builds) {
     b.left = Math.max(0, b.left - capped * buildSpeed);
@@ -2070,8 +2194,9 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
     }
   }
   s.builds = s.builds.filter((b) => b.left > 0);
+  const fusionBuildSpeed = (s.event?.kind === "build" && s.event.multiplier > 1 ? s.event.multiplier : 1) * syn.buildSpeedMult;
   for (const b of s.fusionBuilds) {
-    b.left = Math.max(0, b.left - capped * (s.event?.kind === "build" && s.event.multiplier > 1 ? s.event.multiplier : 1));
+    b.left = Math.max(0, b.left - capped * fusionBuildSpeed);
     if (b.left <= 0) {
       addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity);
       built++;
@@ -2079,7 +2204,7 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
   }
   s.fusionBuilds = s.fusionBuilds.filter((b) => b.left > 0);
   for (const j of s.jobs ?? []) {
-    j.left = Math.max(0, (j.left ?? 0) - capped);
+    j.left = Math.max(0, (j.left ?? 0) - capped * syn.missionSpeedMult);
     if (j.left <= 0) resolveJob(s, j);
   }
   if (s.jobs) s.jobs = s.jobs.filter((j) => j.left > 0);
@@ -2388,4 +2513,8 @@ export function rotateShop(prev: GameState, keep = 9): GameState {
   addShopOffer(s);
   while (s.shop.offers.length < keep) addShopOffer(s);
   return s;
+}
+
+export function markPatchNotesSeen(prev: GameState, version: string): GameState {
+  return { ...prev, lastSeenVersion: version };
 }

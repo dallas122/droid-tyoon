@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.66 — 2026-12-27
+
+- Prestige multipliers: Rebirth now scales `×1.20^rebirth`, Super Rebirth scales `×1.5^superRebirth`, and Money boost gives `+9%` income per level.
+- Floor Synergies / Set Bonuses: Balanced Squad (`+15%` up to `+25%` income for 1–5+ of each role), Rarity Diversity (`+5%/+10%/+20%` mission speed for 3/4/5+ distinct rarities), and Variant Set (`+10%` build speed for 3+ droids of the same variant).
+- Rebalanced post-tutorial shop belt prices to close the early-to-mid payback cliff (Common ~5m, Uncommon 12–15m, Rare 30–40m, Epic 1.5–2h, Legendary 4–5h).
+- Added sort & filter controls (Idle, Rebirth, Role chips, and sort options) on Droids and Storage.
+- Added an in-game Patch Notes page (accessible from Settings and the header version pill) plus a one-time "What's New" modal on version updates.
+
 ## v1.0.65 (2026-12-27)
 - **One copy of each Iconic:** Players can now own at most one copy of each Iconic across the floor, storage, and active builds. Fixed finished Iconic builds dropping their `iconic` flag and trait, blocked buying back or pulling an Iconic you already hold, and restored missing Iconic flags on existing saves.
 - **1% rebirth droid spawn:** Lowered the rebirth-needed belt spawn chance to a flat 1% (`REBIRTH_DROID_SPAWN_CHANCE = 0.01`).
