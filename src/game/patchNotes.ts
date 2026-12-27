@@ -4,9 +4,19 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.0.66";
+export const CURRENT_VERSION = "1.0.67";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.0.67",
+    date: "Dec 27, 2026",
+    highlights: [
+      "Index Collection Book bonuses: every droid with all 7/7 variants collected grants +1% credits and +0.5% build speed.",
+      "Shiny Mutated droids: 0.0005% chance on build completion to create a rare prismatic Mutated variant that earns 2× base income.",
+      "Late-game Iconic scaling: each Iconic now earns 15% of your combined non-Iconic floor income (50,000/s minimum floor).",
+      "Full 10-Iconic rework: every Iconic now grants an Always-On Passive just for owning it on the floor, plus a stronger Companion Overdrive when equipped.",
+    ],
+  },
   {
     version: "1.0.66",
     date: "Dec 27, 2026",

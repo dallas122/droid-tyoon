@@ -340,9 +340,22 @@ function markSeen(s: GameState, type: TypeId, name: string, variant: Variant) {
   if (!s.seen[key].includes(variant)) s.seen[key].push(variant);
 }
 
-function addDroid(s: GameState, type: TypeId, variant: Variant, name?: string, iconic = false, boost?: string, rarity?: Rarity) {
+/** v1.0.67: 0.0005% (1 in 200,000) chance on build completion to create a rare shiny/mutated droid (2x base income). */
+export const SHINY_MUTATION_CHANCE = 0.000005;
+
+function addDroid(
+  s: GameState,
+  type: TypeId,
+  variant: Variant,
+  name?: string,
+  iconic = false,
+  boost?: string,
+  rarity?: Rarity,
+  rollMutation = false
+) {
   const named = name ? findByName(name) : undefined;
   const def = named ?? findDroidDef(type, variant);
+  const mutated = rollMutation && rand(s) < SHINY_MUTATION_CHANCE;
   const d: Droid = {
     id: `d${s.serial++}`,
     name: name ?? def?.name ?? "Frame",
@@ -354,11 +367,16 @@ function addDroid(s: GameState, type: TypeId, variant: Variant, name?: string, i
     jobId: null,
     iconic,
     boost,
+    ...(mutated ? { mutated: true } : {}),
   };
   s.droids.push(d);
   markSeen(s, type, d.name, variant);
   bumpStat(s, "droidsBuilt");
   noteHighestVariant(s, d.variant);
+  if (mutated) {
+    if (!Array.isArray(s.feedback)) s.feedback = [];
+    s.feedback.push({ text: `✦ MUTATED! Shiny ${d.name} built!`, amount: 0, at: Date.now(), crit: true });
+  }
 }
 
 export function companionBonus(d: { type: string; rarity: string; variant: number; iconic?: boolean }) {
@@ -371,51 +389,213 @@ export function companionBonus(d: { type: string; rarity: string; variant: numbe
 }
 
 const ICONIC_TRAITS: Record<string, string> = {
-  double_job_rewards: "Mission rewards x2",
-  double_building_speed: "Build speed x2",
-  double_credits: "Credits x2",
-  shards: "Missions always drop shards",
-  gives_shards_from_jobs: "Missions always drop shards",
-  double_tap_power: "Tap power x2",
-  double_fusion_building_speed: "Fusion builds x2",
-  halves_job_speed: "Missions finish twice as fast",
-  doubles_critical_chance: "Crit chance x2",
-  halves_shop_price: "Shop prices halved",
+  double_job_rewards: "×2.5 mission rewards & +1 slot",
+  double_building_speed: "×2.5 build speed & auto-build",
+  double_credits: "×2.5 income & +25% offline",
+  shards: "100% shard drop & ×2 shards",
+  gives_shards_from_jobs: "+10% upgrade odds & 25% refund",
+  double_tap_power: "×2.5 tap power & +50% Auto-Tap",
+  double_fusion_building_speed: "×2.5 fusion speed & +1 slot",
+  halves_job_speed: "½ mission time & never fail",
+  doubles_critical_chance: "×2 crit & extra crit build cut",
+  halves_shop_price: "50% off belt & slower scroll",
 };
 
 export function companionLabel(d: { type: string; rarity: string; variant: number; iconic?: boolean; boost?: string; name?: string }) {
-  if (d.iconic) {
-    const trait = ICONIC_TRAITS[d.boost ?? ""] ?? findByName(d.name ?? "")?.boost;
-    return ICONIC_TRAITS[trait ?? ""] ?? "Iconic trait";
+  if (d.iconic || d.rarity === "iconic") {
+    const def = findByName(d.name ?? "");
+    if (def?.overdrive) return def.overdrive;
+    const trait = ICONIC_TRAITS[d.boost ?? ""] ?? def?.boost;
+    return ICONIC_TRAITS[trait ?? ""] ?? "Iconic Overdrive";
   }
   const bonus = Math.round((companionBonus(d) - 1) * 100);
   const kind = d.type === "building" ? "Build speed" : d.type === "astro" ? "Credits" : "Mission pay";
   return `${kind} +${bonus}%`;
 }
 
-function companionHas(s: GameState, boost: string) {
-  const c = s.droids.find((d) => d.id === s.companion);
-  return !!c?.iconic && c.boost === boost;
+/** v1.0.67: true when the named Iconic droid is owned on the floor (s.droids). */
+export function hasIconicPassive(s: GameState, name: string): boolean {
+  const key = name.trim().toLowerCase();
+  return (s.droids ?? []).some(
+    (d) => (!!d.iconic || d.rarity === "iconic") && d.name.trim().toLowerCase() === key
+  );
+}
+
+/** v1.0.67: true when the named Iconic droid is currently equipped as Companion. */
+export function hasIconicOverdrive(s: GameState, name: string): boolean {
+  if (!s.companion) return false;
+  const key = name.trim().toLowerCase();
+  const c = (s.droids ?? []).find((d) => d.id === s.companion);
+  return !!c && (!!c.iconic || c.rarity === "iconic") && c.name.trim().toLowerCase() === key;
+}
+
+export function missionRewardMult(s: GameState): number {
+  if (hasIconicOverdrive(s, "R2-D2")) return 2.5;
+  if (hasIconicPassive(s, "R2-D2")) return 1.5;
+  return 1;
+}
+
+export function canStartMissionForRole(s: GameState, role: TypeId): boolean {
+  const missions = missionsOf(s);
+  if (hasIconicOverdrive(s, "R2-D2")) {
+    const roleCount = missions.filter((m) => m.role === role).length;
+    return missions.length < 4 && roleCount < 2;
+  }
+  return !missions.some((m) => m.role === role);
+}
+
+export function bb8BuildSpeedMult(s: GameState): number {
+  if (hasIconicOverdrive(s, "BB-8")) return 2.5;
+  if (hasIconicPassive(s, "BB-8")) return 1.4;
+  return 1;
+}
+
+export function c3poIncomeMult(s: GameState): number {
+  if (hasIconicOverdrive(s, "C-3PO")) return 2.5;
+  if (hasIconicPassive(s, "C-3PO")) return 1.35;
+  return 1;
+}
+
+export function offlineEarningsRate(s: GameState): number {
+  return 0.25 + (hasIconicOverdrive(s, "C-3PO") ? 0.25 : 0);
+}
+
+export function missionShardDropMult(s: GameState): number {
+  return hasIconicOverdrive(s, "IG-11") ? 2 : 1;
+}
+
+export function chopperTapMult(s: GameState): number {
+  if (hasIconicOverdrive(s, "Chopper")) return 2.5;
+  if (hasIconicPassive(s, "Chopper")) return 1.5;
+  return 1;
+}
+
+export function autoTapDurationMs(s: GameState): number {
+  return Math.round(5 * 60 * 1000 * (hasIconicOverdrive(s, "Chopper") ? 1.5 : 1));
+}
+
+export function doFusionSpeedMult(s: GameState): number {
+  if (hasIconicOverdrive(s, "D-O")) return 2.5;
+  if (hasIconicPassive(s, "D-O")) return 1.5;
+  return 1;
+}
+
+export function effectiveFusionSlots(s: GameState): number {
+  return (s.upgrades?.fusionSlots ?? 1) + (hasIconicOverdrive(s, "D-O") ? 1 : 0);
+}
+
+export function upgradeSuccessChance(s: GameState): number {
+  if (hasIconicOverdrive(s, "Mister Bones")) return 0.25;
+  if (hasIconicPassive(s, "Mister Bones")) return 0.20;
+  return 0.15;
+}
+
+export function upgradePityLimit(s: GameState): number {
+  return hasIconicOverdrive(s, "Mister Bones") || hasIconicPassive(s, "Mister Bones") ? 8 : UPGRADE_PITY_LIMIT;
+}
+
+export function wg22MissionDurationMult(s: GameState): number {
+  if (hasIconicOverdrive(s, "WG-22")) return 0.5;
+  if (hasIconicPassive(s, "WG-22")) return 0.75;
+  return 1;
+}
+
+export function effectiveCritChance(s: GameState): number {
+  const base = (s.critLevel ?? 0) * 0.05;
+  if (hasIconicOverdrive(s, "CB-23")) return Math.min(1, (base + 0.10) * 2);
+  if (hasIconicPassive(s, "CB-23")) return Math.min(1, base + 0.10);
+  return Math.min(1, base);
+}
+
+export function effectiveCritMult(s: GameState): number {
+  const base = 1 + (s.critMultLevel ?? 0) * 0.4;
+  return base + (hasIconicOverdrive(s, "CB-23") || hasIconicPassive(s, "CB-23") ? 0.5 : 0);
+}
+
+export function beltPriceMult(s: GameState): number {
+  if (hasIconicOverdrive(s, "DJ-R3X")) return 0.5;
+  if (hasIconicPassive(s, "DJ-R3X")) return 0.8;
+  return 1;
+}
+
+export function beltScrollSpeedPxPerSec(s: GameState): number {
+  return hasIconicOverdrive(s, "DJ-R3X") ? 10 : 16;
 }
 
 /**
- * v1.0.64: every Iconic droid earns this fixed credit/sec base. Before, Iconics
- * used output 2 x rarity scale 8 x 0.22, about 3.5 credits/sec, less than a common.
+ * v1.0.64/v1.0.67: floor base credit/sec for Iconic droids. In v1.0.67 each
+ * Iconic earns max(ICONIC_CREDITS_PER_SEC, 15% of combined non-Iconic floor base income).
  */
 export const ICONIC_CREDITS_PER_SEC = 50_000;
 
 /** Credits/sec one droid adds before the global money, archive, rebirth, event, and companion multipliers. */
-export function droidBaseIncome(d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string }) {
+export function droidBaseIncome(d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string; mutated?: boolean }) {
   const named = findByName(d.name);
+  const shinyMult = d.mutated ? 2 : 1;
   if (d.iconic || d.rarity === "iconic" || named?.iconic) {
-    return ICONIC_CREDITS_PER_SEC * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
+    return ICONIC_CREDITS_PER_SEC * shinyMult;
   }
   const def = named ?? findDroidDef(d.type, d.variant as Variant);
   const rarity = d.rarity || named?.rarity || def?.rarity || "common";
   let out = (named ? named.output * variantIncome(d.variant) : def?.output ?? 2) * rarityIncome(rarity) * 0.22;
   if (named?.gachaOnly) out *= 1.75;
   if (d.boost === "credits") out *= 2;
-  return out;
+  return out * shinyMult;
+}
+
+/** Combined base income of all non-Iconic floor droids (before global multipliers). */
+export function nonIconicCombinedBaseIncome(s: GameState): number {
+  let sum = 0;
+  for (const d of s.droids ?? []) {
+    if (d.duty !== "floor") continue;
+    if (d.iconic || d.rarity === "iconic" || findByName(d.name)?.iconic) continue;
+    sum += droidBaseIncome(d);
+  }
+  return sum;
+}
+
+/** Effective base income of one droid given the current floor (accounts for Iconic 15% late-game scaling & shiny 2x). */
+export function droidEffectiveBaseIncome(s: GameState, d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string; mutated?: boolean }): number {
+  const named = findByName(d.name);
+  if (d.iconic || d.rarity === "iconic" || named?.iconic) {
+    const base = Math.max(ICONIC_CREDITS_PER_SEC, nonIconicCombinedBaseIncome(s) * 0.15);
+    return d.mutated ? base * 2 : base;
+  }
+  return droidBaseIncome(d);
+}
+
+export type IndexCollectionBonus = {
+  completed: number;
+  total: number;
+  creditBonus: number;
+  creditMult: number;
+  buildBonus: number;
+  buildSpeedMult: number;
+};
+
+/**
+ * v1.0.67: Index Collection Book bonuses.
+ * Each droid entry in s.seen with all 7 variants collected grants +1% credits and +0.5% build speed.
+ */
+export function indexCollectionBonus(s: GameState): IndexCollectionBonus {
+  const seen = s.seen ?? {};
+  let completed = 0;
+  for (const variants of Object.values(seen)) {
+    if (!Array.isArray(variants)) continue;
+    const uniq = new Set(variants.filter((v) => Number.isFinite(v) && v >= 1 && v <= 7));
+    if (uniq.size >= 7) completed++;
+  }
+  const total = ALL_DROIDS.length + GACHA_DROIDS.length + FUSION_ONLY.length;
+  const creditBonus = completed * 0.01;
+  const buildBonus = completed * 0.005;
+  return {
+    completed,
+    total,
+    creditBonus,
+    creditMult: 1 + creditBonus,
+    buildBonus,
+    buildSpeedMult: 1 + buildBonus,
+  };
 }
 
 export const MONEY_UPGRADE_STEP = 0.09;
@@ -502,17 +682,21 @@ export function floorSynergies(s: GameState): FloorSynergySummary {
 }
 
 export function lineRates(s: GameState) {
+  const nonIconicBase = nonIconicCombinedBaseIncome(s);
+  const iconicBase = Math.max(ICONIC_CREDITS_PER_SEC, nonIconicBase * 0.15);
   let c = 0;
   for (const d of s.droids) {
     if (d.duty !== "floor") continue;
-    let out = droidBaseIncome(d);
-    if (companionHas(s, "double_credits")) out *= 2;
+    const isIconic = !!d.iconic || d.rarity === "iconic" || !!findByName(d.name)?.iconic;
+    const out = isIconic ? iconicBase * (d.mutated ? 2 : 1) : droidBaseIncome(d);
     c += out;
   }
   c *= 1 + (s.upgrades?.money ?? 0) * MONEY_UPGRADE_STEP;
   c *= Math.pow(SUPER_REBIRTH_MULT_BASE, s.archive ?? 0);
   c *= Math.pow(REBIRTH_MULT_BASE, s.rebirth ?? 0);
   c *= floorSynergies(s).incomeMult;
+  c *= indexCollectionBonus(s).creditMult;
+  c *= c3poIncomeMult(s);
   if (s.event?.kind === "credits") c *= s.event.multiplier;
   const companion = s.droids.find((d) => d.id === s.companion);
   if (companion?.type === "astro") c *= companionBonus(companion);
@@ -587,10 +771,18 @@ function addShopOffer(s: GameState) {
       odds.legendary = 0.01 + shopLv * 0.005;
       odds.common = Math.max(0.3, 1 - odds.uncommon - odds.rare - odds.epic - odds.legendary);
     }
+    const hasDj = hasIconicPassive(s, "DJ-R3X") || hasIconicOverdrive(s, "DJ-R3X");
     if (s.event?.kind === "shop") {
       odds.rare *= 1.6;
       odds.epic *= 1.8;
       odds.legendary *= 2.2;
+    }
+    if (hasDj) {
+      odds.rare *= 1.35;
+      odds.epic *= 1.5;
+      odds.legendary *= 1.75;
+    }
+    if (s.event?.kind === "shop" || hasDj) {
       // Boosting without renormalizing pushed the cumulative odds past 1, so
       // legendary could never be rolled and epic got squeezed. Rescale to 1.
       const sum = odds.common + odds.uncommon + odds.rare + odds.epic + odds.legendary;
@@ -654,7 +846,7 @@ function addShopOffer(s: GameState) {
     type: def.type,
     variant,
     rarity: def.rarity,
-    price: Math.floor(priced * (companionHas(s, "halves_shop_price") ? 0.5 : 1)),
+    price: Math.floor(priced * beltPriceMult(s)),
     name: def.name,
     seq: s.serial,
   });
@@ -904,8 +1096,7 @@ export function startBuild(prev: GameState, storageId: string, station: number):
   if (s.builds.length >= maxSlots) return prev;
   const baseOut = ALL_DROIDS.find((d) => d.name === item.name)?.output ?? findDroidDef(item.type, 1)?.output ?? 5;
   const total = rarityBuildTime(item.rarity, item.variant, baseOut);
-  let speed = 1 + (s.rebirth ?? 0) * 0.25;
-  if (companionHas(s, "double_building_speed")) speed *= 2;
+  const speed = 1 + (s.rebirth ?? 0) * 0.25;
   s.builds.push({
     type: item.type,
     variant: item.variant,
@@ -1029,10 +1220,11 @@ export function tapAction(prev: GameState, manual = true): GameState {
   const od = activeBefore || triggered ? OVERDRIVE_MULT : 1;
   const base = 4 + s.tapLevel * 2;
   const progress = 1 + (s.rebirth ?? 0) * 0.28;
-  const amount = Math.floor(base * progress * (companionHas(s, "double_tap_power") ? 2 : 1));
-  const critChance = Math.min(1, (s.critLevel ?? 0) * 0.05) * (companionHas(s, "doubles_critical_chance") ? 2 : 1);
-  const isCrit = rand(s) < Math.min(1, critChance);
-  const critMult = 1 + (s.critMultLevel ?? 0) * 0.4;
+  const chopperMult = chopperTapMult(s);
+  const amount = Math.floor(base * progress * chopperMult);
+  const critChance = effectiveCritChance(s);
+  const isCrit = rand(s) < critChance;
+  const critMult = effectiveCritMult(s);
   const combo = Math.min(12, (s.combo || 0) + 1);
   const comboMult = Math.min(3, 1 + Math.max(0, combo - 1) * 0.18);
   const finalAmount = Math.floor((isCrit ? amount * critMult * 3 : amount) * comboMult * od);
@@ -1046,7 +1238,8 @@ export function tapAction(prev: GameState, manual = true): GameState {
   // Speed up active builds. Each tap removes a small flat amount plus a share of
   // that build's full length, so tapping stays worthwhile on long builds without
   // finishing short ones instantly. Crits and combos cut more.
-  const tapPower = (1 + s.tapLevel * 0.2) * (isCrit ? critMult * 1.6 : 1) * comboMult * od;
+  const cb23CritBuildBonus = isCrit && hasIconicOverdrive(s, "CB-23") ? 1.5 : 1;
+  const tapPower = (1 + s.tapLevel * 0.2) * chopperMult * (isCrit ? critMult * 1.6 : 1) * cb23CritBuildBonus * comboMult * od;
   let cut = 0;
   for (const b of s.builds) {
     const gain = tapBuildCut(b.total, tapPower);
@@ -1168,14 +1361,18 @@ export function upgradeDroid(prev: GameState, id: string): GameState {
   bumpStat(s, "upgradesAttempted");
   // Pity belongs to this droid only, so two droids with the same name upgrade independently.
   const pity = droidUpgradePity(s, d.id);
-  // After 10 consecutive failed upgrade spins on this droid, its next spin is guaranteed.
-  const success = pity >= UPGRADE_PITY_LIMIT || rand(s) < 0.15;
+  const pityLimit = upgradePityLimit(s);
+  const odds = upgradeSuccessChance(s);
+  const success = pity >= pityLimit || rand(s) < odds;
   if (!s.upgradePityById || typeof s.upgradePityById !== "object") s.upgradePityById = {};
   s.upgradePityById[d.id] = success ? 0 : Math.min(UPGRADE_PITY_LIMIT, pity + 1);
   s.upgradeRoll = { name: d.name, success, at: Date.now(), id: d.id };
   if (!success) {
     bumpStat(s, "upgradesFailed");
-    s.feedback.push({ text: `${d.name} upgrade failed`, amount: cost, at: Date.now() });
+    const refund = hasIconicOverdrive(s, "Mister Bones") ? Math.floor(cost * 0.25) : 0;
+    if (refund > 0) s.chips += refund;
+    const note = refund > 0 ? `${d.name} upgrade failed (+${refund} chips refunded)` : `${d.name} upgrade failed`;
+    s.feedback.push({ text: note, amount: cost - refund, at: Date.now() });
     s.feedback = s.feedback.slice(-4);
     return s;
   }
@@ -1251,7 +1448,7 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
   const droids = ids.map((id) => s.droids.find((d) => d.id === id)).filter(Boolean) as Droid[];
   if (droids.length !== 3) return prev;
   if (new Set(ids).size !== 3) return prev;
-  const maxF = s.upgrades.fusionSlots ?? 1;
+  const maxF = effectiveFusionSlots(s);
   if (s.fusionBuilds.length >= maxF) return prev;
 
   const names = droids.map((d) => d.name);
@@ -1324,7 +1521,7 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
   if (s.missionQueue) s.missionQueue = s.missionQueue.filter((q) => !ids.includes(q));
   if (s.companion && ids.includes(s.companion)) s.companion = null;
   const total = rarityBuildTime(resultRarity, resultVariant, resultOutput) * 0.6;
-  const fusionSpeed = (companionHas(s, "double_fusion_building_speed") ? 2 : 1) * (1 + (s.rebirth ?? 0) * 0.25);
+  const fusionSpeed = 1 + (s.rebirth ?? 0) * 0.25;
   s.fusionBuilds.push({
     type: resultType,
     variant: resultVariant,
@@ -1443,7 +1640,7 @@ export function buyAutoTap(prev: GameState): GameState {
   if ((s.autoTapReady ?? 0) > now) return prev;
   if (s.shards < 60) return prev;
   s.shards -= 60;
-  s.autoTapUntil = now + 5 * 60 * 1000;
+  s.autoTapUntil = now + autoTapDurationMs(s);
   s.autoTapReady = now + 60 * 60 * 1000;
   return s;
 }
@@ -1490,18 +1687,18 @@ export function assignJob(prev: GameState, droidId: string): GameState {
     building: { title: "Construct", base: 28, shard: 0.12 },
   };
   const role = roles[d.type] ?? { title: "Contract", base: 30, shard: 0.15 };
-  const hasDoubleJob = companionHas(s, "double_job_rewards");
-  const hasHalfSpeed = companionHas(s, "halves_job_speed");
-  const hasShardJobs = companionHas(s, "gives_shards_from_jobs") || companionHas(s, "shards");
-  const pay = (role.base + Math.floor(rand(s) * 25)) * MISSION_PAYOUT_MULT * (hasDoubleJob ? 2 : 1);
+  const pay = Math.floor((role.base + Math.floor(rand(s) * 25)) * MISSION_PAYOUT_MULT * missionRewardMult(s));
+  const shardBase = hasIconicOverdrive(s, "IG-11")
+    ? 1
+    : Math.min(1, role.shard + (hasIconicPassive(s, "IG-11") ? 0.25 : 0));
   s.jobs.push({
     id: `j${s.serial++}`,
     title: role.title,
-    left: hasHalfSpeed ? 14 : 28,
+    left: Math.max(1, Math.floor(28 * wg22MissionDurationMult(s))),
     pay,
     assigned: [droidId],
-    shardChance: hasShardJobs ? 1 : role.shard,
-    failChance: 0.12 + (d.variant === 1 ? 0.08 : 0),
+    shardChance: shardBase,
+    failChance: hasIconicOverdrive(s, "WG-22") ? 0 : 0.12 + (d.variant === 1 ? 0.08 : 0),
   });
   return s;
 }
@@ -1639,17 +1836,20 @@ function resolveMission(s: GameState, m: MiniGame) {
   try {
     if (!Array.isArray(s.feedback)) s.feedback = [];
     s.shards = s.shards ?? 0;
-    const failed = rand(s) < (m.fail ?? 0);
+    const failed = hasIconicOverdrive(s, "WG-22") ? false : rand(s) < (m.fail ?? 0);
     if (!failed) {
       const before = { chips: s.chips ?? 0, shards: s.shards ?? 0 };
       s.credits += m.reward ?? 0;
       trackCredits(s, m.reward ?? 0);
       const assigned = (m.assigned ?? []).map((id) => s.droids.find((d) => d.id === id)).filter(Boolean);
       const rarity = assigned[0]?.rarity ?? "common";
-      s.chips = (s.chips ?? 0) + chipRoll(rarity, s) * MISSION_CHIP_MULT;
+      s.chips = (s.chips ?? 0) + Math.round(chipRoll(rarity, s) * MISSION_CHIP_MULT * missionRewardMult(s));
       const pullDroid = assigned.some((d) => findByName(d?.name ?? "")?.gachaOnly);
       const shardChance = missionShardChance(s, m.role, pullDroid);
-      if (rand(s) < shardChance) s.shards += pullDroid ? 2 + Math.floor(rand(s) * 3) : m.role === "astro" ? 2 : 1;
+      if (rand(s) < shardChance) {
+        const baseShards = pullDroid ? 2 + Math.floor(rand(s) * 3) : m.role === "astro" ? 2 : 1;
+        s.shards += baseShards * missionShardDropMult(s);
+      }
       const chips = (s.chips ?? 0) - before.chips;
       const shards = (s.shards ?? 0) - before.shards;
       const extras = [chips > 0 ? "+" + chips + " chips" : "", shards > 0 ? "+" + shards + " shard" + (shards === 1 ? "" : "s") : ""].filter(Boolean);
@@ -1682,20 +1882,25 @@ function resolveMission(s: GameState, m: MiniGame) {
 
 /** Shard drop chance for a successful mission. v1.0.64 raised the base chances and amounts. */
 export function missionShardChance(s: GameState, role: TypeId, pullDroid = false) {
-  if (companionHas(s, "shards") || companionHas(s, "gives_shards_from_jobs")) return 1;
-  if (pullDroid) return 1;
-  return role === "astro" ? 0.6 : 0.3;
+  if (hasIconicOverdrive(s, "IG-11")) return 1;
+  const base = pullDroid ? 1 : role === "astro" ? 0.6 : 0.3;
+  if (hasIconicPassive(s, "IG-11")) return Math.min(1, base + 0.25);
+  return base;
 }
 
 function resolveJob(s: GameState, j: GameState["jobs"][number]) {
   const who = droidNames(s, j.assigned);
   const noticeDroid = (j.assigned ?? []).find((id) => s.droids.some((d) => d.id === id)) ?? j.assigned?.[0];
-  const failed = rand(s) < (j.failChance ?? 0.12);
+  const failed = hasIconicOverdrive(s, "WG-22") ? false : rand(s) < (j.failChance ?? 0.12);
   if (!failed) {
     s.credits += j.pay ?? 0;
-    const gotShard = rand(s) < (j.shardChance ?? 0.15);
-    if (gotShard) s.shards += 1;
-    if (gotShard) bumpStat(s, "totalShardsEarned", 1);
+    const shardOdds = hasIconicOverdrive(s, "IG-11")
+      ? 1
+      : Math.min(1, (j.shardChance ?? 0.15) + (hasIconicPassive(s, "IG-11") ? 0.25 : 0));
+    const gotShard = rand(s) < shardOdds;
+    const shardGain = gotShard ? missionShardDropMult(s) : 0;
+    if (shardGain > 0) s.shards += shardGain;
+    if (shardGain > 0) bumpStat(s, "totalShardsEarned", shardGain);
     bumpStat(s, "missionsWon");
     pushMissionNotice(s, true, "Mission succeeded: " + who + " · " + j.title + " · +" + fmtCredits(j.pay ?? 0) + " credits" + (gotShard ? " · +1 shard" : ""), noticeDroid);
   } else {
@@ -1756,31 +1961,54 @@ function drainBuildQueue(s: GameState) {
   ensureMeta(s);
   const slots = s.upgrades?.slots ?? 1;
   const queue = s.buildQueue!;
-  if (!queue.length) return;
-  const kept: string[] = [];
-  for (const id of queue) {
-    const item = s.storage.find((x) => x.id === id);
-    if (!item) continue;
-    if (s.builds.length >= slots || typeOwned(s, item.type) >= 20) {
-      kept.push(id);
-      continue;
+  if (queue.length) {
+    const kept: string[] = [];
+    for (const id of queue) {
+      const item = s.storage.find((x) => x.id === id);
+      if (!item) continue;
+      if (s.builds.length >= slots || typeOwned(s, item.type) >= 20) {
+        kept.push(id);
+        continue;
+      }
+      const before = s.builds.length;
+      const next = startBuild(s, id, 0);
+      if (next !== s && next.builds.length > before) {
+        s.storage = next.storage;
+        s.builds = next.builds;
+        if (next.quests) s.quests = next.quests;
+        // Quest completion rewards (credits/shards) and counters live on the copy.
+        s.credits = next.credits;
+        s.shards = next.shards;
+        if (next.stats) s.stats = next.stats;
+        s.feedback = next.feedback;
+      } else {
+        kept.push(id);
+      }
     }
-    const before = s.builds.length;
-    const next = startBuild(s, id, 0);
-    if (next !== s && next.builds.length > before) {
-      s.storage = next.storage;
-      s.builds = next.builds;
-      if (next.quests) s.quests = next.quests;
-      // Quest completion rewards (credits/shards) and counters live on the copy.
-      s.credits = next.credits;
-      s.shards = next.shards;
-      if (next.stats) s.stats = next.stats;
-      s.feedback = next.feedback;
-    } else {
-      kept.push(id);
+    s.buildQueue = kept;
+  }
+  // v1.0.67 BB-8 Companion Overdrive: auto-starts the next Storage droid when a station is open.
+  if (hasIconicOverdrive(s, "BB-8")) {
+    let guard = 0;
+    while (s.builds.length < slots && guard++ < 10) {
+      const candidate = (s.storage ?? []).find((item) => typeOwned(s, item.type) < 20);
+      if (!candidate) break;
+      const before = s.builds.length;
+      const next = startBuild(s, candidate.id, 0);
+      if (next !== s && next.builds.length > before) {
+        s.storage = next.storage;
+        s.builds = next.builds;
+        if (next.buildQueue) s.buildQueue = next.buildQueue;
+        if (next.quests) s.quests = next.quests;
+        s.credits = next.credits;
+        s.shards = next.shards;
+        if (next.stats) s.stats = next.stats;
+        s.feedback = next.feedback;
+      } else {
+        break;
+      }
     }
   }
-  s.buildQueue = kept;
 }
 
 /**
@@ -1794,7 +2022,9 @@ export function sanitizeMissions(s: GameState) {
   const list = missionsOf(s);
   const droidIds = new Set((s.droids ?? []).map((d) => d.id));
   const seenIds = new Set<string>();
-  const seenRoles = new Set<string>();
+  const roleCounts: Record<string, number> = {};
+  const maxPerRole = hasIconicOverdrive(s, "R2-D2") ? 2 : 1;
+  const maxTotal = hasIconicOverdrive(s, "R2-D2") ? 4 : 3;
   const seenDroids = new Set<string>();
   const kept: MiniGame[] = [];
   let maxSerial = Number.isFinite(s.serial) ? s.serial : 1;
@@ -1807,14 +2037,14 @@ export function sanitizeMissions(s: GameState) {
     if (!m || typeof m !== "object") continue;
     const assigned = (Array.isArray(m.assigned) ? m.assigned : []).filter((id) => droidIds.has(id));
     if (!assigned.length) continue;
-    if (seenRoles.has(m.role) || assigned.some((id) => seenDroids.has(id))) continue;
+    if (kept.length >= maxTotal || (roleCounts[m.role] ?? 0) >= maxPerRole || assigned.some((id) => seenDroids.has(id))) continue;
     m.assigned = assigned;
     if (!Number.isFinite(m.total) || m.total <= 0) m.total = Number.isFinite(m.left) && m.left > 0 ? m.left : 40;
     if (!Number.isFinite(m.left) || m.left < 0) m.left = 0;
     if (m.left > m.total) m.total = m.left;
     if (typeof m.id !== "string" || !m.id || seenIds.has(m.id)) m.id = "m" + s.serial++;
     seenIds.add(m.id);
-    seenRoles.add(m.role);
+    roleCounts[m.role] = (roleCounts[m.role] ?? 0) + 1;
     for (const id of assigned) seenDroids.add(id);
     kept.push(m);
   }
@@ -1840,7 +2070,7 @@ function drainMissionQueue(s: GameState) {
       d.jobId = null;
     }
     // This role's mission slot is busy: keep it queued, try other roles behind it.
-    if (missions.some((m) => m.role === d.type)) {
+    if (!canStartMissionForRole(s, d.type)) {
       kept.push(id);
       continue;
     }
@@ -2020,19 +2250,22 @@ export function step(prev: GameState, dt: number): GameState {
   }
   const odBuild = overdriveMult(s);
   tickOverdrive(s, dt);
-  // builds & synergies
+  // builds, synergies & collection book
   const syn = floorSynergies(s);
+  const idxBonus = indexCollectionBonus(s);
   const companion = s.droids.find((d) => d.id === s.companion);
   const companionBuild = companion?.type === "building" ? companionBonus(companion) : 1;
   const eventBuild = s.event?.kind === "build" && Number.isFinite(s.event.multiplier) && s.event.multiplier > 0 ? s.event.multiplier : 1;
+  const stationSpeed = companionBuild * eventBuild * odBuild * syn.buildSpeedMult * idxBonus.buildSpeedMult * bb8BuildSpeedMult(s);
   for (const b of s.builds) {
-    b.left = Math.max(0, b.left - dt * companionBuild * eventBuild * odBuild * syn.buildSpeedMult);
-    if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity);
+    b.left = Math.max(0, b.left - dt * stationSpeed);
+    if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true);
   }
   s.builds = s.builds.filter((b) => b.left > 0);
+  const fusionSpeed = eventBuild * odBuild * syn.buildSpeedMult * idxBonus.buildSpeedMult * doFusionSpeedMult(s);
   for (const b of s.fusionBuilds) {
-    b.left = Math.max(0, b.left - dt * eventBuild * odBuild * syn.buildSpeedMult);
-    if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity);
+    b.left = Math.max(0, b.left - dt * fusionSpeed);
+    if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true);
   }
   s.fusionBuilds = s.fusionBuilds.filter((b) => b.left > 0);
   // jobs
@@ -2125,6 +2358,8 @@ export function buildTickSpeed(s: GameState) {
   if (s.event?.kind === "build" && Number.isFinite(s.event.multiplier) && s.event.multiplier > 1) speed *= s.event.multiplier;
   speed *= overdriveMult(s);
   speed *= floorSynergies(s).buildSpeedMult;
+  speed *= indexCollectionBonus(s).buildSpeedMult;
+  speed *= bb8BuildSpeedMult(s);
   return Number.isFinite(speed) && speed > 0 ? speed : 1;
 }
 
@@ -2175,7 +2410,7 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
   const live = lineRates(s);
   const eventBoost = s.event?.kind === "credits" ? (s.event.multiplier || 1) : 1;
   const baseRate = eventBoost > 0 ? live / eventBoost : live;
-  const earned = baseRate * capped * 0.25;
+  const earned = baseRate * capped * offlineEarningsRate(s);
   if (capped > 8) {
     s.credits += earned;
     s.offlineEarned = Math.floor(earned);
@@ -2185,20 +2420,25 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
   // progress builds while away
   let built = 0;
   const syn = floorSynergies(s);
+  const idxBonus = indexCollectionBonus(s);
   const buildSpeed = buildTickSpeed(s);
   for (const b of s.builds) {
     b.left = Math.max(0, b.left - capped * buildSpeed);
     if (b.left <= 0) {
-      addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity);
+      addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true);
       built++;
     }
   }
   s.builds = s.builds.filter((b) => b.left > 0);
-  const fusionBuildSpeed = (s.event?.kind === "build" && s.event.multiplier > 1 ? s.event.multiplier : 1) * syn.buildSpeedMult;
+  const fusionBuildSpeed =
+    (s.event?.kind === "build" && s.event.multiplier > 1 ? s.event.multiplier : 1) *
+    syn.buildSpeedMult *
+    idxBonus.buildSpeedMult *
+    doFusionSpeedMult(s);
   for (const b of s.fusionBuilds) {
     b.left = Math.max(0, b.left - capped * fusionBuildSpeed);
     if (b.left <= 0) {
-      addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity);
+      addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true);
       built++;
     }
   }
@@ -2372,18 +2612,24 @@ export function startMiniGame(prev: GameState, role: TypeId, droidId: string, ti
   if (!s.minigames) s.minigames = [];
   const d = s.droids.find((x) => x.id === droidId);
   if (!d || d.type !== role || d.duty !== "floor") return prev;
-  if (s.minigames.some((m) => m.role === role)) return prev;
+  if (!canStartMissionForRole(s, role)) return prev;
   const fee = tier === "hard" ? 50000 : tier === "medium" ? 8000 : 0;
-  const fail = tier === "hard" ? 0.16 : tier === "medium" ? 0.08 : 0.02;
+  const fail = hasIconicOverdrive(s, "WG-22") ? 0 : (tier === "hard" ? 0.16 : tier === "medium" ? 0.08 : 0.02);
   if (s.credits < fee) return prev;
   s.credits -= fee;
   noteSpend(s, fee);
   const def = findByName(d.name);
   const companion = s.droids.find((x) => x.id === s.companion);
-  let reward = Math.floor((def?.output ?? 5) * variantIncome(d.variant) * 12 * MISSION_PAYOUT_MULT * (tier === "hard" ? 2.4 : tier === "medium" ? 1.6 : 1) * (companion?.type === "battle" && !companion.iconic ? companionBonus(companion) : 1));
-  if (companionHas(s, "double_job_rewards")) reward *= 2;
-  let total = 40 + d.variant * 8;
-  if (companionHas(s, "halves_job_speed")) total = Math.floor(total / 2);
+  const reward = Math.floor(
+    (def?.output ?? 5) *
+      variantIncome(d.variant) *
+      12 *
+      MISSION_PAYOUT_MULT *
+      (tier === "hard" ? 2.4 : tier === "medium" ? 1.6 : 1) *
+      (companion?.type === "battle" && !companion.iconic ? companionBonus(companion) : 1) *
+      missionRewardMult(s)
+  );
+  const total = Math.max(1, Math.floor((40 + d.variant * 8) * wg22MissionDurationMult(s)));
   d.duty = "job";
   if (s.missionQueue) s.missionQueue = s.missionQueue.filter((q) => q !== droidId);
   s.minigames.push({

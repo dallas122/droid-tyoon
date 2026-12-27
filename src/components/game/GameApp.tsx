@@ -9,6 +9,9 @@ import {
   droidBaseIncome, ICONIC_CREDITS_PER_SEC, INSTANT_FINISH_SHARDS, MISSION_PAYOUT_MULT, MISSION_CHIP_MULT, missionShardChance,
   tapLevelCost, tapLevelBulkCost, tapLevelMaxCount, droidUpgradePity,
   floorSynergies, markPatchNotesSeen, buildTickSpeed, MONEY_UPGRADE_STEP, REBIRTH_MULT_BASE, SUPER_REBIRTH_MULT_BASE,
+  indexCollectionBonus, droidEffectiveBaseIncome, upgradePityLimit, upgradeSuccessChance,
+  effectiveFusionSlots, beltScrollSpeedPxPerSec, missionRewardMult, missionShardDropMult,
+  hasIconicOverdrive, hasIconicPassive,
 } from "@/game/sim";
 import { PATCH_NOTES, CURRENT_VERSION } from "@/game/patchNotes";
 import { commit, getGame, hardReset, subscribe } from "@/game/store";
@@ -1045,7 +1048,8 @@ function UpgradeWheel({ id, name, success, at, onDone }: { id: string; name: str
   const land = result.success ? 1080 + 333 : 1080 + 180;
   const droid = game.droids.find((d) => d.id === id);
   const pity = droid ? droidUpgradePity(game, droid.id) : 0;
-  const guaranteed = pity >= UPGRADE_PITY_LIMIT;
+  const pityLimit = upgradePityLimit(game);
+  const guaranteed = pity >= pityLimit;
   const maxed = !droid || !!droid.iconic || droid.variant >= 7;
   const cost = droid ? chipCost(droid.variant, droid.rarity) : 0;
   const canAfford = !!droid && (game.chips ?? 0) >= cost;
@@ -1104,7 +1108,7 @@ function UpgradeWheel({ id, name, success, at, onDone }: { id: string; name: str
         </div>
         <p className="text-sm">{result.success ? "Success. Variant raised." : "Failed. Chips spent."}</p>
         <p className={"mt-2 text-xs font-semibold " + (guaranteed ? "text-brass" : "text-mute")}>
-          {guaranteed ? "Pity: 10/10 · Guaranteed next spin!" : "Pity: " + pity + "/" + UPGRADE_PITY_LIMIT}
+          {guaranteed ? `Pity: ${pityLimit}/${pityLimit} · Guaranteed next spin!` : `Pity: ${pity}/${pityLimit}`}
         </p>
         {spins > 1 && <p className="mt-1 text-xs text-mute">Spins this round: {spins}</p>}
         {auto && !result.success && <p className="mt-1 text-xs text-steel">Continuing spins…</p>}
@@ -1667,14 +1671,27 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
   const missionPreview = (d: Droid) => {
     const def = findByName(d.name);
     const pull = !!def?.gachaOnly;
-    const base = Math.floor((def?.output ?? 5) * variantIncome(d.variant) * 12 * MISSION_PAYOUT_MULT * (companion?.type === "battle" ? companionBonus(companion) : 1));
-    const chips = chipRange(d.rarity).split("–").map((n) => String(Number(n) * MISSION_CHIP_MULT)).join("–");
+    const r2Mult = missionRewardMult(game);
+    const base = Math.floor(
+      (def?.output ?? 5) *
+        variantIncome(d.variant) *
+        12 *
+        MISSION_PAYOUT_MULT *
+        (companion?.type === "battle" && !companion.iconic ? companionBonus(companion) : 1) *
+        r2Mult
+    );
+    const chips = chipRange(d.rarity)
+      .split("–")
+      .map((n) => String(Math.round(Number(n) * MISSION_CHIP_MULT * r2Mult)))
+      .join("–");
     const shardChance = Math.round(missionShardChance(game, d.type, pull) * 100);
-    const shardAmount = pull ? "2–4" : d.type === "astro" ? "2" : "1";
+    const shardMult = missionShardDropMult(game);
+    const shardAmount = pull ? `${2 * shardMult}–${4 * shardMult}` : d.type === "astro" ? String(2 * shardMult) : String(1 * shardMult);
+    const noFail = hasIconicOverdrive(game, "WG-22");
     return [
-      { tier: "easy" as const, cost: 0, pay: base, fail: 2, chips, shardChance, shardAmount },
-      { tier: "medium" as const, cost: 8000, pay: Math.floor(base * 1.6), fail: 8, chips, shardChance, shardAmount },
-      { tier: "hard" as const, cost: 50000, pay: Math.floor(base * 2.4), fail: 16, chips, shardChance, shardAmount },
+      { tier: "easy" as const, cost: 0, pay: base, fail: noFail ? 0 : 2, chips, shardChance, shardAmount },
+      { tier: "medium" as const, cost: 8000, pay: Math.floor(base * 1.6), fail: noFail ? 0 : 8, chips, shardChance, shardAmount },
+      { tier: "hard" as const, cost: 50000, pay: Math.floor(base * 2.4), fail: noFail ? 0 : 16, chips, shardChance, shardAmount },
     ];
   };
   return (
@@ -1752,7 +1769,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
           })
           .slice()
           .sort((a, b) => {
-            if (droidSort === "output") return droidBaseIncome(b) - droidBaseIncome(a);
+            if (droidSort === "output") return droidEffectiveBaseIncome(game, b) - droidEffectiveBaseIncome(game, a);
             if (droidSort === "rarity") return (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0) || b.variant - a.variant;
             if (droidSort === "variant") return b.variant - a.variant || (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0);
             return a.name.localeCompare(b.name);
@@ -1827,13 +1844,23 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
               <p className="mb-2 text-xs uppercase tracking-wider text-mute">{section.title} · {isFiltered ? list.length + " shown (" + totalInRole + "/20)" : totalInRole + "/20"}</p>
               <div className="grid grid-cols-2 gap-2">
               {list.map((d) => {
-                const iconicDroid = !!d.iconic || d.rarity === "iconic";
-                const baseOut = findByName(d.name)?.output ?? findDroidDef(d.type, 1)?.output ?? 2;
-                // Iconics show their fixed income; other droids keep the existing card figure.
-                const perSec = iconicDroid ? droidBaseIncome(d) : baseOut * variantIncome(d.variant) * rarityIncome(d.rarity) * 0.44 * (findByName(d.name)?.gachaOnly ? 1.75 : 1) * (d.boost === "double_credits" || d.boost === "credits" ? 2 : 1);
+                const perSec = droidEffectiveBaseIncome(game, d);
                 const isCompanion = game.companion === d.id;
+                const isMutated = !!d.mutated;
                 return (
-                <button key={d.id} type="button" className={`relative flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px] ${isRebirthNeeded(game, d.name, d.variant) ? "ring-2 ring-brass" : ""}`} style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`, border: `3px solid ${VARIANT_COLORS[d.variant] ?? "#6b7280"}`, boxShadow: `${isRebirthNeeded(game, d.name, d.variant) ? "0 0 0 2px #ffc857, " : ""}0 0 0 1px #000, ${VARIANT_GLOW[d.variant] ?? "none"}`, opacity: isCompanion ? 0.45 : 1 }} onClick={() => setPicked(d)}>
+                <button
+                  key={d.id}
+                  type="button"
+                  className={`relative flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px] ${isMutated ? "mutated-card " : ""}${isRebirthNeeded(game, d.name, d.variant) ? "ring-2 ring-brass" : ""}`}
+                  style={{
+                    background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`,
+                    border: `3px solid ${VARIANT_COLORS[d.variant] ?? "#6b7280"}`,
+                    boxShadow: `${isRebirthNeeded(game, d.name, d.variant) ? "0 0 0 2px #ffc857, " : ""}0 0 0 1px #000, ${VARIANT_GLOW[d.variant] ?? "none"}`,
+                    opacity: isCompanion ? 0.45 : 1,
+                  }}
+                  onClick={() => setPicked(d)}
+                >
+                  {isMutated && <span className="absolute left-1 top-1 rounded-full bg-steel px-1.5 py-0.5 text-[9px] font-bold text-ink">✦ Mutated</span>}
                   {isRebirthNeeded(game, d.name, d.variant) && <span className="absolute right-1 top-1 rounded-full bg-brass px-1.5 py-0.5 text-[9px] font-bold text-ink">Rebirth</span>}
                   <img src={droidPhoto(d.name, d.type, d.rarity)} alt="" className="mx-auto h-10 w-10 rounded-sm object-cover bg-ink" />
                   <span className="truncate font-medium leading-tight">{d.name}</span>
@@ -1857,10 +1884,28 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
             <div className="mb-2 flex items-center gap-2">
               <img src={droidPhoto(selected.name, selected.type, selected.rarity)} alt="" className="h-12 w-12 rounded-sm object-cover" />
               <div>
-                <p className="font-medium">{selected.name}</p>
-                <p className="text-xs capitalize text-mute">{selected.rarity} · <VariantTag v={selected.variant} /></p>
+                <p className="font-medium">
+                  {selected.name}{" "}
+                  {selected.mutated && <span className="ml-1 rounded-full bg-steel px-1.5 py-0.5 text-[10px] font-bold text-ink">✦ Mutated · 2×</span>}
+                </p>
+                <p className="text-xs capitalize text-mute">{selected.rarity} · <VariantTag v={selected.variant} /> · +{compact(droidEffectiveBaseIncome(game, selected))}/s</p>
               </div>
             </div>
+            {(selected.iconic || selected.rarity === "iconic") && (() => {
+              const def = ICONIC_DROIDS.find((x) => x.name === selected.name);
+              const isOd = game.companion === selected.id;
+              if (!def) return null;
+              return (
+                <div className="mb-2 rounded-sm border border-brass/40 bg-raised/90 p-2.5 text-xs">
+                  <p className={isOd ? "text-mute" : "font-semibold text-brass"}>
+                    Always-On Passive{!isOd ? " (Active)" : ""}: <span className="font-normal text-paper">{def.passive}</span>
+                  </p>
+                  <p className={"mt-1 " + (isOd ? "font-semibold text-steel" : "text-mute")}>
+                    Companion Overdrive{isOd ? " (Active)" : ""}: <span className="font-normal text-paper">{def.overdrive}</span>
+                  </p>
+                </div>
+              );
+            })()}
             {selected.duty === "floor" && (
               <div className="mb-2 flex flex-col gap-2">
                 {missionPreview(selected).map((m) => (
@@ -1875,20 +1920,25 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
               </div>
             )}
             {selected.duty !== "floor" && <p className="mb-2 text-sm text-mute">On a mission</p>}
-            {!selected.iconic && selected.variant < 7 && (
-              <p className={"mb-1 text-center text-xs font-semibold " + (droidUpgradePity(game, selected.id) >= UPGRADE_PITY_LIMIT ? "text-brass" : "text-mute")}>
-                {droidUpgradePity(game, selected.id) >= UPGRADE_PITY_LIMIT ? "Pity: 10/10 · Guaranteed next spin!" : "Pity: " + droidUpgradePity(game, selected.id) + "/" + UPGRADE_PITY_LIMIT}
-              </p>
-            )}
-            {!selected.iconic && selected.variant < 7 && (
-              <button className="mb-2 w-full rounded-sm bg-violet px-3 py-2 text-sm font-semibold text-ink disabled:opacity-40" disabled={(game.chips ?? 0) < chipCost(selected.variant, selected.rarity)} onClick={() => {
-                const before = getGame().upgradeRoll;
-                commit(upgradeDroid(getGame(), selected.id));
-                const roll = getGame().upgradeRoll;
-                if (roll && roll !== before) setWheel({ id: selected.id, name: roll.name, success: roll.success, at: roll.at });
-                setPicked(null);
-              }}>Upgrade · {chipCost(selected.variant, selected.rarity)} chips · 15% chance</button>
-            )}
+            {!selected.iconic && selected.variant < 7 && (() => {
+              const lim = upgradePityLimit(game);
+              const cur = droidUpgradePity(game, selected.id);
+              const chancePct = Math.round(upgradeSuccessChance(game) * 100);
+              return (
+                <>
+                  <p className={"mb-1 text-center text-xs font-semibold " + (cur >= lim ? "text-brass" : "text-mute")}>
+                    {cur >= lim ? `Pity: ${lim}/${lim} · Guaranteed next spin!` : `Pity: ${cur}/${lim}`}
+                  </p>
+                  <button className="mb-2 w-full rounded-sm bg-violet px-3 py-2 text-sm font-semibold text-ink disabled:opacity-40" disabled={(game.chips ?? 0) < chipCost(selected.variant, selected.rarity)} onClick={() => {
+                    const before = getGame().upgradeRoll;
+                    commit(upgradeDroid(getGame(), selected.id));
+                    const roll = getGame().upgradeRoll;
+                    if (roll && roll !== before) setWheel({ id: selected.id, name: roll.name, success: roll.success, at: roll.at });
+                    setPicked(null);
+                  }}>Upgrade · {chipCost(selected.variant, selected.rarity)} chips · {chancePct}% chance</button>
+                </>
+              );
+            })()}
             <button className="mb-2 w-full rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper" onClick={() => { setAskSell(selected); setPicked(null); }}>Sell</button>
             <button className="w-full rounded-full bg-raised py-2 text-sm" onClick={() => setPicked(null)}>Close</button>
           </div>
@@ -1947,7 +1997,7 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - shopLast) / 1000);
       shopLast = now;
-      shopScroll += dt * 16;
+      shopScroll += dt * beltScrollSpeedPxPerSec(getGame());
       if (shopScroll >= 72) {
         shopScroll -= 72;
         const keep = Math.max(8, Math.ceil((beltHeight || 480) / 72) + 3);
@@ -2274,7 +2324,7 @@ function Fuse({ game }: { game: GameState }) {
         </div>
       )}
       <div className="shrink-0">
-        <p className="mb-1 text-xs text-mute">Chambers {game.fusionBuilds.length}/{game.upgrades.fusionSlots ?? 1}</p>
+        <p className="mb-1 text-xs text-mute">Chambers {game.fusionBuilds.length}/{effectiveFusionSlots(game)}</p>
         {game.fusionBuilds.map((b, i) => {
           const pct = Math.max(0, 100 - (b.left / b.total) * 100);
           return (
@@ -2469,11 +2519,16 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
         {GACHA_DROIDS.map((d) => {
           const key = `${d.type}:${d.name}`;
           const seen = game.seen[key] ?? [];
+          const complete = new Set(seen.filter((v) => v >= 1 && v <= 7)).size >= 7;
           return (
             <div key={d.name} className="py-1 text-sm">
-              <div className="flex justify-between">
+              <div className="flex justify-between items-center">
                 <span>{d.name} <span className="text-xs capitalize text-mute">{TYPES[d.type].name}</span></span>
-                <span className="text-xs text-mute">{seen.length}/7</span>
+                {complete ? (
+                  <span className="rounded-full bg-brass px-1.5 py-0.5 text-[10px] font-bold text-ink">7/7 ★</span>
+                ) : (
+                  <span className="text-xs text-mute">{seen.length}/7</span>
+                )}
               </div>
               <div className="mt-1 flex gap-1">
                 {[1, 2, 3, 4, 5, 6, 7].map((v) => {
@@ -2490,32 +2545,70 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
         })}
       </Card>
       <Card title="Iconics">
+        <p className="text-xs text-mute">Each Iconic earns 15% of your combined non-Iconic floor income (50K/s min), gives an Always-On Passive when owned, and upgrades to Companion Overdrive when equipped.</p>
         {ICONIC_DROIDS.map((d) => {
           const owned = ownsIconic(game, d.name);
+          const onFloor = hasIconicPassive(game, d.name);
+          const isOd = hasIconicOverdrive(game, d.name);
           const unlocked = (game.ownedIconics ?? []).includes(d.name) || (game.seen[`${d.type}:${d.name}`] ?? []).length > 0;
           const cost = Math.floor((d.price || 200000) * 4);
           return (
-            <div key={d.name} className="flex items-center justify-between gap-2 py-1 text-sm">
-              <span>{d.name} ★</span>
-              {owned ? <span className="text-xs text-brass">{d.boost}</span> : unlocked ? (
-                <button className="rounded-sm bg-steel px-2 py-1 text-xs font-semibold text-ink" onClick={() => commit(buyBackIconic(getGame(), d.name))}>Buy back · {compact(cost)}</button>
-              ) : <span className="text-xs text-mute">Locked</span>}
+            <div key={d.name} className="border-b border-line/40 py-2 text-sm last:border-b-0">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium">
+                  {d.name} ★{" "}
+                  {isOd ? (
+                    <span className="ml-1 rounded-full bg-steel px-1.5 py-0.5 text-[10px] font-bold text-ink">Overdrive</span>
+                  ) : onFloor ? (
+                    <span className="ml-1 rounded-full bg-brass/25 px-1.5 py-0.5 text-[10px] font-semibold text-brass">Passive</span>
+                  ) : null}
+                </span>
+                {owned ? (
+                  <span className="text-xs text-brass">Owned</span>
+                ) : unlocked ? (
+                  <button className="rounded-sm bg-steel px-2 py-1 text-xs font-semibold text-ink" onClick={() => commit(buyBackIconic(getGame(), d.name))}>Buy back · {compact(cost)}</button>
+                ) : (
+                  <span className="text-xs text-mute">Locked</span>
+                )}
+              </div>
+              <p className="mt-0.5 text-[11px] text-mute"><span className="text-brass">Passive:</span> {d.passive}</p>
+              <p className="text-[11px] text-mute"><span className="text-steel">Overdrive:</span> {d.overdrive}</p>
             </div>
           );
         })}
       </Card>
       <Card title="Droid Index">
+        {(() => {
+          const cb = indexCollectionBonus(game);
+          return (
+            <div className="mb-2 rounded-sm border border-brass/40 bg-raised/90 p-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-brass">Collection Book · {cb.completed}/{cb.total} sets (7/7)</span>
+                <span className="text-[11px] text-mute">+1% credits & +0.5% build/set</span>
+              </div>
+              <div className="mt-1 flex flex-wrap gap-2">
+                <span className="rounded-full bg-brass/20 px-2 py-0.5 font-semibold text-brass">+{Math.round(cb.creditBonus * 100)}% credits</span>
+                <span className="rounded-full bg-steel/20 px-2 py-0.5 font-semibold text-steel">+{Number((cb.buildBonus * 100).toFixed(1))}% build speed</span>
+              </div>
+            </div>
+          );
+        })()}
         {grouped.map(({ rarity, list }) => (
           <div key={rarity}>
             <p className="mb-1 text-xs uppercase text-mute">{rarity}</p>
             {list.map((d) => {
               const key = `${d.type}:${d.name}`;
               const seen = game.seen[key] ?? [];
+              const complete = new Set(seen.filter((v) => v >= 1 && v <= 7)).size >= 7;
               return (
                 <div key={d.name} className="py-1 text-sm">
-                  <div className="flex justify-between">
+                  <div className="flex justify-between items-center">
                     <span>{d.name} <span className="text-xs capitalize text-mute">{TYPES[d.type].name}</span></span>
-                    <span className="text-xs text-mute">{seen.length}/7</span>
+                    {complete ? (
+                      <span className="rounded-full bg-brass px-1.5 py-0.5 text-[10px] font-bold text-ink">7/7 ★</span>
+                    ) : (
+                      <span className="text-xs text-mute">{seen.length}/7</span>
+                    )}
                   </div>
                   <div className="mt-1 flex gap-1">
                     {[1, 2, 3, 4, 5, 6, 7].map((v) => {

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.67 — 2026-12-27
+
+- **Index Collection Book bonuses:** Each droid entry with all 7/7 variants collected grants `+1%` credits and `+0.5%` build speed, with a live Collection Book summary card and `7/7 ★` badges in the Index tab.
+- **Shiny / Mutated droids (0.0005%):** Station and fusion build completions have a `0.0005%` (1 in 200,000) chance to produce a prismatic **Mutated** variant that earns `2×` base income.
+- **Late-game Iconic income scaling:** Each Iconic droid now earns `max(50,000/s, 15% of combined non-Iconic floor base income)` so Iconics stay strong into the late game.
+- **Full 10-Iconic Always-On Passive & Companion Overdrive rework:**
+  - **R2-D2:** Passive `+50%` mission credits & chips · Overdrive `×2.5` mission rewards & `+1` active mission slot.
+  - **BB-8:** Passive `+40%` station build speed · Overdrive `×2.5` build speed & auto-starts next Storage droid.
+  - **C-3PO:** Passive `+35%` global floor income · Overdrive `×2.5` global income & `+25%` offline earnings rate (50% total).
+  - **IG-11:** Passive `+25%` mission shard chance · Overdrive `100%` mission shard drop & `×2` shards dropped.
+  - **Chopper:** Passive `+50%` tap power & build cut · Overdrive `×2.5` tap power & `+50%` Auto-Tap duration.
+  - **D-O:** Passive `+50%` fusion build speed · Overdrive `×2.5` fusion speed & `+1` fusion slot.
+  - **Mister Bones:** Passive `+5%` chip upgrade odds & pity at 8 fails · Overdrive `+10%` upgrade odds & `25%` chip refund on fails.
+  - **WG-22:** Passive `-25%` mission duration · Overdrive `½` mission time & missions never fail.
+  - **CB-23:** Passive `+10%` crit chance & `+0.5×` crit mult · Overdrive `×2` crit chance & crits shave extra build time.
+  - **DJ-R3X:** Passive `20%` off belt prices & better rare odds · Overdrive `50%` off belt prices & slower belt scroll speed.
+
 ## 1.0.66 — 2026-12-27
 
 - Prestige multipliers: Rebirth now scales `×1.20^rebirth`, Super Rebirth scales `×1.5^superRebirth`, and Money boost gives `+9%` income per level.

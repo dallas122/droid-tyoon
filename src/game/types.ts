@@ -13,6 +13,7 @@ export type Droid = {
   jobId: string | null;
   iconic?: boolean;
   boost?: string;
+  mutated?: boolean;
 };
 
 export type ShopOffer = {

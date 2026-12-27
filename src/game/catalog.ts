@@ -12,6 +12,8 @@ export type DroidDef = {
   fusionOnly?: boolean;
   gachaOnly?: boolean;
   shardPrice?: number;
+  passive?: string;
+  overdrive?: string;
 };
 
 export const TYPES: Record<TypeId, { name: string }> = {
@@ -230,16 +232,16 @@ export const GACHA_DROIDS: DroidDef[] = [
 ];
 
 export const ICONIC_DROIDS: DroidDef[] = [
-  { name: "R2-D2", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_job_rewards", shardPrice: 200 },
-  { name: "BB-8", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_building_speed", shardPrice: 200 },
-  { name: "C-3PO", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_credits", shardPrice: 200 },
-  { name: "IG-11", type: "battle", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "shards", shardPrice: 200 },
-  { name: "Chopper", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_tap_power", shardPrice: 200 },
-  { name: "D-O", type: "building", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_fusion_building_speed", shardPrice: 200 },
-  { name: "Mister Bones", type: "battle", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "gives_shards_from_jobs", shardPrice: 200 },
-  { name: "WG-22", type: "battle", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "halves_job_speed", shardPrice: 200 },
-  { name: "CB-23", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "doubles_critical_chance", shardPrice: 200 },
-  { name: "DJ-R3X", type: "building", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "halves_shop_price", shardPrice: 200 },
+  { name: "R2-D2", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_job_rewards", shardPrice: 200, passive: "+50% mission credits & chips", overdrive: "×2.5 mission rewards & +1 active mission slot" },
+  { name: "BB-8", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_building_speed", shardPrice: 200, passive: "+40% build speed on all stations", overdrive: "×2.5 build speed & auto-starts next Storage droid" },
+  { name: "C-3PO", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_credits", shardPrice: 200, passive: "+35% global floor income", overdrive: "×2.5 global income & +25% offline earnings rate" },
+  { name: "IG-11", type: "battle", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "shards", shardPrice: 200, passive: "+25% mission shard chance", overdrive: "100% mission shard drop & ×2 shards dropped" },
+  { name: "Chopper", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_tap_power", shardPrice: 200, passive: "+50% tap power & build cut", overdrive: "×2.5 tap power & +50% Auto-Tap duration" },
+  { name: "D-O", type: "building", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_fusion_building_speed", shardPrice: 200, passive: "+50% fusion build speed", overdrive: "×2.5 fusion speed & +1 fusion slot" },
+  { name: "Mister Bones", type: "battle", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "gives_shards_from_jobs", shardPrice: 200, passive: "+5% chip upgrade odds (pity at 8 fails)", overdrive: "+10% upgrade odds & 25% chip refund on fails" },
+  { name: "WG-22", type: "battle", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "halves_job_speed", shardPrice: 200, passive: "-25% mission duration", overdrive: "½ mission time & missions never fail" },
+  { name: "CB-23", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "doubles_critical_chance", shardPrice: 200, passive: "+10% crit chance & +0.5× crit mult", overdrive: "×2 crit chance & crits shave extra build time" },
+  { name: "DJ-R3X", type: "building", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "halves_shop_price", shardPrice: 200, passive: "20% off belt prices & better rare odds", overdrive: "50% off belt prices & slower belt scroll speed" },
 ];
 
 export function findDroidDef(type: TypeId, variant: Variant): DroidDef | undefined {

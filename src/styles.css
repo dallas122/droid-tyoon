@@ -300,3 +300,18 @@ button:not(:disabled) {
 @media (prefers-reduced-motion: reduce) {
   .build-tap-flash { animation: none; opacity: 0; }
 }
+
+/* v1.0.67: shiny / mutated prismatic card treatment */
+@keyframes mutatedPrism {
+  0% { filter: hue-rotate(0deg); box-shadow: 0 0 0 1px #000, 0 0 14px rgba(126, 224, 255, 0.75), 0 0 24px rgba(255, 110, 199, 0.45); }
+  50% { filter: hue-rotate(40deg); box-shadow: 0 0 0 1px #000, 0 0 16px rgba(255, 200, 87, 0.8), 0 0 26px rgba(167, 139, 250, 0.55); }
+  100% { filter: hue-rotate(0deg); box-shadow: 0 0 0 1px #000, 0 0 14px rgba(126, 224, 255, 0.75), 0 0 24px rgba(255, 110, 199, 0.45); }
+}
+.mutated-card {
+  border: 3px solid #7ee0ff !important;
+  background-image: linear-gradient(135deg, rgba(126, 224, 255, 0.24), rgba(167, 139, 250, 0.24) 50%, rgba(255, 200, 87, 0.24)) !important;
+  animation: mutatedPrism 3.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mutated-card { animation: none; box-shadow: 0 0 0 1px #000, 0 0 14px rgba(126, 224, 255, 0.75); }
+}
