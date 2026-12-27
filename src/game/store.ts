@@ -233,6 +233,7 @@ export async function bootGame() {
         if (!loaded.buildQueue) loaded.buildQueue = [];
         if (!loaded.missionQueue) loaded.missionQueue = [];
         if (!loaded.ownedIconics) loaded.ownedIconics = [];
+        if (loaded.prismTier === undefined) loaded.prismTier = 0;
         if (loaded.companion === undefined) loaded.companion = null;
         if (!loaded.feedback) loaded.feedback = [];
         if (!loaded.rebirthNeed) loaded.rebirthNeed = [];

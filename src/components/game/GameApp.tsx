@@ -6,7 +6,8 @@ import {
   buyOffer, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
   sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, UPGRADE_PITY_LIMIT, dismissMissionNotice, chipCost, chipRange, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, beltPull, beltPullCost, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, superRebirthPreview, SUPER_REBIRTH_CREDITS, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus, ownsIconic, ownedIconicCount, OVERDRIVE_TAPS, OVERDRIVE_SECONDS, overdriveActive,
-  droidBaseIncome, ICONIC_CREDITS_PER_SEC, INSTANT_FINISH_SHARDS, MISSION_PAYOUT_MULT, MISSION_CHIP_MULT, missionShardChance,
+  droidBaseIncome, INSTANT_FINISH_SHARDS, MISSION_PAYOUT_MULT, MISSION_CHIP_MULT, missionShardChance,
+  PRISM_TIERS, prismTierOf, maxUnlockedVariant, isPrismUnlocked, unlockPrismTier,
   tapLevelCost, tapLevelBulkCost, tapLevelMaxCount, droidUpgradePity,
   floorSynergies, markPatchNotesSeen, buildTickSpeed, MONEY_UPGRADE_STEP, REBIRTH_MULT_BASE, SUPER_REBIRTH_MULT_BASE,
   indexCollectionBonus, droidEffectiveBaseIncome, upgradePityLimit, upgradeSuccessChance,
@@ -28,6 +29,9 @@ const VARIANT_COLORS: Record<number, string> = {
   5: "#67e8f9",
   6: "#e879f9",
   7: "#18181b",
+  8: "#fde68a",
+  9: "#f472b6",
+  10: "#a5f3fc",
 };
 
 const VARIANT_GLOW: Record<number, string> = {
@@ -38,7 +42,17 @@ const VARIANT_GLOW: Record<number, string> = {
   5: "0 0 18px #67e8f9",
   6: "0 0 18px #e879f9",
   7: "0 0 18px #f5f5f5",
+  8: "0 0 18px #fde68a, 0 0 26px rgba(255, 251, 235, 0.7)",
+  9: "0 0 18px #f472b6, 0 0 26px rgba(192, 132, 252, 0.7)",
+  10: "0 0 18px #a5f3fc, 0 0 28px rgba(244, 114, 182, 0.65)",
 };
+
+function prismCardClass(variant: number): string {
+  if (variant === 8) return "prism-solar ";
+  if (variant === 9) return "prism-nova ";
+  if (variant === 10) return "prism-radiant ";
+  return "";
+}
 
 const RARITY_COLORS: Record<string, string> = {
   common: "#6b7280",
@@ -813,6 +827,40 @@ function Gacha({ game }: { game: GameState }) {
             </div>
           ))}
         </div>
+        <div className="mt-3 border-t border-line/60 pt-3">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-steel">Prism Variants</p>
+          <p className="mb-2 text-[11px] text-mute">Unlock Solar → Nova → Radiant Prism in the Shard Shop to pull Prism variants.</p>
+          <div className="grid grid-cols-1 gap-2">
+            {PRISM_TIERS.map((pt) => {
+              const unlocked = isPrismUnlocked(game, pt.variant);
+              return (
+                <div
+                  key={pt.variant}
+                  className={`rounded-sm bg-raised p-2.5 text-xs ${unlocked ? prismCardClass(pt.variant) : "opacity-65"}`}
+                  style={{ border: `2px solid ${unlocked ? VARIANT_COLORS[pt.variant] : "#3f3f46"}` }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold"><VariantTag v={pt.variant} /></span>
+                    <span className={"rounded-full px-2 py-0.5 text-[10px] font-bold " + (unlocked ? "bg-brass text-ink" : "bg-panel text-mute")}>
+                      {unlocked ? `×${pt.incomeMult} income` : "Inactive · Locked"}
+                    </span>
+                  </div>
+                  {unlocked ? (
+                    <>
+                      <p className="mt-1 text-mute">1 · {compact(beltPullCost(pt.variant, 1))} &nbsp;·&nbsp; 5 · {compact(beltPullCost(pt.variant, 5))}</p>
+                      <div className="mt-1.5 flex gap-1.5">
+                        <button type="button" disabled={game.credits < beltPullCost(pt.variant, 1) || game.storage.length >= 100} className="flex-1 rounded-full bg-brass py-2 font-bold text-ink disabled:opacity-40" onClick={() => pullBelt(1, pt.variant)}>Pull 1</button>
+                        <button type="button" disabled={game.credits < beltPullCost(pt.variant, 5) || game.storage.length > 95} className="flex-1 rounded-full bg-steel py-2 font-bold text-ink disabled:opacity-40" onClick={() => pullBelt(5, pt.variant)}>Pull 5</button>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-mute">Unlock in Shard Shop for {compact(pt.cost)} credits.</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </Card>
       <Card title="Iconic pull">
         <p className="text-xs text-mute">Spend shards for a random iconic you do not own. One of each. {ownedIconics}/{ICONIC_DROIDS.length} owned.</p>
@@ -993,7 +1041,7 @@ function StatsPanel({ game, onClose }: { game: GameState; onClose: () => void })
         ["Upgrades won", compact(upgradesWon)],
         ["Upgrades failed", compact(upgradesFailed)],
         ["Upgrade win rate", pct(upgradesWon, upgradeTotal)],
-        ["Droids with upgrade pity", String(game.droids.filter((d) => !d.iconic && d.variant < 7 && droidUpgradePity(game, d.id) > 0).length)],
+        ["Droids with upgrade pity", String(game.droids.filter((d) => !d.iconic && d.variant < maxUnlockedVariant(game) && droidUpgradePity(game, d.id) > 0).length)],
       ],
     },
     {
@@ -1050,16 +1098,19 @@ function UpgradeWheel({ id, name, success, at, onDone }: { id: string; name: str
   const pity = droid ? droidUpgradePity(game, droid.id) : 0;
   const pityLimit = upgradePityLimit(game);
   const guaranteed = pity >= pityLimit;
-  const maxed = !droid || !!droid.iconic || droid.variant >= 7;
+  const maxVar = maxUnlockedVariant(game);
+  const maxed = !droid || !!droid.iconic || droid.variant >= maxVar;
   const cost = droid ? chipCost(droid.variant, droid.rarity) : 0;
   const canAfford = !!droid && (game.chips ?? 0) >= cost;
 
   const spinAgain = () => {
     const g = getGame();
     const d = g.droids.find((x) => x.id === id);
-    if (!d || d.iconic || d.variant >= 7) {
+    const mv = maxUnlockedVariant(g);
+    if (!d || d.iconic || d.variant >= mv) {
       setAuto(false);
-      setStopNote("This droid is at max variant.");
+      const nextPt = d ? PRISM_TIERS.find((t) => t.variant === d.variant + 1) : undefined;
+      setStopNote(nextPt ? `Unlock ${nextPt.name} in Shard Shop to upgrade further.` : "This droid is at max variant.");
       return false;
     }
     if ((g.chips ?? 0) < chipCost(d.variant, d.rarity)) {
@@ -1851,7 +1902,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                 <button
                   key={d.id}
                   type="button"
-                  className={`relative flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px] ${isMutated ? "mutated-card " : ""}${isRebirthNeeded(game, d.name, d.variant) ? "ring-2 ring-brass" : ""}`}
+                  className={`relative flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px] ${isMutated ? "mutated-card " : prismCardClass(d.variant)}${isRebirthNeeded(game, d.name, d.variant) ? "ring-2 ring-brass" : ""}`}
                   style={{
                     background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`,
                     border: `3px solid ${VARIANT_COLORS[d.variant] ?? "#6b7280"}`,
@@ -1920,7 +1971,16 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
               </div>
             )}
             {selected.duty !== "floor" && <p className="mb-2 text-sm text-mute">On a mission</p>}
-            {!selected.iconic && selected.variant < 7 && (() => {
+            {!selected.iconic && selected.variant < 10 && (() => {
+              const maxVar = maxUnlockedVariant(game);
+              if (selected.variant >= maxVar) {
+                const nextPt = PRISM_TIERS.find((t) => t.variant === selected.variant + 1);
+                return nextPt ? (
+                  <p className="mb-2 rounded-sm bg-raised px-3 py-2 text-center text-xs text-mute">
+                    Unlock <span className="font-semibold text-brass">{nextPt.name}</span> in Shard Shop ({compact(nextPt.cost)} credits) to upgrade further.
+                  </p>
+                ) : null;
+              }
               const lim = upgradePityLimit(game);
               const cur = droidUpgradePity(game, selected.id);
               const chancePct = Math.round(upgradeSuccessChance(game) * 100);
@@ -1935,10 +1995,13 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                     const roll = getGame().upgradeRoll;
                     if (roll && roll !== before) setWheel({ id: selected.id, name: roll.name, success: roll.success, at: roll.at });
                     setPicked(null);
-                  }}>Upgrade · {chipCost(selected.variant, selected.rarity)} chips · {chancePct}% chance</button>
+                  }}>Upgrade → {VARIANT_LABELS[selected.variant + 1]} · {chipCost(selected.variant, selected.rarity)} chips · {chancePct}% chance</button>
                 </>
               );
             })()}
+            {!selected.iconic && selected.variant >= 10 && (
+              <p className="mb-2 text-center text-xs font-semibold text-steel">✦ Max Prism Variant (Radiant Prism)</p>
+            )}
             <button className="mb-2 w-full rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper" onClick={() => { setAskSell(selected); setPicked(null); }}>Sell</button>
             <button className="w-full rounded-full bg-raised py-2 text-sm" onClick={() => setPicked(null)}>Close</button>
           </div>
@@ -2032,7 +2095,7 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
               type="button"
               disabled={game.credits < offer.price}
               onClick={() => { playSfx("buy"); commit(buyOffer(getGame(), offer.id, { ...offer, boughtAt: Date.now() })); }}
-              className={`absolute left-0 right-0 mx-1 flex items-center gap-3 rounded-sm p-2 text-left text-xs disabled:opacity-50 ${isRebirth ? "ring-2 ring-brass" : ""}`}
+              className={`absolute left-0 right-0 mx-1 flex items-center gap-3 rounded-sm p-2 text-left text-xs disabled:opacity-50 ${prismCardClass(offer.variant)}${isRebirth ? "ring-2 ring-brass" : ""}`}
               style={{
                 top: 0,
                 transform: `translateY(${top}px)`,
@@ -2171,6 +2234,45 @@ const ShardShop = React.memo(function ShardShop({ game }: { game: GameState; act
           );
         })()}
       </div>
+      <div className="mt-4 rounded-xl border border-steel/40 bg-raised p-3">
+        <div className="mb-1 flex items-center justify-between">
+          <p className="text-xs font-semibold uppercase tracking-wider text-steel">Prism Variants</p>
+          <span className="text-[11px] text-mute">{prismTierOf(game)}/3 unlocked</span>
+        </div>
+        <p className="mb-2.5 text-xs text-mute">Prism variants start inactive. Unlock each tier in order (Solar → Nova → Radiant) to enable them on the belt, in Belt Pull, chip upgrades, and fusion.</p>
+        <div className="flex flex-col gap-2">
+          {PRISM_TIERS.map((pt) => {
+            const curTier = prismTierOf(game);
+            const unlocked = curTier >= pt.tier;
+            const isNext = pt.tier === curTier + 1;
+            return (
+              <div
+                key={pt.tier}
+                className={`rounded-sm bg-panel p-2.5 text-xs ${unlocked ? prismCardClass(pt.variant) : ""}`}
+                style={{ border: `2px solid ${unlocked ? VARIANT_COLORS[pt.variant] : "#3f3f46"}` }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold"><VariantTag v={pt.variant} /></span>
+                  <span className={"rounded-full px-2 py-0.5 text-[10px] font-bold " + (unlocked ? "bg-brass text-ink" : isNext ? "bg-steel/20 text-steel" : "bg-raised text-mute")}>
+                    {unlocked ? "Unlocked" : isNext ? "Inactive · Next" : "Locked"}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-mute">×{pt.incomeMult} base income · Set unlock cost: {compact(pt.cost)} credits</p>
+                {isNext && (
+                  <button
+                    type="button"
+                    disabled={game.credits < pt.cost}
+                    className="mt-2 w-full rounded-full bg-brass py-2 text-xs font-bold text-ink disabled:opacity-40"
+                    onClick={() => tryBuy(pt.cost, () => commit(unlockPrismTier(getGame(), pt.tier)), "credits")}
+                  >
+                    Unlock {pt.name} · {compact(pt.cost)} credits
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
       <div className="mt-4 rounded-sm bg-raised p-3">
         <p className="mb-1 text-xs uppercase tracking-wider text-mute">Iconic droids</p>
         <p className="text-sm text-mute">Iconics are pulled in the Pull tab for {ICONIC_PULL_COST} shards. You get a random one you do not own.</p>
@@ -2231,7 +2333,7 @@ function Fuse({ game }: { game: GameState }) {
   const sameNameVariant = selected.length === 3
     && new Set(names).size === 1
     && new Set(selected.map((d) => d!.variant)).size === 1
-    && selected[0]!.variant < 7;
+    && selected[0]!.variant < maxUnlockedVariant(game);
   const sameRarity = selected.length === 3 && new Set(selected.map((d) => rarityOf(d!))).size === 1;
   const nextR = sameRarity && !recipe && !sameNameVariant ? nextRarity(rarityOf(selected[0]!) as Rarity) : null;
   const canFuse = (recipe || sameNameVariant || nextR) && game.fusionBuilds.length < (game.upgrades.fusionSlots ?? 1);
@@ -2519,7 +2621,9 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
         {GACHA_DROIDS.map((d) => {
           const key = `${d.type}:${d.name}`;
           const seen = game.seen[key] ?? [];
-          const complete = new Set(seen.filter((v) => v >= 1 && v <= 7)).size >= 7;
+          const baseCount = new Set(seen.filter((v) => v >= 1 && v <= 7)).size;
+          const complete = baseCount >= 7;
+          const showPrism = prismTierOf(game) > 0 || seen.some((v) => v >= 8);
           return (
             <div key={d.name} className="py-1 text-sm">
               <div className="flex justify-between items-center">
@@ -2527,15 +2631,23 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
                 {complete ? (
                   <span className="rounded-full bg-brass px-1.5 py-0.5 text-[10px] font-bold text-ink">7/7 ★</span>
                 ) : (
-                  <span className="text-xs text-mute">{seen.length}/7</span>
+                  <span className="text-xs text-mute">{baseCount}/7</span>
                 )}
               </div>
-              <div className="mt-1 flex gap-1">
+              <div className="mt-1 flex flex-wrap gap-1">
                 {[1, 2, 3, 4, 5, 6, 7].map((v) => {
-                  const owned = seen.includes(v as 1 | 2 | 3 | 4 | 5 | 6 | 7);
+                  const owned = seen.includes(v);
                   return (
-                    <span key={v} className="rounded-sm px-1 text-[10px]" style={{ background: owned ? VARIANT_COLORS[v] : "rgba(255,255,255,0.06)", color: owned ? "#111" : "#666" }}>
+                    <span key={v} title={VARIANT_LABELS[v]} className="rounded-sm px-1 text-[10px]" style={{ background: owned ? VARIANT_COLORS[v] : "rgba(255,255,255,0.06)", color: owned ? "#111" : "#666" }}>
                       {VARIANT_LABELS[v]?.slice(0, 3) ?? v}
+                    </span>
+                  );
+                })}
+                {showPrism && PRISM_TIERS.filter((pt) => isPrismUnlocked(game, pt.variant) || seen.includes(pt.variant)).map((pt) => {
+                  const owned = seen.includes(pt.variant);
+                  return (
+                    <span key={pt.variant} title={pt.name} className="rounded-sm px-1 text-[10px] font-semibold" style={{ background: owned ? VARIANT_COLORS[pt.variant] : "rgba(255,255,255,0.06)", color: owned ? "#111" : "#666", border: `1px solid ${VARIANT_COLORS[pt.variant]}66` }}>
+                      {pt.name.slice(0, 3)}
                     </span>
                   );
                 })}
@@ -2545,7 +2657,7 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
         })}
       </Card>
       <Card title="Iconics">
-        <p className="text-xs text-mute">Each Iconic earns 15% of your combined non-Iconic floor income (50K/s min), gives an Always-On Passive when owned, and upgrades to Companion Overdrive when equipped.</p>
+        <p className="text-xs text-mute">Each Iconic earns 15% of your combined non-Iconic floor income, gives an Always-On Passive when owned, and upgrades to Companion Overdrive when equipped.</p>
         {ICONIC_DROIDS.map((d) => {
           const owned = ownsIconic(game, d.name);
           const onFloor = hasIconicPassive(game, d.name);
@@ -2599,7 +2711,9 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
             {list.map((d) => {
               const key = `${d.type}:${d.name}`;
               const seen = game.seen[key] ?? [];
-              const complete = new Set(seen.filter((v) => v >= 1 && v <= 7)).size >= 7;
+              const baseCount = new Set(seen.filter((v) => v >= 1 && v <= 7)).size;
+              const complete = baseCount >= 7;
+              const showPrism = prismTierOf(game) > 0 || seen.some((v) => v >= 8);
               return (
                 <div key={d.name} className="py-1 text-sm">
                   <div className="flex justify-between items-center">
@@ -2607,12 +2721,12 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
                     {complete ? (
                       <span className="rounded-full bg-brass px-1.5 py-0.5 text-[10px] font-bold text-ink">7/7 ★</span>
                     ) : (
-                      <span className="text-xs text-mute">{seen.length}/7</span>
+                      <span className="text-xs text-mute">{baseCount}/7</span>
                     )}
                   </div>
-                  <div className="mt-1 flex gap-1">
+                  <div className="mt-1 flex flex-wrap gap-1">
                     {[1, 2, 3, 4, 5, 6, 7].map((v) => {
-                      const owned = seen.includes(v as 1 | 2 | 3 | 4 | 5 | 6 | 7);
+                      const owned = seen.includes(v);
                       return (
                         <span
                           key={v}
@@ -2624,6 +2738,23 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
                           }}
                         >
                           {VARIANT_LABELS[v]?.slice(0, 3) ?? v}
+                        </span>
+                      );
+                    })}
+                    {showPrism && PRISM_TIERS.filter((pt) => isPrismUnlocked(game, pt.variant) || seen.includes(pt.variant)).map((pt) => {
+                      const owned = seen.includes(pt.variant);
+                      return (
+                        <span
+                          key={pt.variant}
+                          title={pt.name}
+                          className="rounded-sm px-1 text-[10px] font-semibold"
+                          style={{
+                            background: owned ? VARIANT_COLORS[pt.variant] : "rgba(255,255,255,0.06)",
+                            color: owned ? "#111" : "#666",
+                            border: `1px solid ${VARIANT_COLORS[pt.variant]}66`,
+                          }}
+                        >
+                          {pt.name.slice(0, 3)}
                         </span>
                       );
                     })}

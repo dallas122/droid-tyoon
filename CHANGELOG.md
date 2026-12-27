@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.68 — 2026-12-27
+
+- **Mutated / Shiny chance raised to 0.05%:** Station and fusion build completions now have a `0.05%` (1 in 2,000) chance to produce a prismatic **Mutated** variant (`2×` base income).
+- **Pure 15% Iconic income:** Removed the `50,000/s` flat floor on Iconic droids — each Iconic now earns purely `15%` of combined non-Iconic floor base income (`×2` if mutated).
+- **Unlockable Prism variants (Solar → Nova → Radiant):** Added three sequential Prism tiers that start inactive and unlock in the Shard Shop for set credit costs:
+  - **Solar Prism (v8):** `5,000,000` credits · `×750` base income.
+  - **Nova Prism (v9):** `50,000,000` credits · `×1,850` base income.
+  - **Radiant Prism (v10):** `500,000,000` credits · `×4,500` base income.
+  - Inactive Prism tiers cannot spawn on the belt, be pulled in Belt Pull, or be reached via chip upgrades/fusion; once unlocked they activate across belt spawns, Belt Pull, chip upgrades, fusion, and Index badges.
+
 ## 1.0.67 — 2026-12-27
 
 - **Index Collection Book bonuses:** Each droid entry with all 7/7 variants collected grants `+1%` credits and `+0.5%` build speed, with a live Collection Book summary card and `7/7 ★` badges in the Index tab.

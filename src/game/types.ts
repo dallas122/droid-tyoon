@@ -1,5 +1,5 @@
 export type TypeId = "battle" | "astro" | "building";
-export type Variant = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type Variant = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "iconic";
 
 export type Droid = {
@@ -114,6 +114,8 @@ export type GameState = {
   /** v1.0.65 Tap Overdrive progress (0..99 manual taps) and remaining active seconds (0..15). */
   overdriveTaps?: number;
   overdriveLeft?: number;
+  /** v1.0.68 Unlockable Prism variant tier: 0 = inactive, 1 = Solar Prism (v8), 2 = Nova Prism (v9), 3 = Radiant Prism (v10). */
+  prismTier?: 0 | 1 | 2 | 3;
 };
 
 export type MissionNotice = {

@@ -22,7 +22,7 @@ export const TYPES: Record<TypeId, { name: string }> = {
   building: { name: "Worker" },
 };
 
-export const VARIANT_LABELS = ["", "Default", "Quartz", "Gold", "Sapphire", "Diamond", "Rainbow", "Obsidian"];
+export const VARIANT_LABELS = ["", "Default", "Quartz", "Gold", "Sapphire", "Diamond", "Rainbow", "Obsidian", "Solar Prism", "Nova Prism", "Radiant Prism"];
 
 export const VARIANT_MULTIPLIER: Record<number, number> = {
   1: 1.0,
@@ -32,6 +32,9 @@ export const VARIANT_MULTIPLIER: Record<number, number> = {
   5: 6.5,
   6: 10.0,
   7: 16.0,
+  8: 26.0,
+  9: 42.0,
+  10: 68.0,
 };
 
 export const VARIANT_INCOME: Record<number, number> = {
@@ -42,6 +45,9 @@ export const VARIANT_INCOME: Record<number, number> = {
   5: 50,
   6: 120,
   7: 300,
+  8: 750,
+  9: 1850,
+  10: 4500,
 };
 
 export function variantMult(v: number): number {

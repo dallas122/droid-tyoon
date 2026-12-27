@@ -4,9 +4,18 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.0.67";
+export const CURRENT_VERSION = "1.0.68";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.0.68",
+    date: "Dec 27, 2026",
+    highlights: [
+      "Mutated / Shiny build chance raised to 0.05% (1 in 2,000) on station and fusion build completions.",
+      "Iconic droid income is now purely 15% of combined non-Iconic floor base income (removed the 50,000/s flat floor).",
+      "Added unlockable Prism variants in the Shard Shop: start inactive and unlock in order — Solar Prism (5M credits, ×750), Nova Prism (50M credits, ×1,850), and Radiant Prism (500M credits, ×4,500) — enabling them on the belt, in Belt Pull, chip upgrades, fusion, and Index.",
+    ],
+  },
   {
     version: "1.0.67",
     date: "Dec 27, 2026",
