@@ -49,8 +49,8 @@ export type GameState = {
   droids: Droid[];
   storage: StoredDroid[];
   shop: { offers: ShopOffer[]; nextRefresh: number; iconic?: ShopOffer | null; iconicUntil?: number; dropped?: number };
-  builds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; section: "battle" | "astro" | "building" }[];
-  fusionBuilds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number }[];
+  builds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; section: "battle" | "astro" | "building"; iconic?: boolean; boost?: string }[];
+  fusionBuilds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; iconic?: boolean; boost?: string }[];
   rebirthNeed: { name: string; variant: number }[];
   upgrades: { tap: number; money: number; shop: number; slots: number; fusionSlots: number };
   unlockedRecipes?: string[];
@@ -109,6 +109,9 @@ export type GameState = {
   rebirthAlerts?: boolean;
   /** Counter used when minting wire voucher ids. */
   vouchersMinted?: number;
+  /** v1.0.65 Tap Overdrive progress (0..99 manual taps) and remaining active seconds (0..15). */
+  overdriveTaps?: number;
+  overdriveLeft?: number;
 };
 
 export type MissionNotice = {

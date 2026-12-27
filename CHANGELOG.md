@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.65 (2026-12-27)
+- **One copy of each Iconic:** Players can now own at most one copy of each Iconic across the floor, storage, and active builds. Fixed finished Iconic builds dropping their `iconic` flag and trait, blocked buying back or pulling an Iconic you already hold, and restored missing Iconic flags on existing saves.
+- **1% rebirth droid spawn:** Lowered the rebirth-needed belt spawn chance to a flat 1% (`REBIRTH_DROID_SPAWN_CHANCE = 0.01`).
+- **Daily mission quest fixed:** Ensured both minigame missions and legacy jobs always increment and settle the "Finish 2 missions" daily quest (including offline completions and safe guards around feedback/shards).
+- **Steeper normal rebirth credit gate:** Kept rebirths 0–3 smooth (`1,100` to `7,309`) and scaled credits ×5 per loop past rebirth 3 (`50k` at r4, `250k` at r5, `1.25M` at r6, `6.25M` at r7, `31.25M` at r8) so credits matter on every loop.
+- **Tap Overdrive bar:** Added a Tap Overdrive meter on the TAP button—100 manual taps trigger 15 seconds of 2× build speed (stations & fusion) and 2× tap power.
+- **Preserved:** All v1.0.54–v1.0.64 fixes and features, and save compatibility.
+
 ## v1.0.64 (2026-12-26)
 - **Iconic flat income & mission payouts:** Iconic droids now earn a set flat 50,000 credits/sec (100,000/s with the double-credits trait) instead of scaling by variant. Mission credit payouts are 5x higher (`MISSION_PAYOUT_MULT = 5`) and chip drops are 2x higher (`MISSION_CHIP_MULT = 2`).
 - **Slower build timers:** Build times are ~2.2x longer than v1.0.63 (default variant: ~6.6 min common, 18.7 min uncommon, 49.5 min rare, 115 min epic, 231 min legendary, 148 min iconic), scaling up with variant. Running builds keep their saved timers.

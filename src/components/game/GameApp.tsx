@@ -5,7 +5,7 @@ import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity
 import {
   buyOffer, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, UPGRADE_PITY_LIMIT, dismissMissionNotice, chipCost, chipRange, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, beltPull, beltPullCost, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, superRebirthPreview, SUPER_REBIRTH_CREDITS, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, UPGRADE_PITY_LIMIT, dismissMissionNotice, chipCost, chipRange, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, beltPull, beltPullCost, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, superRebirthPreview, SUPER_REBIRTH_CREDITS, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus, ownsIconic, ownedIconicCount, OVERDRIVE_TAPS, OVERDRIVE_SECONDS, overdriveActive,
   droidBaseIncome, ICONIC_CREDITS_PER_SEC, INSTANT_FINISH_SHARDS, MISSION_PAYOUT_MULT, MISSION_CHIP_MULT, missionShardChance,
   tapLevelCost, tapLevelBulkCost, tapLevelMaxCount, droidUpgradePity,
 } from "@/game/sim";
@@ -526,21 +526,47 @@ export function GameApp() {
         <div style={{ display: tab === "shards" ? "block" : "none" }}><ShardShop game={game} active={tab === "shards"} /></div>
         <div style={{ display: tab === "index" ? "block" : "none" }}><Index game={game} active={tab === "index"} /></div>
       </main>
-      <button
-        type="button"
-        onPointerDown={(e) => {
-          if (!game.multiTap && !e.isPrimary) return;
-          e.preventDefault();
-          if (navigator.vibrate) navigator.vibrate(18);
-          unlockAudio();
-          playSfx("tap");
-          commit(tapAction(getGame()));
-        }}
-        className="fixed left-4 right-4 z-50 rounded-full bg-gradient-to-r from-brass to-steel py-5 text-lg font-bold text-ink shadow-lg active:scale-95 active:shadow-[0_0_24px_#7ee0ff]"
-        style={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))", animation: "tapGlow 2.4s ease-in-out infinite", touchAction: "none" }}
-      >
-        {(game.autoTapUntil ?? 0) > Date.now() ? `AUTO ${Math.ceil(((game.autoTapUntil ?? 0) - Date.now()) / 1000)}s` : game.multiTap ? "TAP · multi" : "TAP"}
-      </button>
+      {(() => {
+        const odOn = overdriveActive(game);
+        const odLeft = Math.max(0, game.overdriveLeft ?? 0);
+        const odTaps = Math.max(0, Math.min(OVERDRIVE_TAPS, game.overdriveTaps ?? 0));
+        const odPct = odOn ? Math.min(100, (odLeft / OVERDRIVE_SECONDS) * 100) : Math.min(100, (odTaps / OVERDRIVE_TAPS) * 100);
+        const tapLabel = odOn
+          ? `OVERDRIVE 2× · ${Math.ceil(odLeft)}s`
+          : (game.autoTapUntil ?? 0) > Date.now()
+            ? `AUTO ${Math.ceil(((game.autoTapUntil ?? 0) - Date.now()) / 1000)}s`
+            : game.multiTap ? "TAP · multi" : "TAP";
+        return (
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              if (!game.multiTap && !e.isPrimary) return;
+              e.preventDefault();
+              if (navigator.vibrate) navigator.vibrate(18);
+              unlockAudio();
+              playSfx("tap");
+              commit(tapAction(getGame()));
+            }}
+            className={`fixed left-4 right-4 z-50 overflow-hidden rounded-full py-3.5 text-lg font-bold text-ink shadow-lg active:scale-95 active:shadow-[0_0_24px_#7ee0ff] ${odOn ? "bg-gradient-to-r from-amber-300 via-yellow-200 to-cyan-300 ring-2 ring-amber-300/90" : "bg-gradient-to-r from-brass to-steel"}`}
+            style={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))", animation: "tapGlow 2.4s ease-in-out infinite", touchAction: "none" }}
+          >
+            <div className="flex flex-col items-center gap-1 px-4">
+              <span className="leading-tight">{tapLabel}</span>
+              <div className="flex w-full max-w-[220px] items-center gap-2">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/25">
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-100 ${odOn ? "bg-ink" : "bg-ink/75"}`}
+                    style={{ width: `${odPct}%` }}
+                  />
+                </div>
+                <span className="text-[10px] font-semibold leading-none text-ink/80">
+                  {odOn ? "2× BUILD & TAP" : `OD ${odTaps}/${OVERDRIVE_TAPS}`}
+                </span>
+              </div>
+            </div>
+          </button>
+        );
+      })()}
       <nav className="fixed bottom-0 left-0 right-0 flex gap-1 border-t border-line/60 bg-panel/95 px-2 pt-2 backdrop-blur" style={{ paddingBottom: "calc(0.4rem + env(safe-area-inset-bottom))" }}>
         {(() => {
           const slots = Math.min(3, game.upgrades.slots ?? 1);
@@ -668,7 +694,7 @@ function Gacha({ game }: { game: GameState }) {
     const { state, pulls } = iconicPull(getGame());
     finish(pulls, state);
   };
-  const ownedIconics = ICONIC_DROIDS.filter((d) => game.droids.some((x) => x.name === d.name && x.iconic) || game.storage.some((x) => x.name === d.name && x.iconic)).length;
+  const ownedIconics = ownedIconicCount(game);
   const current = results[shown];
   return (
     <div className="flex flex-col gap-3">
@@ -2222,7 +2248,7 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
       </Card>
       <Card title="Iconics">
         {ICONIC_DROIDS.map((d) => {
-          const owned = game.droids.some((x) => x.name === d.name && x.iconic) || game.storage.some((x) => x.name === d.name && x.iconic);
+          const owned = ownsIconic(game, d.name);
           const unlocked = (game.ownedIconics ?? []).includes(d.name) || (game.seen[`${d.type}:${d.name}`] ?? []).length > 0;
           const cost = Math.floor((d.price || 200000) * 4);
           return (
