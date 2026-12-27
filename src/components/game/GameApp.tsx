@@ -14,13 +14,19 @@ import {
   indexCollectionBonus, droidEffectiveBaseIncome, upgradePityLimit, upgradeSuccessChance,
   effectiveFusionSlots, beltScrollSpeedPxPerSec, missionRewardMult, missionShardDropMult,
   hasIconicOverdrive, hasIconicPassive,
+  COSMETIC_PULL_COST, COSMETIC_PULL_ODDS, cosmeticPull, equipCosmetic,
 } from "@/game/sim";
+import {
+  COSMETIC_SLOTS, PULLABLE_COSMETICS,
+  cosmeticsBySlot, findCosmetic, normalizeUnlockedCosmetics, normalizeEquippedCosmetics,
+  type CosmeticDef,
+} from "@/game/cosmetics";
 import { PATCH_NOTES, CURRENT_VERSION } from "@/game/patchNotes";
 import { commit, getGame, hardReset, subscribe } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
 import { createRebirthBanner, rebirthBannerPing, rebirthBannerDismiss, REBIRTH_BANNER_MS, type RebirthBannerState } from "@/game/rebirthBanner";
 import { unlockAudio, playSfx, getAudioSettings, setSfxVolume, setMusicVolume } from "@/game/sound";
-import type { GameState, TypeId, Rarity, StoredDroid, Variant, Droid, VariantBoostEvent } from "@/game/types";
+import type { GameState, TypeId, Rarity, StoredDroid, Variant, Droid, VariantBoostEvent, CosmeticSlot, CosmeticRarity } from "@/game/types";
 
 const VARIANT_COLORS: Record<number, string> = {
   1: "#6b7280",
@@ -238,6 +244,7 @@ export function GameApp() {
   const [toast, setToast] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [patchNotesOpen, setPatchNotesOpen] = useState(false);
+  const [cosmeticsOpen, setCosmeticsOpen] = useState(false);
   const [wheel, setWheel] = useState<{ id: string; name: string; success: boolean; at: number } | null>(null);
 
   useEffect(() => {
@@ -304,10 +311,22 @@ export function GameApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noticeKey]);
 
+  const equippedCosmetics = normalizeEquippedCosmetics(game?.equippedCosmetics, game?.unlockedCosmetics);
+  useEffect(() => {
+    document.documentElement.dataset.theme = equippedCosmetics.theme;
+  }, [equippedCosmetics.theme]);
+
   if (!game) return <div className="flex h-dvh items-center justify-center bg-ink text-paper">Loading...</div>;
 
   return (
-    <div className="fixed inset-0 flex flex-col overflow-hidden bg-ink text-paper" style={{ touchAction: tab === "shop" && marketMode === "shop" ? "none" : "auto", overscrollBehavior: "none" }}>
+    <div
+      className="app-root fixed inset-0 flex flex-col overflow-hidden bg-ink text-paper"
+      data-theme={equippedCosmetics.theme}
+      data-belt-skin={equippedCosmetics.belt}
+      data-card-frame={equippedCosmetics.frame}
+      data-tap-fx={equippedCosmetics.tap}
+      style={{ touchAction: tab === "shop" && marketMode === "shop" ? "none" : "auto", overscrollBehavior: "none" }}
+    >
       <header className="relative z-50 border-b border-line/60 bg-ink/90 px-2 py-2 backdrop-blur" style={{ paddingTop: "calc(0.4rem + env(safe-area-inset-top))" }}>
         <div className="flex items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-2 font-display text-base">
@@ -389,6 +408,13 @@ export function GameApp() {
           </label>
           <button
             type="button"
+            className="mb-2 w-full rounded-sm border border-steel/40 bg-raised px-3 py-2 text-sm font-semibold text-steel"
+            onClick={() => { setCosmeticsOpen(true); setMenu(false); }}
+          >
+            ✦ Themes &amp; Cosmetics
+          </button>
+          <button
+            type="button"
             className="mb-2 w-full rounded-sm bg-raised px-3 py-2 text-sm font-semibold text-brass"
             onClick={() => { setPatchNotesOpen(true); setMenu(false); }}
           >
@@ -428,6 +454,9 @@ export function GameApp() {
           </button>
           </div>
         </div>
+      )}
+      {cosmeticsOpen && (
+        <CosmeticsModal game={game} onClose={() => setCosmeticsOpen(false)} />
       )}
       {patchNotesOpen && (
         <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4" onClick={() => setPatchNotesOpen(false)}>
@@ -649,8 +678,8 @@ export function GameApp() {
       >
         <div className="min-h-0 flex-1 overflow-hidden" style={{ display: tab === "work" ? "flex" : "none" }}><WorkHub game={game} mode={workMode} onMode={setWorkMode} active={tab === "work"} /></div>
         <div style={{ display: tab === "droids" ? "block" : "none" }}><Droids game={game} active={tab === "droids"} openDroidReq={openDroidReq} /></div>
-        <div className="min-h-0 flex-1 overflow-hidden overscroll-none" style={{ display: tab === "shop" ? "flex" : "none", touchAction: marketMode === "shop" ? "none" : "auto" }}><MarketHub game={game} mode={marketMode} onMode={setMarketMode} active={tab === "shop"} /></div>
-        <div style={{ display: tab === "shards" ? "block" : "none" }}><ShardShop game={game} active={tab === "shards"} /></div>
+        <div className="min-h-0 flex-1 overflow-hidden overscroll-none" style={{ display: tab === "shop" ? "flex" : "none", touchAction: marketMode === "shop" ? "none" : "auto" }}><MarketHub game={game} mode={marketMode} onMode={setMarketMode} active={tab === "shop"} onOpenCosmetics={() => setCosmeticsOpen(true)} /></div>
+        <div style={{ display: tab === "shards" ? "block" : "none" }}><ShardShop game={game} active={tab === "shards"} onOpenCosmetics={() => setCosmeticsOpen(true)} /></div>
         <div style={{ display: tab === "index" ? "block" : "none" }}><Index game={game} active={tab === "index"} /></div>
       </main>
       {(() => {
@@ -674,7 +703,7 @@ export function GameApp() {
               playSfx("tap");
               commit(tapAction(getGame()));
             }}
-            className={`fixed left-4 right-4 z-50 overflow-hidden rounded-full py-3.5 text-lg font-bold text-ink shadow-lg active:scale-95 active:shadow-[0_0_24px_#7ee0ff] ${odOn ? "bg-gradient-to-r from-amber-300 via-yellow-200 to-cyan-300 ring-2 ring-amber-300/90" : "bg-gradient-to-r from-brass to-steel"}`}
+            className={`tap-btn fixed left-4 right-4 z-50 overflow-hidden rounded-full py-3.5 text-lg font-bold text-ink shadow-lg active:scale-95 active:shadow-[0_0_24px_#7ee0ff] ${odOn ? "bg-gradient-to-r from-amber-300 via-yellow-200 to-cyan-300 ring-2 ring-amber-300/90" : "bg-gradient-to-r from-brass to-steel"}`}
             style={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))", animation: "tapGlow 2.4s ease-in-out infinite", touchAction: "none" }}
           >
             <div className="flex flex-col items-center gap-1 px-4">
@@ -738,7 +767,7 @@ export function GameApp() {
   );
 }
 
-const MarketHub = React.memo(function MarketHub({ game, mode, onMode, active }: { game: GameState; mode: "shop" | "pull"; onMode: (m: "shop" | "pull") => void; active: boolean }) {
+const MarketHub = React.memo(function MarketHub({ game, mode, onMode, active, onOpenCosmetics }: { game: GameState; mode: "shop" | "pull"; onMode: (m: "shop" | "pull") => void; active: boolean; onOpenCosmetics: () => void }) {
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
       <div className="mb-2 flex shrink-0 gap-2">
@@ -746,13 +775,116 @@ const MarketHub = React.memo(function MarketHub({ game, mode, onMode, active }: 
         <button type="button" className={`flex-1 rounded-full py-2 text-sm font-semibold ${mode === "pull" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => onMode("pull")}>Pull</button>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden" style={{ display: mode === "shop" ? "flex" : "none" }}><Shop game={game} active={active && mode === "shop"} /></div>
-      <div className="min-h-0 flex-1 overflow-y-auto" style={{ display: mode === "pull" ? "block" : "none" }}><Gacha game={game} /></div>
+      <div className="min-h-0 flex-1 overflow-y-auto" style={{ display: mode === "pull" ? "block" : "none" }}><Gacha game={game} onOpenCosmetics={onOpenCosmetics} /></div>
     </div>
   );
 }, skipHiddenTab);
 
-function Gacha({ game }: { game: GameState }) {
+const COSMETIC_RARITY_STYLE: Record<CosmeticRarity, string> = {
+  starter: "bg-raised text-mute border-line/70",
+  rare: "bg-sky-400/20 text-sky-300 border-sky-400/50",
+  epic: "bg-violet/20 text-violet border-violet/50",
+  legendary: "bg-brass/20 text-brass border-brass/60",
+};
+
+const COSMETIC_SLOT_LABEL: Record<CosmeticSlot, string> = {
+  theme: "Theme",
+  belt: "Belt Skin",
+  frame: "Card Frame",
+  tap: "Tap Effect",
+};
+
+function CosmeticsModal({ game, onClose }: { game: GameState; onClose: () => void }) {
+  const [slot, setSlot] = useState<CosmeticSlot>("theme");
+  const unlocked = new Set(normalizeUnlockedCosmetics(game.unlockedCosmetics));
+  const equipped = normalizeEquippedCosmetics(game.equippedCosmetics, game.unlockedCosmetics);
+  const pullableOwned = PULLABLE_COSMETICS.filter((c) => unlocked.has(c.id)).length;
+  const items = cosmeticsBySlot(slot);
+
+  return (
+    <div className="fixed inset-0 z-[88] flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label="Themes and Cosmetics" onClick={onClose}>
+      <div className="flex max-h-[84dvh] w-full max-w-md flex-col rounded-xl border border-line bg-panel p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div>
+            <p className="text-lg font-semibold text-brass">Themes &amp; Cosmetics</p>
+            <p className="text-xs text-mute">
+              Rare unlocks: {pullableOwned} / {PULLABLE_COSMETICS.length} · Kept across Rebirth &amp; Super Rebirth
+            </p>
+          </div>
+          <button type="button" className="rounded-full bg-raised px-3 py-1 text-xs font-semibold" onClick={onClose}>
+            Close
+          </button>
+        </div>
+        <div className="mb-3 grid grid-cols-4 gap-1">
+          {COSMETIC_SLOTS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className={`rounded-full py-1.5 text-[11px] font-semibold ${slot === s.id ? "bg-steel text-ink" : "bg-raised text-mute"}`}
+              onClick={() => setSlot(s.id)}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
+          {items.map((item) => {
+            const isUnlocked = unlocked.has(item.id);
+            const isEquipped = equipped[item.slot] === item.id;
+            return (
+              <div
+                key={item.id}
+                className={`rounded-lg border p-3 ${isEquipped ? "border-brass/80 bg-raised" : "border-line/60 bg-raised/60"} ${!isUnlocked ? "opacity-75" : ""}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="flex shrink-0 items-center gap-1 rounded-md border border-line/70 bg-ink/70 p-1">
+                      {item.swatches.map((hex, i) => (
+                        <span key={i} className="h-4 w-4 rounded-sm border border-white/15" style={{ background: hex }} />
+                      ))}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-semibold text-paper">{item.name}</span>
+                        <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold capitalize ${COSMETIC_RARITY_STYLE[item.rarity]}`}>
+                          {item.rarity}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-mute">{item.description}</p>
+                    </div>
+                  </div>
+                  <div className="shrink-0">
+                    {isUnlocked ? (
+                      <button
+                        type="button"
+                        disabled={isEquipped}
+                        onClick={() => {
+                          playSfx("ui");
+                          commit(equipCosmetic(getGame(), item.id));
+                        }}
+                        className={`rounded-full px-3 py-1.5 text-xs font-bold ${isEquipped ? "bg-brass text-ink" : "bg-steel text-ink"}`}
+                      >
+                        {isEquipped ? "Equipped" : "Equip"}
+                      </button>
+                    ) : (
+                      <span className="inline-block rounded-full border border-line/70 bg-ink/70 px-2.5 py-1 text-[10px] font-semibold text-faint">
+                        Locked · Pull
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: () => void }) {
   const [confirmIconic, setConfirmIconic] = useState(false);
+  const [confirmCosmetic, setConfirmCosmetic] = useState(false);
   const [results, setResults] = useState<StoredDroid[]>([]);
   const [reel, setReel] = useState<StoredDroid[]>([]);
   const [spinning, setSpinning] = useState(false);
@@ -838,6 +970,75 @@ function Gacha({ game }: { game: GameState }) {
           {ownedIconics >= ICONIC_DROIDS.length ? "All iconics owned" : `Pull iconic · ${ICONIC_PULL_COST} shards`}
         </button>
       </Card>
+      {(() => {
+        const unlockedSet = new Set(normalizeUnlockedCosmetics(game.unlockedCosmetics));
+        const equipped = normalizeEquippedCosmetics(game.equippedCosmetics, game.unlockedCosmetics);
+        const pullableUnlocked = PULLABLE_COSMETICS.filter((c) => unlockedSet.has(c.id)).length;
+        const allCosmeticsOwned = pullableUnlocked >= PULLABLE_COSMETICS.length;
+        const lastPulled: CosmeticDef | undefined = game.lastCosmeticPull ? findCosmetic(game.lastCosmeticPull.id) : undefined;
+        const lastIsEquipped = lastPulled ? equipped[lastPulled.slot] === lastPulled.id : false;
+        return (
+          <Card title="Cosmetic Pull">
+            <p className="text-xs text-mute">
+              Rare themes, belt skins, droid card frames &amp; tap styles. Rare {Math.round(COSMETIC_PULL_ODDS.rare * 100)}% · Epic {Math.round(COSMETIC_PULL_ODDS.epic * 100)}% · Legendary {Math.round(COSMETIC_PULL_ODDS.legendary * 100)}%.
+            </p>
+            <p className="text-[11px] text-steel">
+              No duplicates — always unlocks a new item · {pullableUnlocked} / {PULLABLE_COSMETICS.length} unlocked
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={allCosmeticsOwned || game.shards < COSMETIC_PULL_COST}
+                className="flex-1 rounded-full bg-gradient-to-r from-steel to-violet py-3 text-sm font-bold text-ink disabled:opacity-40"
+                onClick={() => setConfirmCosmetic(true)}
+              >
+                {allCosmeticsOwned ? "All Cosmetics Unlocked" : `Cosmetic Pull · ${COSMETIC_PULL_COST} Shards`}
+              </button>
+              <button
+                type="button"
+                className="rounded-full border border-line bg-raised px-3.5 py-3 text-xs font-semibold text-paper"
+                onClick={onOpenCosmetics}
+              >
+                Wardrobe
+              </button>
+            </div>
+            {lastPulled && (
+              <div className="mt-1 rounded-lg border border-brass/50 bg-raised/90 p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-1 rounded-md border border-line/70 bg-ink/70 p-1">
+                      {lastPulled.swatches.map((hex, i) => (
+                        <span key={i} className="h-3.5 w-3.5 rounded-sm border border-white/15" style={{ background: hex }} />
+                      ))}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-semibold text-paper">{lastPulled.name}</span>
+                        <span className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold capitalize ${COSMETIC_RARITY_STYLE[lastPulled.rarity]}`}>
+                          {lastPulled.rarity}
+                        </span>
+                        <span className="text-[10px] text-faint">{COSMETIC_SLOT_LABEL[lastPulled.slot]}</span>
+                      </div>
+                      <p className="truncate text-[11px] text-mute">{lastPulled.description}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={lastIsEquipped}
+                    onClick={() => {
+                      playSfx("ui");
+                      commit(equipCosmetic(getGame(), lastPulled.id));
+                    }}
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${lastIsEquipped ? "bg-brass text-ink" : "bg-steel text-ink"}`}
+                  >
+                    {lastIsEquipped ? "Equipped" : "Equip Now"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </Card>
+        );
+      })()}
       {game.storage.length >= 100 && <p className="text-xs text-rust">Storage full. Build or scrap droids first.</p>}
       {results.length > 0 && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4">
@@ -867,6 +1068,33 @@ function Gacha({ game }: { game: GameState }) {
               {!spinning && (
                 <button type="button" className="flex-1 rounded-full bg-brass py-3 font-bold text-ink" onClick={() => setResults([])}>Close</button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+    {confirmCosmetic && (
+        <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/70 p-6" role="dialog" aria-modal="true" aria-label="Confirm cosmetic pull">
+          <div className="w-full max-w-sm rounded-xl bg-panel p-6 text-center">
+            <p className="text-lg font-semibold text-brass">Spend {COSMETIC_PULL_COST} shards on Cosmetic Pull?</p>
+            <p className="mt-2 text-sm text-mute">
+              Unlocks a guaranteed new Rare (60%), Epic (28%), or Legendary (12%) theme or cosmetic. You have {game.shards} shards.
+            </p>
+            <div className="mt-5 flex gap-2">
+              <button type="button" className="flex-1 rounded-full bg-raised py-3 text-sm font-semibold" onClick={() => setConfirmCosmetic(false)}>Cancel</button>
+              <button
+                type="button"
+                className="flex-1 rounded-full bg-brass py-3 text-sm font-bold text-ink"
+                onClick={() => {
+                  setConfirmCosmetic(false);
+                  const res = cosmeticPull(getGame());
+                  if (res.item) {
+                    playSfx("buy");
+                    commit(res.state);
+                  }
+                }}
+              >
+                Confirm
+              </button>
             </div>
           </div>
         </div>
@@ -1872,7 +2100,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                 <button
                   key={d.id}
                   type="button"
-                  className={`relative flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px] ${isMutated ? "mutated-card " : isInactivePrism ? "prism-inactive " : prismCardClass(d.variant)}${isRebirthNeeded(game, d.name, d.variant) ? "ring-2 ring-brass" : ""}`}
+                  className={`droid-card relative flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px] ${isMutated ? "mutated-card " : isInactivePrism ? "prism-inactive " : prismCardClass(d.variant)}${isRebirthNeeded(game, d.name, d.variant) ? "ring-2 ring-brass" : ""}`}
                   style={{
                     background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`,
                     border: `3px solid ${isInactivePrism ? "#cbd5e1" : (VARIANT_COLORS[d.variant] ?? "#6b7280")}`,
@@ -2094,7 +2322,7 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
         <p className="mb-1 shrink-0 text-[11px] text-mute">Next variant boost event in {formatTime(game.variantBoostCooldown)} · or buy one in Shard Shop</p>
       ) : null}
       {game.storage.length >= 100 && <p className="text-xs text-rust">Storage full. Build or scrap droids first.</p>}
-      <div ref={beltRef} className="relative min-h-[320px] flex-1 overflow-hidden rounded-xl border border-line/70 bg-panel/80">
+      <div ref={beltRef} className="belt-track relative min-h-[320px] flex-1 overflow-hidden rounded-xl border border-line/70 bg-panel/80">
         {offers.map((offer, i) => {
           const top = i * ITEM_H - y;
           if (top < -ITEM_H || top > (beltH || 480)) return null;
@@ -2133,7 +2361,7 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
   );
 }
 
-const ShardShop = React.memo(function ShardShop({ game }: { game: GameState; active: boolean }) {
+const ShardShop = React.memo(function ShardShop({ game, onOpenCosmetics }: { game: GameState; active: boolean; onOpenCosmetics: () => void }) {
   const fusionSlots = game.upgrades.fusionSlots ?? 1;
   const fusionCost = fusionSlots === 1 ? 300 : 500;
   const critCost = Math.floor(25 * Math.pow(1.45, game.critLevel ?? 0));
@@ -2163,7 +2391,16 @@ const ShardShop = React.memo(function ShardShop({ game }: { game: GameState; act
   const tapBulkCost = tapLevelBulkCost(game.tapLevel, tapCount);
   return (
     <Card title="Shard Shop">
-      <p className="text-sm text-mute">{game.shards} shards</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-mute">{game.shards} shards</p>
+        <button
+          type="button"
+          className="rounded-full border border-steel/50 bg-raised px-3 py-1 text-xs font-semibold text-steel"
+          onClick={onOpenCosmetics}
+        >
+          ✦ Themes &amp; Cosmetics
+        </button>
+      </div>
       {need && <p className="text-sm text-rust">{need}</p>}
       <div className="flex flex-col gap-2">
         <Button onClick={() => tryBuy(15, () => commit(buyShardPack(getGame(), "credits_s")), "shards", "Credit pack")}>

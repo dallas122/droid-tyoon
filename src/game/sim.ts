@@ -1,6 +1,15 @@
 import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid, MiniGame, MissionNotice, DailyQuest, VariantBoostTarget } from "./types";
 import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, rarityBuildTime, variantMult, variantIncome, rarityIncome, VARIANT_LABELS, VARIANT_INCOME, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
 import { CURRENT_VERSION } from "./patchNotes";
+import {
+  PULLABLE_COSMETICS,
+  STARTER_COSMETIC_IDS,
+  DEFAULT_EQUIPPED_COSMETICS,
+  findCosmetic,
+  normalizeUnlockedCosmetics,
+  normalizeEquippedCosmetics,
+  type CosmeticDef,
+} from "./cosmetics";
 
 export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company = "Droid Tycoon"): GameState {
   const s: GameState = {
@@ -65,6 +74,9 @@ export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company 
     eventCooldown: 600 + Math.floor(Math.random() * 300),
     variantBoost: null,
     variantBoostCooldown: VARIANT_BOOST_MIN_COOLDOWN + Math.floor(Math.random() * (VARIANT_BOOST_MAX_COOLDOWN - VARIANT_BOOST_MIN_COOLDOWN + 1)),
+    unlockedCosmetics: [...STARTER_COSMETIC_IDS],
+    equippedCosmetics: { ...DEFAULT_EQUIPPED_COSMETICS },
+    lastCosmeticPull: null,
     gachaPity: 0,
     upgradePity: 0,
     missionNotices: [],
@@ -118,6 +130,12 @@ function noteSpend(s: GameState, amount: number) {
   if (amount > 0) bumpStat(s, "creditsSpent", amount);
 }
 
+export function normalizeCosmetics(s: GameState) {
+  s.unlockedCosmetics = normalizeUnlockedCosmetics(s.unlockedCosmetics);
+  s.equippedCosmetics = normalizeEquippedCosmetics(s.equippedCosmetics, s.unlockedCosmetics);
+  if (s.lastCosmeticPull === undefined) s.lastCosmeticPull = null;
+}
+
 function ensureMeta(s: GameState) {
   normalizeStats(s);
   if (!Number.isFinite(s.prisms)) s.prisms = 0;
@@ -126,6 +144,7 @@ function ensureMeta(s: GameState) {
   if (!s.missionQueue) s.missionQueue = [];
   if (!s.ownedIconics) s.ownedIconics = [];
   s.companion = s.companion ?? null;
+  normalizeCosmetics(s);
 }
 
 const ICONIC_NAMES = new Set(ICONIC_DROIDS.map((d) => d.name));
@@ -1210,6 +1229,51 @@ export function iconicPull(prev: GameState): { state: GameState; pulls: StoredDr
   if (item.name && !s.ownedIconics!.includes(item.name)) s.ownedIconics!.push(item.name);
   bumpStat(s, "pulls", 1);
   return { state: s, pulls: [item] };
+}
+
+export const COSMETIC_PULL_COST = 30;
+export const COSMETIC_PULL_ODDS = { rare: 0.60, epic: 0.28, legendary: 0.12 } as const;
+
+export function equipCosmetic(prev: GameState, cosmeticId: string): GameState {
+  const def = findCosmetic(cosmeticId);
+  if (!def) return prev;
+  const unlocked = normalizeUnlockedCosmetics(prev.unlockedCosmetics);
+  if (!unlocked.includes(def.id)) return prev;
+  const s = structuredClone(prev);
+  normalizeCosmetics(s);
+  s.equippedCosmetics![def.slot] = def.id;
+  return s;
+}
+
+export function cosmeticPull(prev: GameState): { state: GameState; item: CosmeticDef | null } {
+  const unlocked = normalizeUnlockedCosmetics(prev.unlockedCosmetics);
+  const unowned = PULLABLE_COSMETICS.filter((c) => !unlocked.includes(c.id));
+  if (unowned.length === 0) return { state: prev, item: null };
+  const cost = shardCost(COSMETIC_PULL_COST);
+  if ((prev.shards ?? 0) < cost) return { state: prev, item: null };
+
+  const s = structuredClone(prev);
+  ensureMeta(s);
+  s.shards -= cost;
+
+  const r = rand(s);
+  const rolledRarity: "rare" | "epic" | "legendary" =
+    r < COSMETIC_PULL_ODDS.rare
+      ? "rare"
+      : r < COSMETIC_PULL_ODDS.rare + COSMETIC_PULL_ODDS.epic
+        ? "epic"
+        : "legendary";
+
+  const rarityPool = unowned.filter((c) => c.rarity === rolledRarity);
+  const pool = rarityPool.length > 0 ? rarityPool : unowned;
+  const item = pool[Math.floor(rand(s) * pool.length)]!;
+
+  s.unlockedCosmetics = [...new Set([...(s.unlockedCosmetics ?? []), item.id])];
+  s.lastCosmeticPull = { id: item.id, at: Date.now() };
+  bumpStat(s, "pulls", 1);
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({ text: `✦ Unlocked ${item.name} (${item.rarity})!`, amount: 0, at: Date.now() });
+  return { state: s, item };
 }
 
 export function buyIconic(prev: GameState, name: string): GameState {
@@ -2386,6 +2450,9 @@ export function reforge(prev: GameState): GameState {
   if (typeof prev.variantBoostCooldown === "number" && Number.isFinite(prev.variantBoostCooldown)) {
     s.variantBoostCooldown = prev.variantBoostCooldown;
   }
+  s.unlockedCosmetics = normalizeUnlockedCosmetics(prev.unlockedCosmetics);
+  s.equippedCosmetics = normalizeEquippedCosmetics(prev.equippedCosmetics, s.unlockedCosmetics);
+  s.lastCosmeticPull = null;
   s.companion = prev.companion ?? null;
   s.upgradePity = Math.max(0, Math.floor(prev.upgradePity ?? 0));
   if (prev.upgradePityById) s.upgradePityById = { ...prev.upgradePityById };
@@ -2433,6 +2500,9 @@ export function superRebirth(prev: GameState): GameState {
   if (typeof prev.variantBoostCooldown === "number" && Number.isFinite(prev.variantBoostCooldown)) {
     s.variantBoostCooldown = prev.variantBoostCooldown;
   }
+  s.unlockedCosmetics = normalizeUnlockedCosmetics(prev.unlockedCosmetics);
+  s.equippedCosmetics = normalizeEquippedCosmetics(prev.equippedCosmetics, s.unlockedCosmetics);
+  s.lastCosmeticPull = null;
   s.upgradePity = Math.max(0, Math.floor(prev.upgradePity ?? 0));
   restoreAchievements(s);
   return s;

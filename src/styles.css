@@ -26,6 +26,9 @@
   --motion-fast: 250ms;
   --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --bg-glow-1: #2a1f4a;
+  --bg-glow-2: #163a4a;
+  --bg-grad-end: #12182c;
   color-scheme: dark;
 }
 
@@ -41,7 +44,7 @@
     height: 100%;
     overflow: hidden;
     overscroll-behavior: none;
-    background: #0c1020;
+    background: var(--color-ink);
     color: var(--color-paper);
     -webkit-user-select: none;
     user-select: none;
@@ -55,9 +58,9 @@
   }
 
   body {
-    background-image: radial-gradient(circle at 20% 0%, #2a1f4a 0%, transparent 40%),
-      radial-gradient(circle at 90% 10%, #163a4a 0%, transparent 35%),
-      linear-gradient(#0c1020, #12182c);
+    background-image: radial-gradient(circle at 20% 0%, var(--bg-glow-1) 0%, transparent 40%),
+      radial-gradient(circle at 90% 10%, var(--bg-glow-2) 0%, transparent 35%),
+      linear-gradient(var(--color-ink), var(--bg-grad-end));
     background-attachment: fixed;
   }
 
@@ -341,4 +344,236 @@ button:not(:disabled) {
   border-color: #cbd5e1 !important;
   background-image: linear-gradient(135deg, rgba(203, 213, 225, 0.24), rgba(148, 163, 184, 0.16) 50%, rgba(125, 211, 252, 0.20)) !important;
   box-shadow: 0 0 0 1px #000, 0 0 12px rgba(148, 163, 184, 0.45), inset 0 0 10px rgba(226, 232, 240, 0.14) !important;
+}
+
+/* =========================================================
+   v1.0.72: Selectable Themes & Unlockable Cosmetics
+   ========================================================= */
+
+/* Themes */
+:root[data-theme="workshop"],
+.app-root[data-theme="workshop"] {
+  --color-ink: #0c1020;
+  --color-panel: #171d33;
+  --color-raised: #222a48;
+  --color-line: #33406a;
+  --color-paper: #f7f4ef;
+  --color-mute: #c5c2d6;
+  --color-faint: #8f8ca3;
+  --color-steel: #7ee0ff;
+  --color-brass: #ffc857;
+  --color-rust: #ff7a8a;
+  --color-violet: #b388ff;
+  --bg-glow-1: #2a1f4a;
+  --bg-glow-2: #163a4a;
+  --bg-grad-end: #12182c;
+}
+
+:root[data-theme="midnight"],
+.app-root[data-theme="midnight"] {
+  --color-ink: #070d1f;
+  --color-panel: #0f1933;
+  --color-raised: #18274a;
+  --color-line: #294170;
+  --color-paper: #eef6ff;
+  --color-mute: #b5cbe8;
+  --color-faint: #7b96bc;
+  --color-steel: #5eead4;
+  --color-brass: #38bdf8;
+  --color-rust: #fb7185;
+  --color-violet: #818cf8;
+  --bg-glow-1: #102a5c;
+  --bg-glow-2: #0c3b54;
+  --bg-grad-end: #0a142d;
+}
+
+:root[data-theme="amber-bay"],
+.app-root[data-theme="amber-bay"] {
+  --color-ink: #15100c;
+  --color-panel: #231a13;
+  --color-raised: #33251b;
+  --color-line: #573e2b;
+  --color-paper: #fbf3ea;
+  --color-mute: #d8c3ae;
+  --color-faint: #a68d76;
+  --color-steel: #fdba74;
+  --color-brass: #f59e0b;
+  --color-rust: #f87171;
+  --color-violet: #f0abfc;
+  --bg-glow-1: #45240e;
+  --bg-glow-2: #3b2a14;
+  --bg-grad-end: #1d150f;
+}
+
+:root[data-theme="neon-grid"],
+.app-root[data-theme="neon-grid"] {
+  --color-ink: #100822;
+  --color-panel: #1b0f38;
+  --color-raised: #291752;
+  --color-line: #4d2c8a;
+  --color-paper: #f9f3ff;
+  --color-mute: #d3c2ee;
+  --color-faint: #9c86c4;
+  --color-steel: #22d3ee;
+  --color-brass: #f472b6;
+  --color-rust: #fb7185;
+  --color-violet: #c084fc;
+  --bg-glow-1: #4a1259;
+  --bg-glow-2: #0e3f5c;
+  --bg-grad-end: #170b30;
+}
+
+:root[data-theme="crimson-ops"],
+.app-root[data-theme="crimson-ops"] {
+  --color-ink: #140a0e;
+  --color-panel: #221219;
+  --color-raised: #331b25;
+  --color-line: #5c2d3f;
+  --color-paper: #fdf2f4;
+  --color-mute: #d8bac2;
+  --color-faint: #a3808a;
+  --color-steel: #fda4af;
+  --color-brass: #fbbf24;
+  --color-rust: #f43f5e;
+  --color-violet: #e879f9;
+  --bg-glow-1: #4f1224;
+  --bg-glow-2: #3d2610;
+  --bg-grad-end: #1c0e14;
+}
+
+:root[data-theme="emerald-core"],
+.app-root[data-theme="emerald-core"] {
+  --color-ink: #071410;
+  --color-panel: #0f241d;
+  --color-raised: #17362c;
+  --color-line: #295c4b;
+  --color-paper: #eefcf6;
+  --color-mute: #b5dccd;
+  --color-faint: #7ba896;
+  --color-steel: #6ee7b7;
+  --color-brass: #34d399;
+  --color-rust: #fb7185;
+  --color-violet: #a7f3d0;
+  --bg-glow-1: #0d4030;
+  --bg-glow-2: #123b42;
+  --bg-grad-end: #0a1c16;
+}
+
+:root[data-theme="solar-gilded"],
+.app-root[data-theme="solar-gilded"] {
+  --color-ink: #0f1220;
+  --color-panel: #1a1f36;
+  --color-raised: #262c4a;
+  --color-line: #6b5830;
+  --color-paper: #fffaf0;
+  --color-mute: #ddd3bc;
+  --color-faint: #a89c82;
+  --color-steel: #fde68a;
+  --color-brass: #ffd166;
+  --color-rust: #fb7185;
+  --color-violet: #c4b5fd;
+  --bg-glow-1: #4a3b14;
+  --bg-glow-2: #1d2c54;
+  --bg-grad-end: #15192b;
+}
+
+:root[data-theme="prismatic-void"],
+.app-root[data-theme="prismatic-void"] {
+  --color-ink: #110924;
+  --color-panel: #1c113a;
+  --color-raised: #2a1a54;
+  --color-line: #5b3b99;
+  --color-paper: #f8f5ff;
+  --color-mute: #d4c7f2;
+  --color-faint: #9e8cc9;
+  --color-steel: #67e8f9;
+  --color-brass: #fde047;
+  --color-rust: #f472b6;
+  --color-violet: #c084fc;
+  --bg-glow-1: #3b176e;
+  --bg-glow-2: #10495e;
+  --bg-grad-end: #190d36;
+}
+
+.app-root {
+  background-color: var(--color-ink);
+  background-image: radial-gradient(circle at 20% 0%, var(--bg-glow-1) 0%, transparent 40%),
+    radial-gradient(circle at 90% 10%, var(--bg-glow-2) 0%, transparent 35%),
+    linear-gradient(var(--color-ink), var(--bg-grad-end));
+}
+
+/* Belt Skins */
+.app-root[data-belt-skin="belt-hazard"] .belt-track {
+  border-color: rgba(245, 158, 11, 0.85);
+  box-shadow: inset 6px 0 0 rgba(245, 158, 11, 0.25), inset -6px 0 0 rgba(245, 158, 11, 0.25), 0 0 18px rgba(245, 158, 11, 0.16);
+  background-image:
+    repeating-linear-gradient(-45deg, rgba(245, 158, 11, 0.22) 0 10px, rgba(15, 15, 20, 0.28) 10px 20px),
+    repeating-linear-gradient(-45deg, rgba(245, 158, 11, 0.22) 0 10px, rgba(15, 15, 20, 0.28) 10px 20px);
+  background-size: 8px 100%, 8px 100%;
+  background-position: left top, right top;
+  background-repeat: no-repeat;
+}
+
+.app-root[data-belt-skin="belt-holo-track"] .belt-track {
+  border-color: rgba(56, 189, 248, 0.85);
+  box-shadow: inset 0 0 20px rgba(56, 189, 248, 0.2), 0 0 18px rgba(56, 189, 248, 0.24);
+  background-image:
+    linear-gradient(rgba(126, 224, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.16) 0, transparent 16px, transparent calc(100% - 16px), rgba(56, 189, 248, 0.16) 100%);
+  background-size: 100% 24px, 100% 100%;
+}
+
+.app-root[data-belt-skin="belt-prism-rail"] .belt-track {
+  border-color: rgba(192, 132, 252, 0.85);
+  box-shadow:
+    inset 0 0 22px rgba(103, 232, 249, 0.18),
+    inset 0 0 0 2px rgba(244, 114, 182, 0.35),
+    0 0 20px rgba(192, 132, 252, 0.28);
+  background-image: linear-gradient(
+    180deg,
+    rgba(103, 232, 249, 0.1) 0%,
+    rgba(192, 132, 252, 0.1) 50%,
+    rgba(253, 224, 71, 0.08) 100%
+  );
+}
+
+/* Droid Card Frames */
+.app-root[data-card-frame="frame-riveted"] .droid-card {
+  outline: 1px solid rgba(226, 232, 240, 0.6);
+  outline-offset: -5px;
+}
+
+.app-root[data-card-frame="frame-neon-edge"] .droid-card {
+  outline: 1.5px solid var(--color-steel);
+  outline-offset: -4px;
+}
+
+.app-root[data-card-frame="frame-gilded-crest"] .droid-card {
+  outline: 1.5px solid #ffd166;
+  outline-offset: -4px;
+}
+
+.app-root[data-card-frame="frame-gilded-crest"] .droid-card::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 12px rgba(255, 209, 102, 0.22);
+}
+
+/* Tap Button Styles */
+.app-root[data-tap-fx="tap-plasma-ring"] .tap-btn {
+  box-shadow: 0 0 0 2px rgba(126, 224, 255, 0.9), 0 0 22px rgba(56, 189, 248, 0.65);
+}
+
+.app-root[data-tap-fx="tap-overclock-gold"] .tap-btn {
+  box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.95), 0 0 26px rgba(245, 158, 11, 0.65);
+}
+
+.app-root[data-tap-fx="tap-nova-burst"] .tap-btn {
+  box-shadow:
+    0 0 0 2px rgba(192, 132, 252, 0.95),
+    0 0 18px rgba(103, 232, 249, 0.6),
+    0 0 34px rgba(244, 114, 182, 0.55);
 }

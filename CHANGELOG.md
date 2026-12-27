@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.72 — 2026-12-27
+
+- **Selectable Themes & Unlockable Cosmetics:** Added 20 cosmetics across 4 slots (**Themes**, **Belt Skins**, **Card Frames**, and **Tap Effects**), including 3 starter themes (**Workshop**, **Midnight Forge**, **Amber Foundry**) and 14 pullable Rare, Epic, and Legendary cosmetics. Accessible via the **Themes & Cosmetics** Wardrobe in Settings, Pull, and the Shard Shop.
+- **Shard Cosmetic Pull (30 Shards):** Added a **Cosmetic Pull** card in the Pull tab (Rare 60% · Epic 28% · Legendary 12%) with full duplicate protection (always unlocks a new unowned item, disables cleanly at 14/14 unlocked) and a one-click **Equip Now** preview card.
+- **Permanent persistence:** Unlocked and equipped themes & cosmetics persist across Rebirth and Super Rebirth, with 100% backwards-compatible hydration for older saves.
+
 ## 1.0.71 — 2026-12-27
 
 - **Variant Boost duration reduced to 2 minutes:** Automatic 30–60 minute Variant Boost surges and Shard Shop Variant Boost purchases now last 2 minutes (120 seconds) instead of 10 minutes. Buying the same active surge extends it by +2 minutes.

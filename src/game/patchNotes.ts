@@ -4,9 +4,18 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.0.71";
+export const CURRENT_VERSION = "1.0.72";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.0.72",
+    date: "2026-12-27",
+    highlights: [
+      "Selectable Themes & Cosmetics Wardrobe: switch between 3 starter themes (Workshop, Midnight Forge, Amber Foundry) plus unlockable rare themes, Shop belt skins, droid card frames, and TAP button styles from Settings, Pull, or the Shard Shop.",
+      "Shard Cosmetic Pull (30 Shards): pull in the Pull tab for 14 unlockable themes & cosmetics (Rare 60% · Epic 28% · Legendary 12%) with duplicate protection so every pull unlocks a brand-new item, plus one-click Equip Now.",
+      "All unlocked themes and cosmetics persist permanently across Rebirth and Super Rebirth.",
+    ],
+  },
   {
     version: "1.0.71",
     date: "2026-12-27",

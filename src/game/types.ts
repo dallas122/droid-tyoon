@@ -8,6 +8,14 @@ export type VariantBoostEvent = {
   duration: number;
   source?: "auto" | "shop";
 };
+export type CosmeticSlot = "theme" | "belt" | "frame" | "tap";
+export type CosmeticRarity = "starter" | "rare" | "epic" | "legendary";
+export type EquippedCosmetics = {
+  theme: string;
+  belt: string;
+  frame: string;
+  tap: string;
+};
 
 export type Droid = {
   id: string;
@@ -130,6 +138,10 @@ export type GameState = {
   /** v1.0.70 Per-variant belt boost event (non-default variants 2..7 or Inactive Prism) and 30–60 min schedule timer. */
   variantBoost?: VariantBoostEvent | null;
   variantBoostCooldown?: number;
+  /** v1.0.72 Selectable themes & unlockable cosmetics (persisted across Rebirth & Super Rebirth). */
+  unlockedCosmetics?: string[];
+  equippedCosmetics?: EquippedCosmetics;
+  lastCosmeticPull?: { id: string; at: number } | null;
 };
 
 export type MissionNotice = {

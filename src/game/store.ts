@@ -1,4 +1,4 @@
-import { applyOffline, createGame, freeStuckDroids, repairIds, step, restoreAchievements, normalizeStats, refreshShopAfterAway, migrateUpgradePity, restoreIconicFlags, normalizeOverdrive } from "./sim";
+import { applyOffline, createGame, freeStuckDroids, repairIds, step, restoreAchievements, normalizeStats, refreshShopAfterAway, migrateUpgradePity, restoreIconicFlags, normalizeOverdrive, normalizeCosmetics } from "./sim";
 import { registerPlugin } from "@capacitor/core";
 import type { GameState } from "./types";
 
@@ -226,6 +226,7 @@ export async function bootGame() {
         migrateUpgradePity(loaded as GameState);
         restoreIconicFlags(loaded as GameState);
         normalizeOverdrive(loaded as GameState);
+        normalizeCosmetics(loaded as GameState);
         if (!Array.isArray(loaded.missionNotices)) loaded.missionNotices = [];
         if (!loaded.stats) loaded.stats = { lifetimeCredits: 0, periodIncome: 0, superIncome: [], rebirths: loaded.rebirth ?? 0, fusions: 0, missions: 0 };
         normalizeStats(loaded as GameState);
