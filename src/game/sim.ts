@@ -15,6 +15,7 @@ export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company 
     credits: 120,
     shards: 0,
     chips: 0,
+    prisms: 0,
     archive: 0,
     rebirth: 0,
     tick: 0,
@@ -51,6 +52,7 @@ export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company 
     overdriveTaps: 0,
     overdriveLeft: 0,
     prismTier: 0,
+    prismRoll: null,
     milestones: [],
     challenge: { text: "", progress: 0, goal: 0, done: false },
     maxDroids: 10,
@@ -81,7 +83,7 @@ function rand(s: GameState) {
 }
 
 const EXTRA_STAT_KEYS = [
-  "creditsSpent", "peakIncomePerSec", "totalShardsEarned", "totalChipsEarned", "totalTaps", "critTaps", "playTimeSec",
+  "creditsSpent", "peakIncomePerSec", "totalShardsEarned", "totalChipsEarned", "totalPrismsEarned", "totalTaps", "critTaps", "playTimeSec",
   "droidsBought", "droidsBuilt", "droidsSold", "droidsScrapped", "pulls", "highestVariant",
   "missionsWon", "missionsFailed", "upgradesAttempted", "upgradesWon", "upgradesFailed",
 ] as const;
@@ -116,6 +118,7 @@ function noteSpend(s: GameState, amount: number) {
 
 function ensureMeta(s: GameState) {
   normalizeStats(s);
+  if (!Number.isFinite(s.prisms)) s.prisms = 0;
   if (!s.achievements) s.achievements = [];
   if (!s.buildQueue) s.buildQueue = [];
   if (!s.missionQueue) s.missionQueue = [];
@@ -397,6 +400,51 @@ export function unlockNextPrism(prev: GameState): GameState {
   return unlockPrismTier(prev, next as 1 | 2 | 3);
 }
 
+/** v1.0.69: Inactive Prism belt spawns, set inactive income, and random Prism awakening rolls. */
+export const INACTIVE_PRISM_SPAWN_CHANCE = 0.04;
+export const INACTIVE_PRISM_INCOME = 500;
+export const PRISM_ROLL_COST = 5;
+export const PRISM_PACK_SHARDS = 40;
+export const PRISM_PACK_AMOUNT = 5;
+
+export const PRISM_ROLL_ODDS = [
+  { variant: 8 as Variant, name: "Solar Prism", weight: 0.60 },
+  { variant: 9 as Variant, name: "Nova Prism", weight: 0.30 },
+  { variant: 10 as Variant, name: "Radiant Prism", weight: 0.10 },
+] as const;
+
+export function rollPrismVariant(prev: GameState, droidId: string): { state: GameState; rolled: Variant | null } {
+  const existing = prev.droids.find((x) => x.id === droidId);
+  if (!existing || !existing.prismInactive || existing.iconic || (prev.prisms ?? 0) < PRISM_ROLL_COST) {
+    return { state: prev, rolled: null };
+  }
+  const s = structuredClone(prev);
+  const d = s.droids.find((x) => x.id === droidId);
+  if (!d) return { state: prev, rolled: null };
+  s.prisms = (s.prisms ?? 0) - PRISM_ROLL_COST;
+  const r = rand(s);
+  let rolled: Variant = 10;
+  let acc = 0;
+  for (const o of PRISM_ROLL_ODDS) {
+    acc += o.weight;
+    if (r < acc) {
+      rolled = o.variant;
+      break;
+    }
+  }
+  d.prismInactive = false;
+  d.variant = rolled;
+  markSeen(s, d.type, d.name, rolled);
+  noteHighestVariant(s, rolled);
+  s.prismRoll = { id: d.id, name: d.name, variant: rolled, at: Date.now() };
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({ text: `◆ Awakened ${VARIANT_LABELS[rolled]}!`, amount: PRISM_ROLL_COST, at: Date.now(), crit: true });
+  s.feedback = s.feedback.slice(-4);
+  checkAchievements(s);
+  return { state: s, rolled };
+}
+
+
 function addDroid(
   s: GameState,
   type: TypeId,
@@ -405,7 +453,8 @@ function addDroid(
   iconic = false,
   boost?: string,
   rarity?: Rarity,
-  rollMutation = false
+  rollMutation = false,
+  prismInactive = false
 ) {
   const named = name ? findByName(name) : undefined;
   const def = named ?? findDroidDef(type, variant);
@@ -422,6 +471,7 @@ function addDroid(
     iconic,
     boost,
     ...(mutated ? { mutated: true } : {}),
+    ...(prismInactive ? { prismInactive: true } : {}),
   };
   s.droids.push(d);
   markSeen(s, type, d.name, variant);
@@ -582,11 +632,14 @@ export function beltScrollSpeedPxPerSec(s: GameState): number {
 export const ICONIC_INCOME_SHARE = 0.15;
 
 /** Credits/sec one droid adds before the global money, archive, rebirth, event, and companion multipliers. */
-export function droidBaseIncome(d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string; mutated?: boolean }) {
+export function droidBaseIncome(d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string; mutated?: boolean; prismInactive?: boolean }) {
   const named = findByName(d.name);
   const shinyMult = d.mutated ? 2 : 1;
   if (d.iconic || d.rarity === "iconic" || named?.iconic) {
     return 0;
+  }
+  if (d.prismInactive) {
+    return INACTIVE_PRISM_INCOME * shinyMult;
   }
   const def = named ?? findDroidDef(d.type, d.variant as Variant);
   const rarity = d.rarity || named?.rarity || def?.rarity || "common";
@@ -608,7 +661,7 @@ export function nonIconicCombinedBaseIncome(s: GameState): number {
 }
 
 /** Effective base income of one droid given the current floor (accounts for Iconic pure 15% scaling & shiny 2x). */
-export function droidEffectiveBaseIncome(s: GameState, d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string; mutated?: boolean }): number {
+export function droidEffectiveBaseIncome(s: GameState, d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string; mutated?: boolean; prismInactive?: boolean }): number {
   const named = findByName(d.name);
   if (d.iconic || d.rarity === "iconic" || named?.iconic) {
     const base = nonIconicCombinedBaseIncome(s) * ICONIC_INCOME_SHARE;
@@ -859,12 +912,8 @@ function addShopOffer(s: GameState) {
   if (!tutorial) {
     // Higher variants get more common as the shop is upgraded and rebirths add up.
     const lift = Math.min(0.12, Math.min(5, s.upgrades?.shop ?? 0) * 0.012 + Math.min(10, s.rebirth ?? 0) * 0.008);
-    const pTier = prismTierOf(s);
     const vr = rand(s);
-    if (pTier >= 3 && vr < 0.001 + lift * 0.003) variant = 10;
-    else if (pTier >= 2 && vr < 0.003 + lift * 0.008) variant = 9;
-    else if (pTier >= 1 && vr < 0.006 + lift * 0.015) variant = 8;
-    else if (vr < (pTier > 0 ? 0.014 : 0.01) + lift * 0.04) variant = 7;
+    if (vr < 0.01 + lift * 0.04) variant = 7;
     else if (vr < 0.03 + lift * 0.1) variant = 6;
     else if (vr < 0.06 + lift * 0.18) variant = 5;
     else if (vr < 0.11 + lift * 0.3) variant = 4;
@@ -896,8 +945,15 @@ function addShopOffer(s: GameState) {
     }
   }
   if (forcedVariant) variant = Math.max(variant, Math.min(7, forcedVariant)) as Variant;
+  let prismInactive = false;
+  if (!tutorial && !forcedVariant && rand(s) < INACTIVE_PRISM_SPAWN_CHANCE) {
+    prismInactive = true;
+    variant = 1;
+  }
   // Price by the droid actually stocked (a rebirth-help droid can differ from the rolled rarity).
-  const priced = offerPriceFor(def, variant, tutorial);
+  const priced = prismInactive
+    ? Math.max(5_000, Math.floor(offerPriceFor(def, 1, false) * 1.5))
+    : offerPriceFor(def, variant, tutorial);
   s.shop.offers.push({
     id: `o${s.serial++}`,
     type: def.type,
@@ -906,6 +962,7 @@ function addShopOffer(s: GameState) {
     price: Math.floor(priced * beltPriceMult(s)),
     name: def.name,
     seq: s.serial,
+    ...(prismInactive ? { prismInactive: true } : {}),
   });
   const added = s.shop.offers[s.shop.offers.length - 1];
   const matches = (o: { name?: string; variant?: number } | undefined) =>
@@ -990,13 +1047,9 @@ export function gachaPull(prev: GameState, count: 1 | 5): { state: GameState; pu
     const pool = GACHA_DROIDS.filter((d) => d.rarity === rarity);
     if (!pool.length) continue;
     const def = pool[Math.floor(rand(s) * pool.length)]!;
-    const pTier = prismTierOf(s);
     const vr = rand(s);
     let variant: Variant = 1;
-    if (pTier >= 3 && vr < 0.001) variant = 10;
-    else if (pTier >= 2 && vr < 0.003) variant = 9;
-    else if (pTier >= 1 && vr < 0.006) variant = 8;
-    else if (vr < (pTier > 0 ? 0.014 : 0.01)) variant = 7;
+    if (vr < 0.01) variant = 7;
     else if (vr < 0.03) variant = 6;
     else if (vr < 0.06) variant = 5;
     else if (vr < 0.11) variant = 4;
@@ -1019,7 +1072,7 @@ export function gachaPull(prev: GameState, count: 1 | 5): { state: GameState; pu
 }
 
 export function beltPull(prev: GameState, count: 1 | 5, variant: Variant = 1): { state: GameState; pulls: StoredDroid[] } {
-  if (!isPrismUnlocked(prev, variant)) return { state: prev, pulls: [] };
+  if (variant < 1 || variant > 7) return { state: prev, pulls: [] };
   const cost = beltPullCost(variant, count);
   if (prev.credits < cost) return { state: prev, pulls: [] };
   if (prev.storage.length + count > STORAGE_MAX) {
@@ -1169,6 +1222,7 @@ export function startBuild(prev: GameState, storageId: string, station: number):
     section: item.type === "battle" ? "battle" : item.type === "astro" ? "astro" : "building",
     // Builds used to drop the Iconic flag and trait, so a finished Iconic came out as a plain droid.
     ...(isIconicEntry(item) ? { iconic: true, boost: item.boost ?? ICONIC_DROIDS.find((d) => d.name === item.name)?.boost } : {}),
+    ...(item.prismInactive ? { prismInactive: true } : {}),
   });
   s.storage = s.storage.filter((x) => x.id !== storageId);
   if (s.buildQueue) s.buildQueue = s.buildQueue.filter((q) => q !== storageId);
@@ -1416,7 +1470,7 @@ export function migrateUpgradePity(s: GameState) {
 export function upgradeDroid(prev: GameState, id: string): GameState {
   const s = structuredClone(prev);
   const d = s.droids.find((x) => x.id === id);
-  if (!d || d.iconic || d.variant >= maxUnlockedVariant(s)) return prev;
+  if (!d || d.iconic || d.prismInactive || d.variant >= 7) return prev;
   const cost = chipCost(d.variant, d.rarity);
   if ((s.chips ?? 0) < cost) return prev;
   s.chips -= cost;
@@ -1540,7 +1594,7 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
   // 2. Same name + same variant → next variant of that droid
   else if (new Set(names).size === 1 && new Set(droids.map((d) => d.variant)).size === 1) {
     const base = droids[0];
-    if (base.variant >= maxUnlockedVariant(s)) return prev;
+    if (base.prismInactive || base.variant >= 7) return prev;
     const nextV = (base.variant + 1) as Variant;
     const def = findDroidDef(base.type, nextV) ?? findByName(base.name);
     resultName = base.name;
@@ -1912,14 +1966,36 @@ function resolveMission(s: GameState, m: MiniGame) {
         const baseShards = pullDroid ? 2 + Math.floor(rand(s) * 3) : m.role === "astro" ? 2 : 1;
         s.shards += baseShards * missionShardDropMult(s);
       }
+      const titleLower = (m.title ?? "").toLowerCase();
+      const tier = titleLower.startsWith("hard") || (m.fee ?? 0) >= 50000
+        ? "hard"
+        : titleLower.startsWith("medium") || (m.fee ?? 0) >= 8000
+        ? "medium"
+        : "easy";
+      let prismsDrop = 0;
+      if (tier === "hard") {
+        prismsDrop = 2 + Math.floor(rand(s) * 2);
+      } else if (tier === "medium") {
+        if (rand(s) < 0.45) prismsDrop = 1 + Math.floor(rand(s) * 2);
+      } else {
+        if (rand(s) < 0.20) prismsDrop = 1;
+      }
+      if (prismsDrop > 0) {
+        s.prisms = (s.prisms ?? 0) + prismsDrop;
+      }
       const chips = (s.chips ?? 0) - before.chips;
       const shards = (s.shards ?? 0) - before.shards;
-      const extras = [chips > 0 ? "+" + chips + " chips" : "", shards > 0 ? "+" + shards + " shard" + (shards === 1 ? "" : "s") : ""].filter(Boolean);
+      const extras = [
+        chips > 0 ? "+" + chips + " chips" : "",
+        shards > 0 ? "+" + shards + " shard" + (shards === 1 ? "" : "s") : "",
+        prismsDrop > 0 ? "+" + prismsDrop + " prism" + (prismsDrop === 1 ? "" : "s") : "",
+      ].filter(Boolean);
       const text = "Mission succeeded: " + who + " · " + m.title + " · +" + fmtCredits(m.reward ?? 0) + " credits" + (extras.length ? " · " + extras.join(" · ") : "");
       pushMissionNotice(s, true, text, noticeDroid);
       bumpStat(s, "missionsWon");
       if (chips > 0) bumpStat(s, "totalChipsEarned", chips);
       if (shards > 0) bumpStat(s, "totalShardsEarned", shards);
+      if (prismsDrop > 0) bumpStat(s, "totalPrismsEarned", prismsDrop);
       s.feedback.push({ text: "Mission succeeded · +" + fmtCredits(m.reward ?? 0), amount: m.reward ?? 0, at: Date.now() });
     } else {
       const text = "Mission failed: " + who + " · " + m.title + " · no reward";
@@ -2229,6 +2305,7 @@ export function reforge(prev: GameState): GameState {
   s.tutorialDone = prev.tutorialDone !== false;
   s.rebirthAlerts = prev.rebirthAlerts ?? false;
   s.chips = prev.chips ?? 0;
+  s.prisms = (prev.prisms ?? 0) + 3;
   s.droids = structuredClone(prev.droids).map((d) => ({ ...d, duty: "floor", jobId: null }));
   s.storage = structuredClone(prev.storage);
   s.daily = { ...prev.daily };
@@ -2237,6 +2314,7 @@ export function reforge(prev: GameState): GameState {
   s.stats!.rebirths = (s.stats!.rebirths ?? 0) + 1;
   ensureMeta(s);
   s.stats!.totalShardsEarned = (s.stats!.totalShardsEarned ?? 0) + 3;
+  s.stats!.totalPrismsEarned = (s.stats!.totalPrismsEarned ?? 0) + 3;
   s.achievements = [...new Set([...(prev.achievements ?? []), ...(s.achievements ?? [])])];
   s.claimedAchievements = [...new Set([...(prev.claimedAchievements ?? [])])];
   s.ownedIconics = [...(prev.ownedIconics ?? [])];
@@ -2271,6 +2349,7 @@ export function superRebirth(prev: GameState): GameState {
   s.tutorialDone = prev.tutorialDone !== false;
   s.rebirthAlerts = false;
   s.chips = prev.chips ?? 0;
+  s.prisms = (prev.prisms ?? 0) + 15;
   s.daily = { ...prev.daily };
   ensureMeta(s);
   s.stats = structuredClone(prev.stats ?? s.stats);
@@ -2278,6 +2357,7 @@ export function superRebirth(prev: GameState): GameState {
   s.stats!.periodIncome = 0;
   ensureMeta(s);
   s.stats!.totalShardsEarned = (s.stats!.totalShardsEarned ?? 0) + payout;
+  s.stats!.totalPrismsEarned = (s.stats!.totalPrismsEarned ?? 0) + 15;
   s.achievements = [...new Set([...(prev.achievements ?? []), ...(s.achievements ?? [])])];
   s.claimedAchievements = [...new Set([...(prev.claimedAchievements ?? [])])];
   s.ownedIconics = [...(prev.ownedIconics ?? [])];
@@ -2323,13 +2403,13 @@ export function step(prev: GameState, dt: number): GameState {
   const stationSpeed = companionBuild * eventBuild * odBuild * syn.buildSpeedMult * idxBonus.buildSpeedMult * bb8BuildSpeedMult(s);
   for (const b of s.builds) {
     b.left = Math.max(0, b.left - dt * stationSpeed);
-    if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true);
+    if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive);
   }
   s.builds = s.builds.filter((b) => b.left > 0);
   const fusionSpeed = eventBuild * odBuild * syn.buildSpeedMult * idxBonus.buildSpeedMult * doFusionSpeedMult(s);
   for (const b of s.fusionBuilds) {
     b.left = Math.max(0, b.left - dt * fusionSpeed);
-    if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true);
+    if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive);
   }
   s.fusionBuilds = s.fusionBuilds.filter((b) => b.left > 0);
   // jobs
@@ -2489,7 +2569,7 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
   for (const b of s.builds) {
     b.left = Math.max(0, b.left - capped * buildSpeed);
     if (b.left <= 0) {
-      addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true);
+      addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive);
       built++;
     }
   }
@@ -2502,7 +2582,7 @@ export function applyOffline(prev: GameState, seconds: number): GameState {
   for (const b of s.fusionBuilds) {
     b.left = Math.max(0, b.left - capped * fusionBuildSpeed);
     if (b.left <= 0) {
-      addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true);
+      addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive);
       built++;
     }
   }
@@ -2562,7 +2642,7 @@ export function creditPackAmount(kind: "credits_s" | "credits_m" | "credits_l", 
 /** v1.0.64: shard cost to finish all builds (was 800). Shared by the Shard Shop and buyShardPack. */
 export const INSTANT_FINISH_SHARDS = 200;
 
-export function buyShardPack(prev: GameState, kind: "credits_s" | "credits_m" | "credits_l" | "instant" | "offline"): GameState {
+export function buyShardPack(prev: GameState, kind: "credits_s" | "credits_m" | "credits_l" | "instant" | "offline" | "prisms"): GameState {
   const s = structuredClone(prev);
   if (kind === "credits_s") {
     if (s.shards < 15) return prev;
@@ -2585,6 +2665,11 @@ export function buyShardPack(prev: GameState, kind: "credits_s" | "credits_m" | 
   } else if (kind === "offline") {
     s.shards -= shardCost(50);
     s.offlineCap = (s.offlineCap ?? 21600) + 3600;
+  } else if (kind === "prisms") {
+    if (s.shards < shardCost(PRISM_PACK_SHARDS)) return prev;
+    s.shards -= shardCost(PRISM_PACK_SHARDS);
+    s.prisms = (s.prisms ?? 0) + PRISM_PACK_AMOUNT;
+    bumpStat(s, "totalPrismsEarned", PRISM_PACK_AMOUNT);
   } else {
     return prev;
   }

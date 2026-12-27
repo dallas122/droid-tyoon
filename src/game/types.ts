@@ -14,6 +14,7 @@ export type Droid = {
   iconic?: boolean;
   boost?: string;
   mutated?: boolean;
+  prismInactive?: boolean;
 };
 
 export type ShopOffer = {
@@ -26,6 +27,7 @@ export type ShopOffer = {
   iconic?: boolean;
   boost?: string;
   seq?: number;
+  prismInactive?: boolean;
 };
 
 export type StoredDroid = ShopOffer & { boughtAt: number };
@@ -42,6 +44,7 @@ export type GameState = {
   credits: number;
   shards: number;
   chips: number;
+  prisms?: number;
   archive: number;
   lastRebirthAt?: number;
   rebirth: number;
@@ -51,8 +54,8 @@ export type GameState = {
   droids: Droid[];
   storage: StoredDroid[];
   shop: { offers: ShopOffer[]; nextRefresh: number; iconic?: ShopOffer | null; iconicUntil?: number; dropped?: number };
-  builds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; section: "battle" | "astro" | "building"; iconic?: boolean; boost?: string }[];
-  fusionBuilds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; iconic?: boolean; boost?: string }[];
+  builds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; section: "battle" | "astro" | "building"; iconic?: boolean; boost?: string; prismInactive?: boolean }[];
+  fusionBuilds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; iconic?: boolean; boost?: string; prismInactive?: boolean }[];
   rebirthNeed: { name: string; variant: number }[];
   upgrades: { tap: number; money: number; shop: number; slots: number; fusionSlots: number };
   unlockedRecipes?: string[];
@@ -78,6 +81,7 @@ export type GameState = {
   missionQueue?: string[];
   ownedIconics?: string[];
   upgradeRoll?: { name: string; success: boolean; at: number; id?: string } | null;
+  prismRoll?: { id: string; name: string; variant: Variant; at: number } | null;
   milestones: string[];
   event: { kind: "credits" | "shop" | "build" | "shards" | "chips"; left: number; multiplier: number } | null;
   challenge: { text: string; progress: number; goal: number; done: boolean };
@@ -139,6 +143,7 @@ export type GameStats = {
   peakIncomePerSec?: number;
   totalShardsEarned?: number;
   totalChipsEarned?: number;
+  totalPrismsEarned?: number;
   totalTaps?: number;
   critTaps?: number;
   playTimeSec?: number;

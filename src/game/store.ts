@@ -217,6 +217,7 @@ export async function bootGame() {
         if (loaded.notifiedRebirth === undefined) loaded.notifiedRebirth = false;
         if (loaded.notifiedIconic === undefined) loaded.notifiedIconic = false;
         if (loaded.chips === undefined) loaded.chips = 0;
+        if (loaded.prisms === undefined || !Number.isFinite(loaded.prisms)) loaded.prisms = 0;
         if (loaded.multiTap === undefined) loaded.multiTap = false;
         if (loaded.autoTapUntil === undefined) loaded.autoTapUntil = 0;
         if (loaded.autoTapReady === undefined) loaded.autoTapReady = 0;

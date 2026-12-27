@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.69 — 2026-12-27
+
+- **New Prisms currency:** Added **Prisms** to the header bar and Stats panel. Earn Prisms from successful missions (Easy 20% for 1, Medium 45% for 1–2, Hard 100% for 2–3), Rebirth (+3), Super Rebirth (+15), and the Shard Shop (`5 Prisms` for `40 Shards`). Prisms persist across Rebirth and Super Rebirth.
+- **Inactive Prism droids on the Shop belt:** Post-tutorial shop belt offers have a `4%` chance to appear as **Inactive Prism** droids (frosted crystal card & `◇ Inactive Prism` badge) that earn a set `500/s` base income (`×2` if mutated) until awakened.
+- **Random Prism Awakening in Droid Info Card:** Open any Inactive Prism droid's info card and spend `5 Prisms` to randomly awaken it into **Solar Prism (60%)**, **Nova Prism (30%)**, or **Radiant Prism (10%)**.
+
 ## 1.0.68 — 2026-12-27
 
 - **Mutated / Shiny chance raised to 0.05%:** Station and fusion build completions now have a `0.05%` (1 in 2,000) chance to produce a prismatic **Mutated** variant (`2×` base income).

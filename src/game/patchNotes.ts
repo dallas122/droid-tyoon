@@ -4,9 +4,18 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.0.68";
+export const CURRENT_VERSION = "1.0.69";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.0.69",
+    date: "Dec 27, 2026",
+    highlights: [
+      "New Prisms currency: shown in the top bar and Stats, earned from Missions (Easy 20% for 1, Medium 45% for 1–2, Hard 100% for 2–3), Rebirth (+3), Super Rebirth (+15), and the Shard Shop (5 Prisms for 40 Shards). Persists across Rebirth and Super Rebirth.",
+      "Inactive Prism droids on the Shop belt: 4% of post-tutorial belt offers spawn as frosted Inactive Prism droids earning a set 500/s base income until awakened.",
+      "Prism Awakening in Droid Info Card: spend 5 Prisms inside any Inactive Prism droid's info card to randomly roll Solar Prism (60%), Nova Prism (30%), or Radiant Prism (10%).",
+    ],
+  },
   {
     version: "1.0.68",
     date: "Dec 27, 2026",
