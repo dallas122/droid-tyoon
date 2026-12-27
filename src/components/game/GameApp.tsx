@@ -245,6 +245,9 @@ export function GameApp() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [patchNotesOpen, setPatchNotesOpen] = useState(false);
   const [cosmeticsOpen, setCosmeticsOpen] = useState(false);
+  const [companionOpen, setCompanionOpen] = useState(false);
+  const [tapBursts, setTapBursts] = useState<{ id: number; x: number; y: number }[]>([]);
+  const tapBurstSeq = useRef(0);
   const [wheel, setWheel] = useState<{ id: string; name: string; success: boolean; at: number } | null>(null);
 
   useEffect(() => {
@@ -565,7 +568,7 @@ export function GameApp() {
         @keyframes buildGrow { 0% { height: 10px; } 100% { height: 40px; } }
         @keyframes spinWheel { from { transform: rotate(0deg); } to { transform: rotate(1080deg); } }
       `}</style>
-      <div className="notice-stack pointer-events-none fixed left-3 right-3 z-[55] flex flex-col gap-1.5" style={{ top: "calc(5.15rem + env(safe-area-inset-top))" }}>
+      <div className="notice-stack pointer-events-none fixed left-3 right-14 z-[55] flex flex-col gap-1.5" style={{ top: "calc(5.15rem + env(safe-area-inset-top))" }}>
       {game.event && (
         <div className="pointer-events-auto rounded-md border border-steel/40 bg-steel px-4 py-2 text-center text-sm text-ink shadow-lg">
           {eventBonusText(game.event)} · {formatTime(game.event.left)} left
@@ -630,20 +633,66 @@ export function GameApp() {
         const companion = game.droids.find((d) => d.id === game.companion);
         if (!companion) return null;
         const boost = companionLabel(companion);
+        const photo = droidPhoto(companion.name, companion.type, companion.rarity);
         return (
-          <button
-            type="button"
-            aria-label={`Open ${companion.name} companion info`}
-            onClick={() => {
-              setTab("droids");
-              setOpenDroidReq((prev) => ({ id: companion.id, seq: (prev?.seq ?? 0) + 1 }));
-            }}
-            className="fixed left-3 z-40 flex items-center gap-2 rounded-full border border-line/60 bg-panel/90 px-2 py-1 text-left text-xs shadow-lg active:scale-95"
-            style={{ bottom: "calc(10.2rem + env(safe-area-inset-bottom))" }}
-          >
-            <img src={droidPhoto(companion.name, companion.type, companion.rarity)} alt="" className="h-8 w-8 rounded-full object-cover" />
-            <span>{companion.name}<br />{boost}</span>
-          </button>
+          <>
+            {companionOpen && (
+              <button
+                type="button"
+                aria-label="Collapse companion details"
+                className="fixed inset-0 z-[55] cursor-default bg-transparent"
+                onClick={() => setCompanionOpen(false)}
+              />
+            )}
+            <div
+              className="companion-dock fixed right-2 z-[56] flex items-center justify-end"
+              style={{ top: "calc(5.45rem + env(safe-area-inset-top))" }}
+            >
+              {companionOpen ? (
+                <div
+                  role="dialog"
+                  aria-label={`${companion.name} companion`}
+                  className="companion-pill flex max-w-[min(19rem,calc(100vw-1rem))] items-center gap-2 rounded-full border border-brass/50 bg-panel/95 py-1 pl-3 pr-1 text-left text-xs shadow-lg backdrop-blur"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-paper">{companion.name}</p>
+                    <p className="truncate text-[11px] text-brass">{boost}</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-full bg-brass px-2.5 py-1 text-[11px] font-bold text-ink"
+                    onClick={() => {
+                      setCompanionOpen(false);
+                      setTab("droids");
+                      setOpenDroidReq((prev) => ({ id: companion.id, seq: (prev?.seq ?? 0) + 1 }));
+                    }}
+                  >
+                    Info
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Collapse ${companion.name} companion`}
+                    aria-expanded={true}
+                    onClick={() => setCompanionOpen(false)}
+                    className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full ring-2 ring-brass/70"
+                  >
+                    <img src={photo} alt="" className="h-full w-full object-cover" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={`${companion.name} companion, ${boost}. Show details`}
+                  aria-expanded={false}
+                  onClick={() => setCompanionOpen(true)}
+                  className="companion-avatar relative h-10 w-10 overflow-hidden rounded-full border border-brass/60 bg-panel shadow-lg ring-2 ring-brass/30"
+                >
+                  <img src={photo} alt="" className="h-full w-full object-cover" />
+                  <span aria-hidden="true" className="absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full border border-ink bg-steel" />
+                </button>
+              )}
+            </div>
+          </>
         );
       })()}
       {statsOpen && <StatsPanel game={game} onClose={() => setStatsOpen(false)} />}
@@ -698,14 +747,24 @@ export function GameApp() {
             onPointerDown={(e) => {
               if (!game.multiTap && !e.isPrimary) return;
               e.preventDefault();
+              const rect = e.currentTarget.getBoundingClientRect();
+              const bx = e.clientX - rect.left;
+              const by = e.clientY - rect.top;
+              const bid = ++tapBurstSeq.current;
+              setTapBursts((prev) => [...prev.slice(-7), { id: bid, x: bx, y: by }]);
+              window.setTimeout(() => setTapBursts((prev) => prev.filter((b) => b.id !== bid)), 480);
               if (navigator.vibrate) navigator.vibrate(18);
               unlockAudio();
               playSfx("tap");
               commit(tapAction(getGame()));
             }}
-            className={`tap-btn fixed left-4 right-4 z-50 overflow-hidden rounded-full py-3.5 text-lg font-bold text-ink shadow-lg active:scale-95 active:shadow-[0_0_24px_#7ee0ff] ${odOn ? "bg-gradient-to-r from-amber-300 via-yellow-200 to-cyan-300 ring-2 ring-amber-300/90" : "bg-gradient-to-r from-brass to-steel"}`}
-            style={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))", animation: "tapGlow 2.4s ease-in-out infinite", touchAction: "none" }}
+            data-overdrive={odOn ? "1" : "0"}
+            className={`tap-btn fixed left-4 right-4 z-50 overflow-hidden rounded-full py-3.5 text-lg font-bold text-ink shadow-lg active:scale-95 ${odOn ? "bg-gradient-to-r from-amber-300 via-yellow-200 to-cyan-300 ring-2 ring-amber-300/90" : "bg-gradient-to-r from-brass to-steel"}`}
+            style={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))", touchAction: "none" }}
           >
+            {tapBursts.map((b) => (
+              <span key={b.id} aria-hidden="true" className="tap-burst pointer-events-none" style={{ left: b.x, top: b.y }} />
+            ))}
             <div className="flex flex-col items-center gap-1 px-4">
               <span className="leading-tight">{tapLabel}</span>
               <div className="flex w-full max-w-[220px] items-center gap-2">
@@ -1458,7 +1517,7 @@ function Tutorial({ step, onNext, onBack, onTab, onDone }: { step: number; onNex
     { title: "The TAP button", body: "TAP sits above the tabs on every page. Each tap gives credits and takes time off every running build and fusion: a little flat time plus a share of the build's length. Tap Levels, crits, and combos make each tap stronger." },
     { title: "Shop belt", body: "The shop is a moving belt. Buy a droid before it scrolls off. Price comes from that droid, its rarity, and its variant. Higher variants are rarer and cost more. A card with a gold ring and a Rebirth badge is a droid your next rebirth needs, so grab it when you see one.", tab: "shop" },
     { title: "Storage and builds", body: "Bought droids wait in Storage. Tap Build to put one on a station, or Queue to line it up. Up to 3 build stations sit side by side. Builds are long, so keep tapping to speed them up, and Scrap sells a stored droid you do not want. Stored droids needed for rebirth show the gold ring too.", tab: "build" },
-    { title: "Droids and missions", body: "Finished droids earn credits every second on the floor. Iconic droids earn a fixed amount. Tap a droid to open its card: start or queue a mission for credits, chips, and sometimes shards, or set it as your companion. The companion pill in the corner shows its bonus.", tab: "droids" },
+    { title: "Droids and missions", body: "Finished droids earn credits every second on the floor. Iconic droids earn a fixed amount. Tap a droid to open its card: start or queue a mission for credits, chips, and sometimes shards, or set it as your companion. The companion avatar in the top-right corner shows its bonus.", tab: "droids" },
     { title: "Upgrade wheel", body: "On a droid's card, spend chips to spin its upgrade wheel. Each spin has a 15% chance to raise that droid's variant. Every droid keeps its own pity count: after 10 failed spins on the same droid, its next spin is guaranteed. Two droids with the same name upgrade separately.", tab: "droids" },
     { title: "Fuse", body: "Pick 3 droids. A recipe makes a unique droid. Three of the same name and variant raise that variant. Three of the same rarity make a random droid of the next rarity. If a fusion would use a droid your rebirth needs, it asks you to confirm first.", tab: "yard" },
     { title: "Shard Shop", body: "The Shard Shop is separate from the credit shop. Spend shards on crit chance, crit multiplier, money and shop boosts, fusion chambers, auto tap, and credit packs. Finish all builds costs 200 shards. Every shard purchase asks you to confirm first. Tap Level is paid in credits, and its bigger button can buy ×1, ×5, ×10, or Max levels at once. Iconics are pulled in the Pull tab.", tab: "shards" },

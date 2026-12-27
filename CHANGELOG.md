@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.73 — 2026-12-27
+
+- **Collapsible companion avatar (top-right):** Removed the bottom-left floating companion pill that covered the shop belt and bottom cards. The companion is now a small circular avatar button tucked in the top-right corner just below the header. Tapping it expands a compact pill leftward with the companion's name, active bonus, and an **Info** button that opens its droid card; tapping the avatar again or outside collapses it.
+- **Tap Effects now visible:** Removed the inline `tapGlow` animation on the TAP button that overrode every Tap Effect's glow. **Plasma Ring**, **Overclock Gold**, and **Nova Burst** now each give the TAP button a distinct gradient, rim, and pulsing halo (Overdrive keeps its own gradient while still showing the effect's halo).
+- **On-tap bursts:** Each tap spawns a short expanding burst at the touch point, styled to the equipped Tap Effect (soft brass ripple, cyan plasma ring, golden shockwave, or multi-ring prismatic burst). Bursts are capped at 8 and cleaned up automatically.
+
 ## 1.0.72 — 2026-12-27
 
 - **Selectable Themes & Unlockable Cosmetics:** Added 20 cosmetics across 4 slots (**Themes**, **Belt Skins**, **Card Frames**, and **Tap Effects**), including 3 starter themes (**Workshop**, **Midnight Forge**, **Amber Foundry**) and 14 pullable Rare, Epic, and Legendary cosmetics. Accessible via the **Themes & Cosmetics** Wardrobe in Settings, Pull, and the Shard Shop.

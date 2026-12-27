@@ -4,9 +4,18 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.0.72";
+export const CURRENT_VERSION = "1.0.73";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.0.73",
+    date: "2026-12-27",
+    highlights: [
+      "Companion droid moved to a small collapsible avatar button in the top-right corner, just below the header, so it no longer covers the shop belt or bottom cards. Tap the avatar to expand its name and active bonus, tap Info to open its droid card, and tap the avatar again or anywhere outside to collapse it.",
+      "Tap Effects now visibly change the TAP button: Plasma Ring adds an electric cyan gradient and pulsing neon halo, Overclock Gold a molten gold gradient and golden halo, and Nova Burst a violet, cyan, and magenta prismatic gradient with a multi-color halo.",
+      "Every tap now spawns a short burst at the touch point, styled to the equipped Tap Effect: a soft brass ripple, an electric cyan plasma ring, a golden shockwave, or a multi-ring prismatic burst.",
+    ],
+  },
   {
     version: "1.0.72",
     date: "2026-12-27",
