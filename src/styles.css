@@ -696,3 +696,239 @@ button:not(:disabled) {
 .app-root[data-tap-fx="tap-nova-burst"] .tap-btn:not([data-overdrive="1"]) .bg-ink\/75 {
   background-color: rgba(255, 255, 255, 0.9);
 }
+
+/* =========================================================
+   v1.0.74: Bold, unmistakable Belt Skins & Droid Card Frames
+   The v1.0.72 skins only tinted the belt with faint 6-22% opacity
+   patterns that the full-width belt cards covered, and the frames
+   were thin inset outlines drawn only on Droids-floor cards.
+   ========================================================= */
+
+/* Belt cards leave room for the side rails of each skin. */
+.app-root[data-belt-skin="belt-hazard"] .belt-track > button,
+.app-root[data-belt-skin="belt-holo-track"] .belt-track > button,
+.app-root[data-belt-skin="belt-prism-rail"] .belt-track > button {
+  margin-left: 16px;
+  margin-right: 16px;
+}
+
+/* Shared rail overlays: painted above the scrolling cards, never intercept taps. */
+.app-root[data-belt-skin="belt-hazard"] .belt-track::before,
+.app-root[data-belt-skin="belt-hazard"] .belt-track::after,
+.app-root[data-belt-skin="belt-holo-track"] .belt-track::before,
+.app-root[data-belt-skin="belt-holo-track"] .belt-track::after,
+.app-root[data-belt-skin="belt-prism-rail"] .belt-track::before,
+.app-root[data-belt-skin="belt-prism-rail"] .belt-track::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 12px;
+  z-index: 5;
+  pointer-events: none;
+}
+.app-root[data-belt-skin="belt-hazard"] .belt-track::before,
+.app-root[data-belt-skin="belt-holo-track"] .belt-track::before,
+.app-root[data-belt-skin="belt-prism-rail"] .belt-track::before { top: 0; }
+.app-root[data-belt-skin="belt-hazard"] .belt-track::after,
+.app-root[data-belt-skin="belt-holo-track"] .belt-track::after,
+.app-root[data-belt-skin="belt-prism-rail"] .belt-track::after { bottom: 0; }
+
+/* Hazard Rails (Rare): amber/black caution chevrons on every edge, riveted steel tread. */
+.app-root[data-belt-skin="belt-hazard"] .belt-track {
+  border: 3px solid #0b0b0d !important;
+  background-color: #1b1a1c !important;
+  background-image:
+    repeating-linear-gradient(-45deg, #fbbf24 0 9px, #111113 9px 18px),
+    repeating-linear-gradient(-45deg, #fbbf24 0 9px, #111113 9px 18px),
+    radial-gradient(circle, #8a8f99 0 1.6px, #3a3d44 2px 3px, transparent 3.6px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.07) 0 2px, rgba(0, 0, 0, 0.28) 2px 4px, transparent 4px 14px),
+    linear-gradient(90deg, #2b2d33, #3a3d45 50%, #2b2d33) !important;
+  background-size: 14px 100%, 14px 100%, 28px 28px, 100% 14px, 100% 100% !important;
+  background-position: left top, right top, 22px 8px, 0 0, 0 0 !important;
+  background-repeat: no-repeat, no-repeat, repeat, repeat, no-repeat !important;
+  box-shadow:
+    inset 14px 0 0 rgba(0, 0, 0, 0.0),
+    inset 0 0 0 1px rgba(251, 191, 36, 0.55),
+    inset 0 0 30px rgba(245, 158, 11, 0.22),
+    0 0 0 2px #f59e0b,
+    0 0 22px 2px rgba(245, 158, 11, 0.55) !important;
+}
+.app-root[data-belt-skin="belt-hazard"] .belt-track::before,
+.app-root[data-belt-skin="belt-hazard"] .belt-track::after {
+  background-image: repeating-linear-gradient(-45deg, #fbbf24 0 10px, #111113 10px 20px);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.75);
+}
+.app-root[data-belt-skin="belt-hazard"] .belt-track::before { border-bottom: 2px solid #0b0b0d; }
+.app-root[data-belt-skin="belt-hazard"] .belt-track::after { border-top: 2px solid #0b0b0d; }
+
+/* Holo-Track (Epic): luminous cyan holo grid, neon energy rails, slow scan sheen. */
+.app-root[data-belt-skin="belt-holo-track"] .belt-track {
+  border: 2px solid #67e8f9 !important;
+  background-color: #041a26 !important;
+  background-image:
+    linear-gradient(90deg, #a5f3fc, #22d3ee 45%, #0891b2),
+    linear-gradient(270deg, #a5f3fc, #22d3ee 45%, #0891b2),
+    linear-gradient(rgba(103, 232, 249, 0.34) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(103, 232, 249, 0.26) 1px, transparent 1px),
+    linear-gradient(180deg, #06303f, #03141d 50%, #06303f) !important;
+  background-size: 12px 100%, 12px 100%, 22px 22px, 22px 22px, 100% 100% !important;
+  background-position: left top, right top, 0 0, 0 0, 0 0 !important;
+  background-repeat: no-repeat, no-repeat, repeat, repeat, no-repeat !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(165, 243, 252, 0.9),
+    inset 0 0 34px rgba(34, 211, 238, 0.38),
+    0 0 0 2px rgba(34, 211, 238, 0.85),
+    0 0 26px 4px rgba(34, 211, 238, 0.6) !important;
+}
+.app-root[data-belt-skin="belt-holo-track"] .belt-track::before,
+.app-root[data-belt-skin="belt-holo-track"] .belt-track::after {
+  height: 8px;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.55) 0 6px, transparent 6px 26px),
+    linear-gradient(90deg, #0891b2, #67e8f9 30%, #ecfeff 50%, #67e8f9 70%, #0891b2);
+  box-shadow: 0 0 12px 2px rgba(34, 211, 238, 0.9), 0 0 26px 6px rgba(56, 189, 248, 0.45);
+}
+.app-root[data-belt-skin="belt-holo-track"] .belt-track::before { border-bottom: 1px solid #ecfeff; }
+.app-root[data-belt-skin="belt-holo-track"] .belt-track::after { border-top: 1px solid #ecfeff; }
+
+/* Prism Rail (Legendary): iridescent rails, dark-violet faceted crystal surface, prismatic aura. */
+.app-root[data-belt-skin="belt-prism-rail"] .belt-track {
+  border: 2px solid #e9d5ff !important;
+  background-color: #170a2e !important;
+  background-image:
+    linear-gradient(180deg, #67e8f9, #a855f7 35%, #f472b6 65%, #fde047),
+    linear-gradient(180deg, #fde047, #f472b6 35%, #a855f7 65%, #67e8f9),
+    repeating-linear-gradient(60deg, rgba(216, 180, 254, 0.26) 0 1.5px, transparent 1.5px 20px),
+    repeating-linear-gradient(-60deg, rgba(103, 232, 249, 0.22) 0 1.5px, transparent 1.5px 20px),
+    repeating-linear-gradient(0deg, rgba(244, 114, 182, 0.16) 0 1.5px, transparent 1.5px 24px),
+    linear-gradient(160deg, #2e1259, #170a2e 50%, #26104a) !important;
+  background-size: 12px 100%, 12px 100%, auto, auto, auto, 100% 100% !important;
+  background-position: left top, right top, 0 0, 0 0, 0 0, 0 0 !important;
+  background-repeat: no-repeat, no-repeat, repeat, repeat, repeat, no-repeat !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(233, 213, 255, 0.7),
+    inset 0 0 36px rgba(168, 85, 247, 0.4),
+    0 0 0 2px #c084fc,
+    0 0 18px 3px rgba(103, 232, 249, 0.55),
+    0 0 30px 6px rgba(244, 114, 182, 0.45) !important;
+}
+.app-root[data-belt-skin="belt-prism-rail"] .belt-track::before,
+.app-root[data-belt-skin="belt-prism-rail"] .belt-track::after {
+  height: 9px;
+  background-image: linear-gradient(90deg, #67e8f9 0%, #a855f7 25%, #f472b6 50%, #fde047 75%, #67e8f9 100%);
+  background-size: 200% 100%;
+  box-shadow: 0 0 12px 2px rgba(192, 132, 252, 0.85), 0 0 24px 5px rgba(244, 114, 182, 0.45);
+  animation: prismRailFlow 6s linear infinite;
+}
+.app-root[data-belt-skin="belt-prism-rail"] .belt-track::before { border-bottom: 1px solid rgba(255, 255, 255, 0.75); }
+.app-root[data-belt-skin="belt-prism-rail"] .belt-track::after { border-top: 1px solid rgba(255, 255, 255, 0.75); }
+
+@keyframes prismRailFlow {
+  from { background-position: 0% 0; }
+  to { background-position: 200% 0; }
+}
+
+/* ---------- Droid Card Frames ---------- */
+.app-root[data-card-frame="frame-riveted"] .droid-card,
+.app-root[data-card-frame="frame-neon-edge"] .droid-card,
+.app-root[data-card-frame="frame-gilded-crest"] .droid-card {
+  position: relative;
+}
+.app-root[data-card-frame="frame-riveted"] .droid-card::before,
+.app-root[data-card-frame="frame-riveted"] .droid-card::after,
+.app-root[data-card-frame="frame-neon-edge"] .droid-card::before,
+.app-root[data-card-frame="frame-neon-edge"] .droid-card::after,
+.app-root[data-card-frame="frame-gilded-crest"] .droid-card::before,
+.app-root[data-card-frame="frame-gilded-crest"] .droid-card::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+/* Riveted Alloy (Rare): brushed-steel outer band, inner bevel ring, 4 corner rivets. */
+.app-root[data-card-frame="frame-riveted"] .droid-card {
+  outline: 3px solid #cbd5e1 !important;
+  outline-offset: 0px;
+}
+.app-root[data-card-frame="frame-riveted"] .droid-card::before {
+  inset: -3px;
+  z-index: 3;
+  background-image:
+    radial-gradient(circle at 6px 6px, #ffffff 0 1.4px, #e2e8f0 1.8px 3px, #64748b 3.4px 4.4px, #0f172a 4.8px 5.6px, transparent 6px),
+    radial-gradient(circle at calc(100% - 6px) 6px, #ffffff 0 1.4px, #e2e8f0 1.8px 3px, #64748b 3.4px 4.4px, #0f172a 4.8px 5.6px, transparent 6px),
+    radial-gradient(circle at 6px calc(100% - 6px), #ffffff 0 1.4px, #e2e8f0 1.8px 3px, #64748b 3.4px 4.4px, #0f172a 4.8px 5.6px, transparent 6px),
+    radial-gradient(circle at calc(100% - 6px) calc(100% - 6px), #ffffff 0 1.4px, #e2e8f0 1.8px 3px, #64748b 3.4px 4.4px, #0f172a 4.8px 5.6px, transparent 6px);
+  box-shadow: 0 0 0 1px #475569, 0 0 0 2px #0f172a, 0 3px 8px rgba(0, 0, 0, 0.55);
+}
+.app-root[data-card-frame="frame-riveted"] .droid-card::after {
+  inset: 1px;
+  z-index: 2;
+  border: 1.5px solid rgba(241, 245, 249, 0.9);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 0 rgba(15, 23, 42, 0.75), inset 0 0 0 1px rgba(71, 85, 105, 0.8);
+}
+
+/* Neon Edge (Epic): electric cyan neon border, outer + inner glow, corner brackets. */
+.app-root[data-card-frame="frame-neon-edge"] .droid-card {
+  outline: 2px solid #67e8f9 !important;
+  outline-offset: 1px;
+}
+.app-root[data-card-frame="frame-neon-edge"] .droid-card::before {
+  inset: -4px;
+  z-index: 3;
+  border-radius: 6px;
+  background-image:
+    linear-gradient(#ecfeff, #ecfeff), linear-gradient(#ecfeff, #ecfeff),
+    linear-gradient(#ecfeff, #ecfeff), linear-gradient(#ecfeff, #ecfeff),
+    linear-gradient(#ecfeff, #ecfeff), linear-gradient(#ecfeff, #ecfeff),
+    linear-gradient(#ecfeff, #ecfeff), linear-gradient(#ecfeff, #ecfeff);
+  background-repeat: no-repeat;
+  background-size: 16px 3px, 3px 16px, 16px 3px, 3px 16px, 16px 3px, 3px 16px, 16px 3px, 3px 16px;
+  background-position: left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom;
+  filter: drop-shadow(0 0 4px #22d3ee) drop-shadow(0 0 9px rgba(34, 211, 238, 0.85));
+}
+.app-root[data-card-frame="frame-neon-edge"] .droid-card::after {
+  inset: 2px;
+  z-index: 2;
+  inset: -1px;
+  border: 2px solid #a5f3fc;
+  box-shadow:
+    0 0 10px 3px rgba(34, 211, 238, 0.95),
+    0 0 24px 7px rgba(56, 189, 248, 0.55),
+    inset 0 0 12px rgba(103, 232, 249, 0.6),
+    inset 0 0 0 1px rgba(8, 47, 73, 0.9);
+}
+
+/* Gilded Crest (Legendary): radiant gold border, champagne corner crests, gold bevel, warm aura. */
+.app-root[data-card-frame="frame-gilded-crest"] .droid-card {
+  outline: 3px solid #ffd166 !important;
+  outline-offset: 0px;
+}
+.app-root[data-card-frame="frame-gilded-crest"] .droid-card::before {
+  inset: -4px;
+  z-index: 3;
+  background-image:
+    radial-gradient(circle at 5px 5px, #fffbeb 0 2px, #fde68a 2.5px 4.5px, #b7791f 5px 6.5px, transparent 7px),
+    radial-gradient(circle at calc(100% - 5px) 5px, #fffbeb 0 2px, #fde68a 2.5px 4.5px, #b7791f 5px 6.5px, transparent 7px),
+    radial-gradient(circle at 5px calc(100% - 5px), #fffbeb 0 2px, #fde68a 2.5px 4.5px, #b7791f 5px 6.5px, transparent 7px),
+    radial-gradient(circle at calc(100% - 5px) calc(100% - 5px), #fffbeb 0 2px, #fde68a 2.5px 4.5px, #b7791f 5px 6.5px, transparent 7px);
+  filter: drop-shadow(0 0 3px rgba(253, 224, 71, 0.9)) drop-shadow(0 0 8px rgba(245, 158, 11, 0.6));
+}
+.app-root[data-card-frame="frame-gilded-crest"] .droid-card::after {
+  inset: 2px;
+  z-index: 2;
+  inset: -1px;
+  border: 2px solid #fde68a;
+  box-shadow:
+    0 0 0 2px #8a5a12,
+    0 0 14px 4px rgba(251, 191, 36, 0.75),
+    0 0 28px 8px rgba(245, 158, 11, 0.38),
+    inset 0 0 12px rgba(255, 209, 102, 0.5),
+    inset 0 2px 0 rgba(255, 251, 235, 0.75);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-root[data-belt-skin="belt-prism-rail"] .belt-track::before,
+  .app-root[data-belt-skin="belt-prism-rail"] .belt-track::after { animation: none; }
+}

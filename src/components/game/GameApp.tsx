@@ -1837,7 +1837,7 @@ function Build({ game }: { game: GameState }) {
           const b = locked ? undefined : game.builds[i];
           const pct = b ? Math.max(0, 100 - (b.left / b.total) * 100) : 0;
           return (
-            <div key={i} className={`flex min-w-0 flex-col overflow-hidden rounded-md border border-steel/30 bg-ink/80 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] ${b?.prismInactive ? "prism-inactive" : ""}`}>
+            <div key={i} className={`${b ? "droid-card " : ""}relative flex min-w-0 flex-col overflow-hidden rounded-md border border-steel/30 bg-ink/80 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] ${b?.prismInactive ? "prism-inactive" : ""}`}>
               {locked ? (
                 <div className="flex h-full min-h-[90px] flex-col items-center justify-center gap-0.5 px-1.5 text-center text-[10px] leading-tight text-faint">
                   <span className="text-sm">🔒</span>
@@ -1927,7 +1927,7 @@ function Build({ game }: { game: GameState }) {
             const speed = (1 + (game.rebirth ?? 0) * 0.25) * buildTickSpeed(game);
             const eta = Math.floor(raw / speed);
             return (
-            <div key={item.id} className={`mb-1 flex items-center gap-2 rounded-sm bg-raised px-2 py-2 text-sm ${item.prismInactive ? "prism-inactive border border-slate-300/70 " : ""}${isRebirthNeeded(game, item.name, item.variant) ? "ring-2 ring-brass" : ""}`}>
+            <div key={item.id} className={`droid-card relative mb-1 flex items-center gap-2 rounded-sm bg-raised px-2 py-2 text-sm ${item.prismInactive ? "prism-inactive border border-slate-300/70 " : ""}${isRebirthNeeded(game, item.name, item.variant) ? "ring-2 ring-brass" : ""}`}>
               <img src={droidPhoto(item.name, item.type, item.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover bg-ink" />
               <span className="min-w-0 flex-1 truncate">{item.name ?? item.type}{item.prismInactive && <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-ink">◇ Inactive Prism</span>}{isRebirthNeeded(game, item.name, item.variant) && <span className="ml-1 rounded-full bg-brass px-1.5 py-0.5 text-[9px] font-bold text-ink">Rebirth</span>}<br /><span className="text-xs text-mute">{item.prismInactive ? <span className="text-slate-200">Inactive Prism</span> : <VariantTag v={item.variant} />} · {formatTime(eta)}</span></span>
               <button className="shrink-0 rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink disabled:opacity-40" disabled={game.droids.filter((d) => d.type === item.type).length >= 20} onClick={() => { playSfx("build"); commit(startBuild(getGame(), item.id, 0)); }}>Build</button>
@@ -2395,7 +2395,7 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
               type="button"
               disabled={game.credits < offer.price}
               onClick={() => { playSfx("buy"); commit(buyOffer(getGame(), offer.id, { ...offer, boughtAt: Date.now() })); }}
-              className={`absolute left-0 right-0 mx-1 flex items-center gap-3 rounded-sm p-2 text-left text-xs disabled:opacity-50 ${isInactivePrism ? "prism-inactive " : prismCardClass(offer.variant)}${isRebirth ? "ring-2 ring-brass" : ""}`}
+              className={`droid-card absolute left-0 right-0 mx-1 flex items-center gap-3 rounded-sm p-2 text-left text-xs disabled:opacity-50 ${isInactivePrism ? "prism-inactive " : prismCardClass(offer.variant)}${isRebirth ? "ring-2 ring-brass" : ""}`}
               style={{
                 top: 0,
                 transform: `translateY(${top}px)`,

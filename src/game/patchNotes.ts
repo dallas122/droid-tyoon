@@ -4,9 +4,18 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.0.73";
+export const CURRENT_VERSION = "1.0.74";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.0.74",
+    date: "2026-12-27",
+    highlights: [
+      "Belt Skins are now bold and unmistakable across the whole Shop conveyor. Hazard Rails adds thick amber-and-black caution chevrons along the top, bottom, and both side edges over a dark riveted steel tread. Holo-Track adds a luminous cyan holographic grid, glowing neon energy rails on every edge, and a soft scanline look. Prism Rail adds iridescent cyan, violet, magenta, and gold rails, a dark-violet faceted crystal surface, and a multi-color prismatic aura, with a slow shimmer along the rails.",
+      "Droid Card Frames now show on every droid card on the Droids floor, in Storage, on the Shop belt, and on occupied Build stations. Riveted Alloy adds a heavy brushed-steel double border with four metallic corner rivets, Neon Edge adds a glowing electric-cyan border with corner brackets and an outer neon glow, and Gilded Crest adds a radiant gold border with champagne-gold corner crests and a warm golden aura.",
+      "Variant borders, Mutated, Inactive Prism, Prism sub-variant, and Rebirth highlights stay visible underneath the new frames.",
+    ],
+  },
   {
     version: "1.0.73",
     date: "2026-12-27",

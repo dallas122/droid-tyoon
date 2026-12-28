@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.74 — 2026-12-27
+
+- **Bold Belt Skins:** Hazard Rails, Holo-Track, and Prism Rail now restyle the entire Shop conveyor: thick top and bottom rail overlays drawn above the scrolling cards, matching side rails (belt cards inset slightly to reveal them), a distinct tread or surface pattern, and a strong outer glow. Hazard Rails uses amber-and-black caution chevrons on a riveted steel tread, Holo-Track uses a luminous cyan holographic grid with neon energy rails, and Prism Rail uses iridescent rails over a dark-violet faceted crystal surface with a slow rail shimmer (disabled for reduced motion).
+- **Bold Droid Card Frames:** Riveted Alloy, Neon Edge, and Gilded Crest now draw heavy outer borders, corner rivets, brackets, or crests, and glows. Card Frames previously only applied to Droids floor cards; they now also apply to Storage rows, Shop belt cards, and occupied Build stations.
+- **Special card treatments preserved:** Frame glows are drawn on pseudo-elements, so variant glows, Mutated, Inactive Prism, Prism sub-variant styling, and Rebirth rings are unchanged.
+
 ## 1.0.73 — 2026-12-27
 
 - **Collapsible companion avatar (top-right):** Removed the bottom-left floating companion pill that covered the shop belt and bottom cards. The companion is now a small circular avatar button tucked in the top-right corner just below the header. Tapping it expands a compact pill leftward with the companion's name, active bonus, and an **Info** button that opens its droid card; tapping the avatar again or outside collapses it.
