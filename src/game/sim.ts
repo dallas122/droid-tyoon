@@ -2956,6 +2956,24 @@ export function cancelMiniGame(prev: GameState, id: string): GameState {
   return s;
 }
 
+/**
+ * v1.0.75: credit payout basis for one mission.
+ * Non-Iconic droids keep the catalog formula (output × variant income), unchanged.
+ * Iconic droids used to read their catalog output (2), so they paid a flat ~120 credits that never grew.
+ * They now use their effective floor base income (15% of combined non-Iconic floor base, ×2 if mutated),
+ * converted into the same catalog units a common droid with that base income would have
+ * (base income = output × variant income × rarity × 0.22, and common rarity = 1).
+ */
+export const MISSION_BASE_INCOME_SCALE = 0.22;
+
+export function missionRewardBasis(s: GameState, d: Droid): number {
+  const def = findByName(d.name);
+  if (d.iconic || d.rarity === "iconic" || def?.iconic) {
+    return droidEffectiveBaseIncome(s, d) / MISSION_BASE_INCOME_SCALE;
+  }
+  return (def?.output ?? 5) * variantIncome(d.variant);
+}
+
 export function startMiniGame(prev: GameState, role: TypeId, droidId: string, tier: "easy" | "medium" | "hard" = "easy"): GameState {
   const s = structuredClone(prev);
   if (!s.minigames) s.minigames = [];
@@ -2967,11 +2985,9 @@ export function startMiniGame(prev: GameState, role: TypeId, droidId: string, ti
   if (s.credits < fee) return prev;
   s.credits -= fee;
   noteSpend(s, fee);
-  const def = findByName(d.name);
   const companion = s.droids.find((x) => x.id === s.companion);
   const reward = Math.floor(
-    (def?.output ?? 5) *
-      variantIncome(d.variant) *
+    missionRewardBasis(s, d) *
       12 *
       MISSION_PAYOUT_MULT *
       (tier === "hard" ? 2.4 : tier === "medium" ? 1.6 : 1) *

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.75 — 2026-12-27
+
+- Iconic droid missions now pay credits based on the Iconic's floor income. Mission payouts read each Iconic's catalog output (2), so an Iconic mission always paid about 120 credits (Easy) no matter how strong the floor was.
+- Iconic mission credit rewards now scale with the Iconic's 15% floor base income, doubling when the Iconic is mutated, and still get the usual tier, Battle companion, and R2-D2 mission multipliers. The mission preview on the droid card, queued missions, and the payout on completion all use the same amount.
+- Non-Iconic droid mission rewards are unchanged.
+
 ## 1.0.74 — 2026-12-27
 
 - **Bold Belt Skins:** Hazard Rails, Holo-Track, and Prism Rail now restyle the entire Shop conveyor: thick top and bottom rail overlays drawn above the scrolling cards, matching side rails (belt cards inset slightly to reveal them), a distinct tread or surface pattern, and a strong outer glow. Hazard Rails uses amber-and-black caution chevrons on a riveted steel tread, Holo-Track uses a luminous cyan holographic grid with neon energy rails, and Prism Rail uses iridescent rails over a dark-violet faceted crystal surface with a slow rail shimmer (disabled for reduced motion).

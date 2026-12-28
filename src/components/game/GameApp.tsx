@@ -11,7 +11,7 @@ import {
   VARIANT_BOOST_TARGETS, VARIANT_BOOST_COSTS, VARIANT_BOOST_DURATION, variantBoostName, buyVariantBoost, droidIndexProgress,
   tapLevelCost, tapLevelBulkCost, tapLevelMaxCount, droidUpgradePity,
   floorSynergies, markPatchNotesSeen, buildTickSpeed, MONEY_UPGRADE_STEP, REBIRTH_MULT_BASE, SUPER_REBIRTH_MULT_BASE,
-  indexCollectionBonus, droidEffectiveBaseIncome, upgradePityLimit, upgradeSuccessChance,
+  indexCollectionBonus, droidEffectiveBaseIncome, upgradePityLimit, upgradeSuccessChance, missionRewardBasis,
   effectiveFusionSlots, beltScrollSpeedPxPerSec, missionRewardMult, missionShardDropMult,
   hasIconicOverdrive, hasIconicPassive,
   COSMETIC_PULL_COST, COSMETIC_PULL_ODDS, cosmeticPull, equipCosmetic,
@@ -1980,8 +1980,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
     const pull = !!def?.gachaOnly;
     const r2Mult = missionRewardMult(game);
     const base = Math.floor(
-      (def?.output ?? 5) *
-        variantIncome(d.variant) *
+      missionRewardBasis(game, d) *
         12 *
         MISSION_PAYOUT_MULT *
         (companion?.type === "battle" && !companion.iconic ? companionBonus(companion) : 1) *
