@@ -4,9 +4,19 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.1.0";
+export const CURRENT_VERSION = "1.2.0";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.2.0",
+    date: "2026-12-28",
+    highlights: [
+      "Weekly Events & Event Track: one deterministic event rotates every week on Monday 00:00 UTC (works offline and every save agrees) — Prism Harvest (2× mission Prisms), Crystal Conveyor (+20% featured belt variant & +10% credits), Turbo Assembly (1.5× build/fusion speed), Alloy Anomaly (5× Mutated chance & +15% credits), Shard Salvage (+1 shard per capsule pull), and Mission Rush (1.35× mission speed & +25% mission pay). Earn Event Points across 4 tiers for shards, Prisms, and two event-exclusive cosmetics (Chrono Circuit frame & Aurora Foundry theme), with a last-chance claim prompt after rollover.",
+      "7-Day Login Calendar & Daily Quest Pool: daily rewards now follow a 7-day calendar (3 shards up to 12 shards + 3 Prisms on Day 7) that advances once per day and resets after a missed day. Daily quests now draw from a 10-quest pool with credit rewards scaled to your income/sec (45s Easy, 120s Medium) plus an All-3 bonus (+6 shards & +1 Prism).",
+      "Weekly Goals & Next Goals panel: 3 rotating weekly goals pay 20–25 shards or 4–5 Prisms each week, and a new Next Goals card brings together your next Rebirth/Super Rebirth, closest 8/8 Index set, next Achievement, Daily Quests, and Weekly Event tier.",
+      "Shard Shop Offline Upgrades & Fuller Welcome-Back Summary: buy +1h Offline Cap (50 shards, up to 24h) and Offline Efficiency steps (25% → 35% → 50% for 60 / 120 shards), kept across Rebirth and Super Rebirth. The welcome-back modal now shows time away, credits earned, droids built, missions finished with results, surges missed, and active weekly event time (split accurately across week boundaries).",
+    ],
+  },
   {
     version: "1.1.0",
     date: "2026-12-28",

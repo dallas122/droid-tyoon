@@ -11,6 +11,8 @@ import {
   restoreIconicFlags,
   normalizeOverdrive,
   normalizeCosmetics,
+  syncWeeklyEvent,
+  syncWeeklyGoals,
 } from "./sim";
 import { registerPlugin } from "@capacitor/core";
 import type { GameState } from "./types";
@@ -188,6 +190,14 @@ export function hydrateSave(parsed: unknown): GameState | null {
     if (!Array.isArray(hydrated.rebirthNeed)) hydrated.rebirthNeed = [];
     if (hydrated.combo === undefined) hydrated.combo = 0;
     if (hydrated.comboTimer === undefined) hydrated.comboTimer = 0;
+    if (typeof hydrated.offlineEfficiencyLevel !== "number" || !Number.isFinite(hydrated.offlineEfficiencyLevel)) {
+      hydrated.offlineEfficiencyLevel = 0;
+    } else {
+      hydrated.offlineEfficiencyLevel = Math.max(0, Math.min(2, Math.floor(hydrated.offlineEfficiencyLevel)));
+    }
+    if (hydrated.offlineSummary === undefined) hydrated.offlineSummary = null;
+    syncWeeklyGoals(hydrated);
+    syncWeeklyEvent(hydrated);
 
     hydrated = repairIds(hydrated);
     hydrated = freeStuckDroids(hydrated);

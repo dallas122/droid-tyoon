@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 — 2026-12-28
+
+- **Weekly Events & Event Track:** Added 6 deterministic weekly events rotating every **Monday 00:00 UTC** (works offline; every save agrees): **Prism Harvest** (2× mission Prisms), **Crystal Conveyor** (+20% featured belt variant & +10% floor credits), **Turbo Assembly** (1.5× build & fusion speed), **Alloy Anomaly** (5× Mutated chance & +15% floor credits), **Shard Salvage** (+1 shard per capsule pull), and **Mission Rush** (1.35× mission speed & +25% mission credit payout). Added a live countdown banner, 4-tier Event Track (15 / 40 / 80 / 130 pts), two non-pullable event-exclusive cosmetics (**Chrono Circuit** card frame & **Aurora Foundry** theme), rollover reset with a last-chance claim prompt, and week-boundary splitting in `applyOffline` so modifiers apply strictly to active offline time.
+- **Expanded Welcome-Back Summary:** `applyOffline` now records time away (and cap), credits earned, droids built, missions won/failed with recent results, surges missed, and weekly event active time.
+- **Shard Shop Offline Upgrades:** Exposed **+1h Offline Cap** (50 shards, up to 24h) and added **Offline Efficiency** steps (**25% → 35% → 50%** for 60 / 120 shards) with shard confirmation and balance checks, preserved across Rebirth and Super Rebirth.
+- **Daily Quest Pool & Scaling:** Expanded daily quests to a 10-quest pool (taps, buys, builds, upgrades, capsule pulls, missions, fusions, Prism awakenings) with modest income/sec credit scaling (Easy = `max(200, floor(ips * 45))`, Medium = `max(2000, floor(ips * 120))`) and an All-3 completion bonus (+6 shards & +1 Prism).
+- **Weekly Goals, 7-Day Login Calendar & Next Goals:** Added 3 rotating weekly goals (20–25 shards or 4–5 Prisms), upgraded daily streak claims into a 7-day calendar (advances once per day, resets after a missed day), and added a **Next Goals** panel in the Achievements/Goals tab.
+- **Compatibility & Tests:** v1.0.77 and v1.1.0 saves load unchanged through `hydrateSave`; expanded `npm test` to 28 passing tests across 10 suites.
+
 ## 1.1.0 — 2026-12-28
 
 - **Unified save hydration (`hydrateSave`):** Boot load, import, and backup restore all share one `hydrateSave(parsed)` path that validates save structure, applies all defaults, and runs `repairIds`, `freeStuckDroids`, `migrateUpgradePity`, `restoreIconicFlags`, `normalizeOverdrive`, `normalizeCosmetics`, `normalizeStats`, and `restoreAchievements`.

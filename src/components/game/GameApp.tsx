@@ -15,7 +15,14 @@ import {
   effectiveFusionSlots, beltScrollSpeedPxPerSec, missionRewardMult, missionShardDropMult,
   hasIconicOverdrive, hasIconicPassive,
   COSMETIC_PULL_COST, COSMETIC_PULL_ODDS, cosmeticPull, equipCosmetic,
+  OFFLINE_CAP_MAX, OFFLINE_CAP_STEP_SHARDS, OFFLINE_EFFICIENCY_STEPS, OFFLINE_EFFICIENCY_COSTS,
+  offlineEfficiencyLevelOf, offlineEarningsRate, buyOfflineEfficiency,
+  DAILY_QUEST_ALL3_BONUS, LOGIN_CALENDAR_REWARDS, nextDailyCalendarState,
+  claimWeeklyGoal, claimWeeklyEventTier, claimPendingWeeklyEventRewards, dismissPendingWeeklyEventRewards,
 } from "@/game/sim";
+import {
+  WEEKLY_EVENT_TIERS, WEEKLY_RESET_LABEL, getCurrentWeeklyEvent, getWeekRemainingSec,
+} from "@/game/weeklyEvents";
 import {
   COSMETIC_SLOTS, PULLABLE_COSMETICS,
   cosmeticsBySlot, findCosmetic, normalizeUnlockedCosmetics, normalizeEquippedCosmetics,
@@ -192,6 +199,16 @@ function eventBonusText(event: { kind: string; multiplier: number }) {
   }
 }
 
+function formatCountdownLong(sec: number) {
+  const s = Math.max(0, Math.floor(sec));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m ${s % 60}s`;
+}
+
 function variantBoostText(boost: VariantBoostEvent) {
   if (boost.target === "prism") {
     return "◆ Prism Surge: 5× Inactive Prism rate on belt & pulls";
@@ -245,6 +262,7 @@ export function GameApp() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [patchNotesOpen, setPatchNotesOpen] = useState(false);
   const [cosmeticsOpen, setCosmeticsOpen] = useState(false);
+  const [eventTrackOpen, setEventTrackOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [backupsOpen, setBackupsOpen] = useState(false);
@@ -528,6 +546,64 @@ export function GameApp() {
       {cosmeticsOpen && (
         <CosmeticsModal game={game} onClose={() => setCosmeticsOpen(false)} />
       )}
+      {eventTrackOpen && (
+        <div className="fixed inset-0 z-[87] flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label="Weekly Event Track" onClick={() => setEventTrackOpen(false)}>
+          <div className="flex max-h-[84dvh] w-full max-w-md flex-col rounded-xl border border-line bg-panel p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-base font-semibold text-brass">Weekly Event</p>
+              <button type="button" className="rounded-full bg-raised px-3 py-1 text-xs font-semibold" onClick={() => setEventTrackOpen(false)}>
+                Close
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+              <WeeklyEventCard game={game} compactHeader />
+            </div>
+          </div>
+        </div>
+      )}
+      {game.weeklyEvent?.pendingClaim && game.weeklyEvent.pendingClaim.tierIds.length > 0 && game.offlineEarned <= 0 && !game.offlineSummary && (
+        <div className="fixed inset-0 z-[82] flex items-center justify-center bg-black/75 p-5" role="dialog" aria-modal="true" aria-label="Unclaimed Weekly Event Rewards">
+          <div className="w-full max-w-sm rounded-xl border border-brass/60 bg-panel p-5 shadow-lg">
+            <p className="text-xs font-semibold uppercase tracking-wider text-steel">Last-Chance Claim</p>
+            <p className="mt-0.5 text-lg font-semibold text-brass">{game.weeklyEvent.pendingClaim.eventName} Ended</p>
+            <p className="mt-1.5 text-xs text-mute">
+              You earned {game.weeklyEvent.pendingClaim.tierIds.length} unclaimed tier reward{game.weeklyEvent.pendingClaim.tierIds.length === 1 ? "" : "s"} before the weekly reset:
+            </p>
+            <ul className="mt-2.5 space-y-1 rounded-md bg-raised p-2.5 text-xs text-paper">
+              {game.weeklyEvent.pendingClaim.tierIds.map((tid) => {
+                const t = WEEKLY_EVENT_TIERS.find((x) => x.id === tid);
+                if (!t) return null;
+                const cDef = t.cosmeticReward ? findCosmetic(game.weeklyEvent!.pendingClaim!.cosmeticId) : null;
+                const label = t.cosmeticReward
+                  ? `Exclusive: ${cDef?.name ?? "Event Cosmetic"}`
+                  : [t.shards ? `${t.shards} shards` : "", t.prisms ? `${t.prisms} Prisms` : ""].filter(Boolean).join(" + ");
+                return (
+                  <li key={tid} className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-brass">{t.label}</span>
+                    <span>{label}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                className="flex-1 rounded-full bg-raised py-2.5 text-xs font-semibold text-mute"
+                onClick={() => commit(dismissPendingWeeklyEventRewards(getGame()))}
+              >
+                Dismiss
+              </button>
+              <button
+                type="button"
+                className="flex-1 rounded-full bg-brass py-2.5 text-xs font-bold text-ink"
+                onClick={() => commit(claimPendingWeeklyEventRewards(getGame()))}
+              >
+                Claim All
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {patchNotesOpen && (
         <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4" onClick={() => setPatchNotesOpen(false)}>
           <div className="flex max-h-[82dvh] w-full max-w-md flex-col rounded-xl border border-line bg-panel p-5 shadow-lg" onClick={(e) => e.stopPropagation()}>
@@ -596,22 +672,69 @@ export function GameApp() {
           </div>
         </div>
       )}
-      {game.offlineEarned > 0 && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-6">
-          <div className="w-full max-w-sm rounded-xl bg-panel p-6 text-center shadow-lg">
-            <p className="text-lg font-semibold text-brass">While you were away</p>
-            <p className="mt-3 text-2xl font-bold">+{compact(game.offlineEarned)} credits</p>
-            {(game.offlineBuilt ?? 0) > 0 && <p className="mt-1 text-sm text-mute">{game.offlineBuilt} droids built</p>}
-            <button
-              type="button"
-              className="mt-6 w-full rounded-full bg-gradient-to-r from-brass to-steel py-4 text-lg font-bold text-ink"
-              onClick={() => commit(clearOfflineNotice(getGame()))}
-            >
-              Continue playing
-            </button>
+      {(game.offlineEarned > 0 || !!game.offlineSummary) && (() => {
+        const sum = game.offlineSummary;
+        const credits = sum?.credits ?? game.offlineEarned;
+        const built = sum?.built ?? game.offlineBuilt ?? 0;
+        const awaySec = sum?.awaySec ?? 0;
+        const cappedSec = sum?.cappedSec ?? awaySec;
+        const wasCapped = awaySec > cappedSec + 30;
+        const mWon = sum?.missionsWon ?? 0;
+        const mFail = sum?.missionsFailed ?? 0;
+        const mTotal = mWon + mFail;
+        const surgesMissed = sum?.surgesMissed ?? 0;
+        return (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label="Welcome back summary">
+            <div className="flex max-h-[84dvh] w-full max-w-sm flex-col rounded-xl border border-brass/50 bg-panel p-5 shadow-lg">
+              <p className="text-center text-lg font-semibold text-brass">Welcome back!</p>
+              {awaySec > 0 && (
+                <p className="mt-0.5 text-center text-xs text-mute">
+                  Away for {formatCountdownLong(awaySec)}
+                  {wasCapped ? ` (capped at ${formatCountdownLong(cappedSec)})` : ""}
+                </p>
+              )}
+              <div className="mt-3 rounded-lg bg-raised p-3 text-center">
+                <p className="text-[11px] uppercase tracking-wider text-mute">Offline Earnings ({Math.round(offlineEarningsRate(game) * 100)}% rate)</p>
+                <p className="mt-0.5 text-2xl font-bold text-paper">+{compact(credits)} credits</p>
+                {sum?.eventName && (sum.eventActiveSec ?? 0) > 0 && (
+                  <p className="mt-1 text-[11px] text-steel">★ {sum.eventName} active for {formatCountdownLong(sum.eventActiveSec!)}</p>
+                )}
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-md bg-raised/80 p-2">
+                  <p className="text-base font-bold text-paper tabular-nums">{built}</p>
+                  <p className="text-[10px] text-mute">Droids built</p>
+                </div>
+                <div className="rounded-md bg-raised/80 p-2">
+                  <p className="text-base font-bold text-paper tabular-nums">{mTotal}</p>
+                  <p className="text-[10px] text-mute">{mTotal > 0 ? `${mWon}W / ${mFail}F` : "Missions"}</p>
+                </div>
+                <div className="rounded-md bg-raised/80 p-2">
+                  <p className="text-base font-bold text-paper tabular-nums">{surgesMissed}</p>
+                  <p className="text-[10px] text-mute">Surges missed</p>
+                </div>
+              </div>
+              {sum && sum.missionResults.length > 0 && (
+                <div className="mt-3 max-h-28 space-y-1 overflow-y-auto rounded-md border border-line/60 bg-ink/50 p-2 text-left">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-mute">Mission results</p>
+                  {sum.missionResults.slice(0, 3).map((mr, i) => (
+                    <p key={i} className={"text-[11px] leading-snug " + (mr.success ? "text-paper" : "text-rust")}>
+                      {mr.success ? "✓ " : "✕ "}{mr.text}
+                    </p>
+                  ))}
+                </div>
+              )}
+              <button
+                type="button"
+                className="mt-4 w-full rounded-full bg-gradient-to-r from-brass to-steel py-3.5 text-base font-bold text-ink"
+                onClick={() => commit(clearOfflineNotice(getGame()))}
+              >
+                Continue playing
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
       {game.feedback.map((f, i) => (
         <div
           key={i}
@@ -802,6 +925,32 @@ export function GameApp() {
           if (dx > 0 && i > 0) setTab(tabs[i - 1]);
         }}
       >
+        {(() => {
+          const ev = getCurrentWeeklyEvent();
+          const rem = getWeekRemainingSec();
+          const evPts = game.weeklyEvent?.points ?? 0;
+          const evClaimed = game.weeklyEvent?.claimedTiers ?? [];
+          const claimable = WEEKLY_EVENT_TIERS.filter((t) => evPts >= t.goal && !evClaimed.includes(t.id)).length;
+          return (
+            <button
+              type="button"
+              onClick={() => setEventTrackOpen(true)}
+              className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs shadow-sm"
+              style={{ borderColor: ev.accentColor + "70", background: "rgba(15, 23, 42, 0.78)" }}
+            >
+              <span className="min-w-0 truncate">
+                <span className="font-semibold" style={{ color: ev.accentColor }}>★ {ev.name}</span>
+                <span className="ml-1.5 text-paper/85">{ev.shortTag}</span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5">
+                <span className="text-[11px] tabular-nums text-mute">{formatCountdownLong(rem)}</span>
+                <span className={"rounded-full px-2 py-0.5 text-[10px] font-bold " + (claimable > 0 ? "bg-brass text-ink" : "bg-raised text-paper")}>
+                  {claimable > 0 ? `Claim (${claimable})` : "Track"}
+                </span>
+              </span>
+            </button>
+          );
+        })()}
         <div className="min-h-0 flex-1 overflow-hidden" style={{ display: tab === "work" ? "flex" : "none" }}><WorkHub game={game} mode={workMode} onMode={setWorkMode} active={tab === "work"} /></div>
         <div style={{ display: tab === "droids" ? "block" : "none" }}><Droids game={game} active={tab === "droids"} openDroidReq={openDroidReq} /></div>
         <div className="min-h-0 flex-1 overflow-hidden overscroll-none" style={{ display: tab === "shop" ? "flex" : "none", touchAction: marketMode === "shop" ? "none" : "auto" }}><MarketHub game={game} mode={marketMode} onMode={setMarketMode} active={tab === "shop"} onOpenCosmetics={() => setCosmeticsOpen(true)} /></div>
@@ -1004,7 +1153,7 @@ function CosmeticsModal({ game, onClose }: { game: GameState; onClose: () => voi
                       </button>
                     ) : (
                       <span className="inline-block rounded-full border border-line/70 bg-ink/70 px-2.5 py-1 text-[10px] font-semibold text-faint">
-                        Locked · Pull
+                        {item.exclusive === "weekly_event" ? "Event Exclusive" : "Locked · Pull"}
                       </span>
                     )}
                   </div>
@@ -2911,6 +3060,47 @@ const ShardShop = React.memo(function ShardShop({ game, onOpenCosmetics }: { gam
           );
         })()}
       </div>
+      <div className="mt-4 rounded-xl border border-steel/40 bg-raised p-3">
+        <div className="mb-1 flex items-center justify-between">
+          <p className="text-xs font-semibold uppercase tracking-wider text-steel">⏱ Offline Upgrades</p>
+          <span className="text-[11px] text-mute tabular-nums">
+            {Math.round((game.offlineCap ?? 21600) / 3600)}h cap · {Math.round(offlineEarningsRate(game) * 100)}% rate
+          </span>
+        </div>
+        <p className="mb-2.5 text-xs text-mute">
+          Extend how long your factory earns while away (up to 24h) and boost base offline efficiency (25% → 35% → 50%). Kept across Rebirth &amp; Super Rebirth.
+        </p>
+        <div className="flex flex-col gap-2">
+          {(() => {
+            const curCap = game.offlineCap ?? 21600;
+            const capHours = Math.round(curCap / 3600);
+            const capMaxed = curCap >= OFFLINE_CAP_MAX;
+            const effLv = offlineEfficiencyLevelOf(game);
+            const effMaxed = effLv >= 2;
+            const curPct = Math.round(OFFLINE_EFFICIENCY_STEPS[effLv] * 100);
+            const nextPct = effMaxed ? curPct : Math.round(OFFLINE_EFFICIENCY_STEPS[effLv + 1]! * 100);
+            const effCost = effMaxed ? 0 : OFFLINE_EFFICIENCY_COSTS[effLv === 0 ? 0 : 1];
+            return (
+              <>
+                <Button
+                  disabled={capMaxed}
+                  onClick={() => tryBuy(OFFLINE_CAP_STEP_SHARDS, () => commit(buyShardPack(getGame(), "offline")), "shards", "+1h Offline Cap")}
+                >
+                  {capMaxed ? "Offline cap maxed (24h)" : `+1h Offline cap (${capHours}h → ${capHours + 1}h) · ${OFFLINE_CAP_STEP_SHARDS} shards`}
+                </Button>
+                <Button
+                  disabled={effMaxed}
+                  onClick={() => tryBuy(effCost, () => commit(buyOfflineEfficiency(getGame())), "shards", `Offline efficiency ${nextPct}%`)}
+                >
+                  {effMaxed
+                    ? `Offline efficiency maxed (${curPct}%)`
+                    : `Offline efficiency (${curPct}% → ${nextPct}%) · ${effCost} shards`}
+                </Button>
+              </>
+            );
+          })()}
+        </div>
+      </div>
       <div className="mt-4 rounded-xl border border-cyan-300/40 bg-raised p-3">
         <div className="mb-1 flex items-center justify-between">
           <p className="text-xs font-semibold uppercase tracking-wider text-cyan-200">◆ Prisms</p>
@@ -3186,7 +3376,10 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
       </div>
       {page === "achievements" && (
         <>
+        <NextGoalsCard game={game} />
         <DailyRewardCard game={game} />
+        <WeeklyEventCard game={game} />
+        <WeeklyGoalsCard game={game} />
         <Card title="Achievements">
           <p className="text-xs text-mute">Permanent. Each one is claimed once and stays claimed through rebirth and super rebirth.</p>
           {(() => {
@@ -3494,47 +3687,293 @@ function QueueChips({ label, ids, nameOf, onFront, onRemove, onClear }: {
   );
 }
 
-/** Shards the next daily claim will pay, matching claimDaily (which advances the streak first). */
-function dailyRewardAmount(daily: GameState["daily"]) {
-  const now = Date.now();
-  const day = 24 * 60 * 60 * 1000;
-  const late = daily.nextAt && now - daily.nextAt > day;
-  const streak = !daily.nextAt || late ? 1 : Math.min(30, (daily.streak || 0) + 1);
-  return 2 + Math.floor(streak * 0.8) + (streak >= 30 ? 10 : 0);
+function NextGoalsCard({ game }: { game: GameState }) {
+  const rbReq = reforgeRequirements(game);
+  const canSuper = (game.rebirth ?? 0) >= 5;
+  const rbPct = rbReq.creditNeed > 0 ? Math.min(100, Math.round((game.credits / rbReq.creditNeed) * 100)) : 100;
+  const srPct = Math.min(100, Math.round((game.credits / SUPER_REBIRTH_CREDITS) * 100));
+
+  // Closest Index 8/8 set (non-iconic)
+  const seen = game.seen ?? {};
+  const catalogEntries = [...ALL_DROIDS, ...GACHA_DROIDS, ...FUSION_ONLY];
+  let bestSet: { name: string; count: number } | null = null;
+  for (const def of catalogEntries) {
+    const key = `${def.type}:${def.name}`;
+    const prog = droidIndexProgress(seen[key]);
+    if (prog.complete) continue;
+    if (!bestSet || prog.count > bestSet.count) {
+      bestSet = { name: def.name, count: prog.count };
+    }
+  }
+
+  // Next unclaimed achievement
+  const earned = game.achievements ?? [];
+  const claimed = game.claimedAchievements ?? [];
+  const readyAch = Object.keys(ACHIEVEMENT_REWARDS).find((id) => earned.includes(id) && !claimed.includes(id));
+  const nextAch = readyAch ?? Object.keys(ACHIEVEMENT_REWARDS).find((id) => !claimed.includes(id));
+
+  // Daily quests count
+  const qs = game.quests;
+  const qList = qs ? [qs.easy, qs.medium, qs.hard] : [];
+  const qDone = qList.filter((q) => q?.done).length;
+
+  // Next Weekly Event tier
+  const ev = getCurrentWeeklyEvent();
+  const evPts = game.weeklyEvent?.points ?? 0;
+  const evClaimed = game.weeklyEvent?.claimedTiers ?? [];
+  const nextTier = WEEKLY_EVENT_TIERS.find((t) => !evClaimed.includes(t.id));
+
+  return (
+    <Card title="Next Goals">
+      <div className="flex flex-col gap-2 text-xs">
+        <div className="rounded-md bg-raised/70 p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-brass">
+              {canSuper ? "Super Rebirth" : `Rebirth ${game.rebirth + 1}`}
+            </span>
+            <span className="tabular-nums text-mute">
+              {canSuper
+                ? `${compact(game.credits)} / ${compact(SUPER_REBIRTH_CREDITS)}`
+                : `${compact(game.credits)} / ${compact(rbReq.creditNeed)} · ${rbReq.have.length}/${rbReq.need.length} droids`}
+            </span>
+          </div>
+          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink">
+            <div className="h-full bg-brass" style={{ width: `${canSuper ? srPct : rbPct}%` }} />
+          </div>
+        </div>
+        {bestSet && (
+          <div className="flex items-center justify-between gap-2 rounded-md bg-raised/70 px-2.5 py-2">
+            <span className="min-w-0 truncate text-paper">
+              Closest Index 8/8: <span className="font-semibold text-steel">{bestSet.name}</span>
+            </span>
+            <span className="shrink-0 tabular-nums text-mute">{bestSet.count}/8</span>
+          </div>
+        )}
+        {nextAch && (
+          <div className="flex items-center justify-between gap-2 rounded-md bg-raised/70 px-2.5 py-2">
+            <span className="min-w-0 truncate text-paper">
+              {readyAch ? "✓ Achievement ready: " : "Next Achievement: "}
+              <span className="font-semibold text-brass">{nextAch.replace(/_/g, " ")}</span>
+            </span>
+            <span className="shrink-0 tabular-nums text-mute">+{ACHIEVEMENT_REWARDS[nextAch] ?? 1} shards</span>
+          </div>
+        )}
+        <div className="flex items-center justify-between gap-2 rounded-md bg-raised/70 px-2.5 py-2">
+          <span className="text-paper">Daily Quests ({qDone}/3)</span>
+          <span className="tabular-nums text-mute">
+            {qs?.bonusPaid ? "✓ All-3 bonus paid" : `+${DAILY_QUEST_ALL3_BONUS.shards} shards & +${DAILY_QUEST_ALL3_BONUS.prisms} ◆ bonus`}
+          </span>
+        </div>
+        {nextTier && (
+          <div className="flex items-center justify-between gap-2 rounded-md bg-raised/70 px-2.5 py-2">
+            <span className="min-w-0 truncate text-paper">
+              Event ({ev.name}): <span className="font-semibold" style={{ color: ev.accentColor }}>{nextTier.label}</span>
+            </span>
+            <span className="shrink-0 tabular-nums text-mute">{Math.min(evPts, nextTier.goal)}/{nextTier.goal} pts</span>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
 }
 
 function DailyRewardCard({ game }: { game: GameState }) {
   const now = Date.now();
+  const cal = nextDailyCalendarState(game.daily, now);
   const nextAt = game.daily?.nextAt ?? 0;
-  const ready = nextAt <= now;
   const streak = game.daily?.streak ?? 0;
   const wait = Math.max(0, Math.ceil((nextAt - now) / 1000));
   const quests = game.quests;
   return (
-    <Card title="Daily reward">
+    <Card title="7-Day Login Calendar &amp; Daily Quests">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-sm font-medium">{ready ? "Ready to claim" : "Claimed"}</p>
+          <p className="text-sm font-medium">
+            {cal.ready ? `Day ${cal.nextDay} ready to claim` : `Day ${cal.currentDay || 1} claimed`}
+          </p>
           <p className="text-xs text-mute tabular-nums">
-            Streak {streak}/30
-            {ready ? ` · +${dailyRewardAmount(game.daily)} shards` : ` · next in ${formatTime(wait)}`}
+            Streak {streak}d
+            {cal.ready ? ` · +${cal.reward.label}` : ` · next in ${formatTime(wait)}`}
           </p>
         </div>
-        <Button size="sm" disabled={!ready} onClick={() => commit(claimDaily(getGame()))}>
-          {ready ? `Claim +${dailyRewardAmount(game.daily)}` : "Claimed"}
+        <Button size="sm" disabled={!cal.ready} onClick={() => commit(claimDaily(getGame()))}>
+          {cal.ready ? `Claim Day ${cal.nextDay}` : "Claimed"}
         </Button>
       </div>
-      <p className="text-xs text-mute">Once every 24 hours. Rebirth does not reset the timer.</p>
+      <div className="grid grid-cols-7 gap-1 pt-1">
+        {LOGIN_CALENDAR_REWARDS.map((r) => {
+          const claimed = !cal.resets && cal.currentDay >= r.day;
+          const isNext = cal.ready && cal.nextDay === r.day;
+          return (
+            <div
+              key={r.day}
+              className={
+                "flex flex-col items-center justify-center rounded-md border px-0.5 py-1.5 text-center " +
+                (isNext
+                  ? "border-brass bg-brass/20 text-paper"
+                  : claimed
+                  ? "border-steel/50 bg-steel/15 text-steel"
+                  : "border-line/60 bg-raised/60 text-mute")
+              }
+            >
+              <span className="text-[10px] font-bold">D{r.day}</span>
+              <span className="mt-0.5 text-[10px] font-semibold leading-tight tabular-nums">
+                {claimed ? "✓" : `${r.shards}s`}
+              </span>
+              {!claimed && r.prisms > 0 && (
+                <span className="text-[9px] font-semibold text-cyan-300 tabular-nums">+{r.prisms}◆</span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-[11px] text-mute">Advances once per day. Missing a day resets the 7-day calendar.</p>
       {quests && (
-        <div className="rounded-sm border border-line/60 bg-raised/60 p-2">
-          <p className="mb-1 text-xs font-medium text-brass">Daily quests</p>
-          {[quests.easy, quests.medium, quests.hard].map((q) => (
-            <p key={q.id} className="text-xs tabular-nums text-mute">
-              {q.done ? "Done" : `${q.progress}/${q.goal}`} · {q.text} · {q.reward}
-            </p>
-          ))}
+        <div className="rounded-md border border-line/60 bg-raised/60 p-2.5">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-brass">Daily Quests</p>
+            <span className="text-[11px] text-mute">
+              {quests.bonusPaid
+                ? "✓ All-3 bonus earned"
+                : `All 3: +${DAILY_QUEST_ALL3_BONUS.shards}s +${DAILY_QUEST_ALL3_BONUS.prisms}◆`}
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {[quests.easy, quests.medium, quests.hard].map((q) => {
+              const pct = q.goal > 0 ? Math.min(100, Math.round((q.progress / q.goal) * 100)) : 0;
+              return (
+                <div key={q.id} className="text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={q.done ? "font-semibold text-brass" : "text-paper"}>
+                      {q.done ? "✓ " : ""}{q.text}
+                    </span>
+                    <span className="shrink-0 tabular-nums text-mute">
+                      {q.done ? q.reward : `${q.progress}/${q.goal} · ${q.reward}`}
+                    </span>
+                  </div>
+                  {!q.done && (
+                    <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-ink">
+                      <div className="h-full bg-steel" style={{ width: `${pct}%` }} />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
+    </Card>
+  );
+}
+
+function WeeklyEventCard({ game, compactHeader = false }: { game: GameState; compactHeader?: boolean }) {
+  const ev = getCurrentWeeklyEvent();
+  const rem = getWeekRemainingSec();
+  const evState = game.weeklyEvent;
+  const points = evState?.points ?? 0;
+  const claimed = evState?.claimedTiers ?? [];
+  const cosmeticDef = findCosmetic(ev.exclusiveCosmeticId);
+
+  const inner = (
+    <div className="flex flex-col gap-2.5">
+      <div className="rounded-lg border p-2.5" style={{ borderColor: ev.accentColor + "70", background: "rgba(15, 23, 42, 0.72)" }}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-bold" style={{ color: ev.accentColor }}>★ {ev.name}</span>
+          <span className="text-[11px] tabular-nums text-mute">Resets in {formatCountdownLong(rem)}</span>
+        </div>
+        <p className="mt-1 text-xs text-paper/90">{ev.description}</p>
+        <p className="mt-1 text-[11px] text-mute">
+          Points: <span className="font-semibold text-paper tabular-nums">{points}</span> · Earn by building, missions, fusions, pulls, upgrades &amp; taps · Resets {WEEKLY_RESET_LABEL}
+        </p>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        {WEEKLY_EVENT_TIERS.map((t) => {
+          const isClaimed = claimed.includes(t.id);
+          const ready = points >= t.goal && !isClaimed;
+          const pct = Math.min(100, Math.round((points / t.goal) * 100));
+          const rewardLabel = t.cosmeticReward
+            ? `Exclusive: ${cosmeticDef?.name ?? "Event Cosmetic"}`
+            : [t.shards ? `${t.shards} shards` : "", t.prisms ? `${t.prisms} Prisms` : ""].filter(Boolean).join(" + ");
+          return (
+            <div key={t.id} className={"rounded-md px-2.5 py-2 text-xs " + (ready ? "bg-brass/15 ring-1 ring-brass/70" : "bg-raised/70")}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="font-semibold text-paper">{t.label}</span>
+                  <span className="ml-1.5 text-mute">({t.goal} pts) · {rewardLabel}</span>
+                </div>
+                {isClaimed ? (
+                  <span className="shrink-0 font-semibold text-brass">✓ Claimed</span>
+                ) : ready ? (
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-full bg-brass px-3 py-1 text-[11px] font-bold text-ink"
+                    onClick={() => commit(claimWeeklyEventTier(getGame(), t.id))}
+                  >
+                    Claim
+                  </button>
+                ) : (
+                  <span className="shrink-0 tabular-nums text-mute">{Math.min(points, t.goal)}/{t.goal}</span>
+                )}
+              </div>
+              {!isClaimed && !ready && (
+                <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink">
+                  <div className="h-full" style={{ width: `${pct}%`, background: ev.accentColor }} />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  if (compactHeader) return inner;
+  return <Card title="Weekly Event &amp; Track">{inner}</Card>;
+}
+
+function WeeklyGoalsCard({ game }: { game: GameState }) {
+  const wg = game.weeklyGoals;
+  const rem = getWeekRemainingSec();
+  if (!wg || !wg.goals.length) return null;
+  return (
+    <Card title="Weekly Goals">
+      <p className="text-xs text-mute">Resets {WEEKLY_RESET_LABEL} ({formatCountdownLong(rem)} left). Kept across Rebirth.</p>
+      <div className="flex flex-col gap-2">
+        {wg.goals.map((g) => {
+          const ready = !g.claimed && g.progress >= g.goal;
+          const pct = g.goal > 0 ? Math.min(100, Math.round((g.progress / g.goal) * 100)) : 0;
+          return (
+            <div key={g.id} className={"rounded-md px-3 py-2 text-xs " + (ready ? "bg-steel/15 ring-1 ring-steel/60" : "bg-raised/70")}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className={g.claimed ? "font-semibold text-brass" : "font-medium text-paper"}>
+                    {g.claimed ? "✓ " : ""}{g.text}
+                  </p>
+                  <p className="text-[11px] text-mute">Reward: +{g.rewardText}</p>
+                </div>
+                {g.claimed ? (
+                  <span className="shrink-0 font-semibold text-brass">Claimed</span>
+                ) : ready ? (
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-full bg-steel px-3 py-1 text-[11px] font-bold text-ink"
+                    onClick={() => commit(claimWeeklyGoal(getGame(), g.id))}
+                  >
+                    Claim
+                  </button>
+                ) : (
+                  <span className="shrink-0 tabular-nums text-mute">{g.progress}/{g.goal}</span>
+                )}
+              </div>
+              {!g.claimed && !ready && (
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink">
+                  <div className="h-full bg-steel" style={{ width: `${pct}%` }} />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </Card>
   );
 }

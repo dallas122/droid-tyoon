@@ -82,13 +82,13 @@ export type GameState = {
   autoTapReady?: number;
   autoAcc?: number;
   seen: Record<string, number[]>; // type+name -> variants seen
-  daily: { day: string; done: boolean; streak: number; cycle: number; nextAt: number };
+  daily: { day: string; done: boolean; streak: number; cycle: number; nextAt: number; calendarDay?: number; lastClaimDay?: string };
   jobs: { id: string; title: string; left: number; pay: number; assigned: string[]; shardChance?: number; failChance?: number }[];
   goals: { id: string; text: string; met: boolean }[];
   combo: number;
   comboTimer: number;
   stats?: GameStats;
-  quests?: { day: string; easy: DailyQuest; medium: DailyQuest; hard: DailyQuest };
+  quests?: { day: string; easy: DailyQuest; medium: DailyQuest; hard: DailyQuest; bonusPaid?: boolean };
   achievements?: string[];
   claimedAchievements?: string[];
   companion?: string | null;
@@ -103,6 +103,8 @@ export type GameState = {
   comeBack: number;
   offlineEarned: number;
   offlineBuilt?: number;
+  offlineSummary?: OfflineSummary | null;
+  offlineEfficiencyLevel?: number;
   lastWall: number;
   lesson: number;
   maxDroids: number;
@@ -142,6 +144,9 @@ export type GameState = {
   unlockedCosmetics?: string[];
   equippedCosmetics?: EquippedCosmetics;
   lastCosmeticPull?: { id: string; at: number } | null;
+  /** v1.2.0 Weekly goals and deterministic Weekly Events + Event Track. */
+  weeklyGoals?: WeeklyGoalsState;
+  weeklyEvent?: WeeklyEventState;
 };
 
 export type MissionNotice = {
@@ -182,6 +187,18 @@ export type GameStats = {
   upgradesFailed?: number;
 };
 
+export type QuestKind =
+  | "tap"
+  | "buy"
+  | "build"
+  | "build_buy"
+  | "upgrade"
+  | "pull"
+  | "mission"
+  | "mission_win"
+  | "fuse"
+  | "prism";
+
 export type DailyQuest = {
   id: string;
   text: string;
@@ -189,6 +206,65 @@ export type DailyQuest = {
   goal: number;
   done: boolean;
   reward: string;
+  kind?: QuestKind;
+  rewardKind?: "credits" | "shards" | "prisms";
+  rewardAmount?: number;
+};
+
+export type OfflineSummary = {
+  awaySec: number;
+  cappedSec: number;
+  credits: number;
+  built: number;
+  missionsWon: number;
+  missionsFailed: number;
+  missionResults: { text: string; success: boolean }[];
+  surgesMissed: number;
+  eventName?: string | null;
+  eventActiveSec?: number;
+};
+
+export type WeeklyGoalKind = "build" | "mission" | "upgrade" | "fuse" | "pull";
+
+export type WeeklyGoal = {
+  id: string;
+  kind: WeeklyGoalKind;
+  text: string;
+  progress: number;
+  goal: number;
+  claimed: boolean;
+  rewardKind: "shards" | "prisms";
+  rewardAmount: number;
+  rewardText: string;
+};
+
+export type WeeklyGoalsState = {
+  weekIndex: number;
+  goals: WeeklyGoal[];
+};
+
+export type WeeklyEventId =
+  | "prism_harvest"
+  | "crystal_conveyor"
+  | "turbo_assembly"
+  | "alloy_anomaly"
+  | "shard_salvage"
+  | "mission_rush";
+
+export type PendingEventClaim = {
+  weekIndex: number;
+  eventId: WeeklyEventId;
+  eventName: string;
+  cosmeticId: string;
+  tierIds: string[];
+};
+
+export type WeeklyEventState = {
+  weekIndex: number;
+  points: number;
+  tapProgress?: number;
+  claimedTiers: string[];
+  pendingClaim?: PendingEventClaim | null;
 };
 
 export type MiniGame = {

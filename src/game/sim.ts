@@ -1,4 +1,12 @@
-import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid, MiniGame, MissionNotice, DailyQuest, VariantBoostTarget } from "./types";
+import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid, MiniGame, MissionNotice, DailyQuest, VariantBoostTarget, OfflineSummary, QuestKind, WeeklyGoal, WeeklyGoalKind } from "./types";
+import {
+  EVENT_POINT_VALUES,
+  WEEKLY_EVENT_TIERS,
+  getCurrentWeeklyEvent,
+  getWeekIndex,
+  getWeeklyEventForWeek,
+  splitOfflineByWeek,
+} from "./weeklyEvents";
 import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, rarityBuildTime, variantMult, variantIncome, rarityIncome, VARIANT_LABELS, VARIANT_INCOME, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
 import { CURRENT_VERSION } from "./patchNotes";
 import {
@@ -53,8 +61,10 @@ export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company 
       { id: "g2", text: "Reach 500 credits", met: false },
     ],
     offlineCap: 6 * 3600,
+    offlineEfficiencyLevel: 0,
     comeBack: 0,
     offlineEarned: 0,
+    offlineSummary: null,
     event: null,
     combo: 0,
     comboTimer: 0,
@@ -277,47 +287,224 @@ export function questDay(now = new Date()) {
   return y + "-" + m + "-" + d;
 }
 
-const QUEST_DEFS = {
-  easy: { text: "Tap 40 times", goal: 40, reward: "200 credits" },
-  medium: { text: "Build or buy 3 droids", goal: 3, reward: "2,000 credits" },
-  hard: { text: "Finish 2 missions", goal: 2, reward: "8 shards" },
-} as const;
+export type DailyQuestPoolDef = {
+  id: string;
+  tier: "easy" | "medium" | "hard";
+  kind: QuestKind;
+  text: string;
+  goal: number;
+  rewardKind: "credits" | "shards" | "prisms";
+  /** For credit quests: seconds of live income/sec (with a floor). For shard/prism quests: fixed count. */
+  rewardSeconds?: number;
+  minCredits?: number;
+  fixedAmount?: number;
+  requiresPrism?: boolean;
+};
 
-function freshQuest(id: keyof typeof QUEST_DEFS): DailyQuest {
-  const def = QUEST_DEFS[id];
-  return { id, text: def.text, progress: 0, goal: def.goal, done: false, reward: def.reward };
+/**
+ * v1.2.0: 10-quest daily pool (3 easy, 3 medium, 4 hard).
+ * Credit rewards scale modestly with live income/sec:
+ *   easy   = max(200, floor(incomePerSec * 45))   (45s of live income)
+ *   medium = max(2000, floor(incomePerSec * 120)) (2m of live income)
+ * Hard quests pay fixed modest shards (8-10) so late-game shard economy stays balanced.
+ */
+export const DAILY_QUEST_POOL: readonly DailyQuestPoolDef[] = [
+  { id: "q_tap", tier: "easy", kind: "tap", text: "Tap 40 times", goal: 40, rewardKind: "credits", rewardSeconds: 45, minCredits: 200 },
+  { id: "q_buy", tier: "easy", kind: "buy", text: "Buy 3 droids from the belt", goal: 3, rewardKind: "credits", rewardSeconds: 45, minCredits: 250 },
+  { id: "q_build", tier: "easy", kind: "build", text: "Build 2 droids", goal: 2, rewardKind: "credits", rewardSeconds: 45, minCredits: 250 },
+
+  { id: "q_build_buy", tier: "medium", kind: "build_buy", text: "Build or buy 4 droids", goal: 4, rewardKind: "credits", rewardSeconds: 120, minCredits: 2000 },
+  { id: "q_upgrade", tier: "medium", kind: "upgrade", text: "Attempt 2 droid upgrades", goal: 2, rewardKind: "credits", rewardSeconds: 120, minCredits: 2000 },
+  { id: "q_pull", tier: "medium", kind: "pull", text: "Do 3 capsule pulls", goal: 3, rewardKind: "credits", rewardSeconds: 120, minCredits: 2500 },
+
+  { id: "q_mission", tier: "hard", kind: "mission", text: "Finish 2 missions", goal: 2, rewardKind: "shards", fixedAmount: 8 },
+  { id: "q_mission_win", tier: "hard", kind: "mission_win", text: "Win 2 missions", goal: 2, rewardKind: "shards", fixedAmount: 9 },
+  { id: "q_fuse", tier: "hard", kind: "fuse", text: "Fuse 1 droid", goal: 1, rewardKind: "shards", fixedAmount: 9 },
+  { id: "q_prism", tier: "hard", kind: "prism", text: "Awaken 1 Prism droid", goal: 1, rewardKind: "shards", fixedAmount: 10, requiresPrism: true },
+];
+
+export const DAILY_QUEST_ALL3_BONUS = { shards: 6, prisms: 1 } as const;
+
+function hashString(input: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
 }
 
-function cleanQuest(id: keyof typeof QUEST_DEFS, q: DailyQuest | undefined): DailyQuest {
-  const base = freshQuest(id);
-  if (!q || typeof q !== "object") return base;
-  const progress = Number.isFinite(q.progress) ? Math.max(0, Math.min(base.goal, Math.floor(q.progress))) : 0;
-  return { ...base, progress, done: !!q.done || progress >= base.goal };
+function formatQuestReward(kind: "credits" | "shards" | "prisms", amount: number): string {
+  if (kind === "credits") return `${fmtCredits(amount)} credits`;
+  if (kind === "prisms") return `${amount} prism${amount === 1 ? "" : "s"}`;
+  return `${amount} shard${amount === 1 ? "" : "s"}`;
+}
+
+function buildQuestFromDef(def: DailyQuestPoolDef, slot: "easy" | "medium" | "hard", incomePerSec: number, goalOverride?: number): DailyQuest {
+  const goal = goalOverride ?? def.goal;
+  let amount = def.fixedAmount ?? 0;
+  if (def.rewardKind === "credits") {
+    const scaled = Math.floor(Math.max(0, incomePerSec) * (def.rewardSeconds ?? 45));
+    amount = Math.max(def.minCredits ?? 200, scaled);
+  }
+  return {
+    id: slot,
+    kind: def.kind,
+    text: def.text,
+    progress: 0,
+    goal,
+    done: false,
+    rewardKind: def.rewardKind,
+    rewardAmount: amount,
+    reward: formatQuestReward(def.rewardKind, amount),
+  };
+}
+
+function inferLegacyQuestKind(slot: "easy" | "medium" | "hard", q?: DailyQuest): QuestKind {
+  if (q?.kind) return q.kind;
+  if (slot === "easy") return "tap";
+  if (slot === "medium") return "build_buy";
+  return "mission";
+}
+
+function cleanQuest(slot: "easy" | "medium" | "hard", q: DailyQuest | undefined, incomePerSec: number): DailyQuest {
+  const fallbackDef = DAILY_QUEST_POOL.find(
+    (d) => d.kind === (slot === "easy" ? "tap" : slot === "medium" ? "build_buy" : "mission")
+  )!;
+  if (!q || typeof q !== "object") {
+    return buildQuestFromDef(fallbackDef, slot, incomePerSec, slot === "medium" ? 3 : undefined);
+  }
+  const kind = inferLegacyQuestKind(slot, q);
+  const def = DAILY_QUEST_POOL.find((d) => d.kind === kind) ?? fallbackDef;
+  const goal = Number.isFinite(q.goal) && q.goal > 0 ? Math.floor(q.goal) : def.goal;
+  const progress = Number.isFinite(q.progress) ? Math.max(0, Math.min(goal, Math.floor(q.progress))) : 0;
+  const rewardKind = q.rewardKind ?? def.rewardKind;
+  const rewardAmount =
+    typeof q.rewardAmount === "number" && Number.isFinite(q.rewardAmount) && q.rewardAmount > 0
+      ? Math.floor(q.rewardAmount)
+      : rewardKind === "credits"
+      ? (slot === "easy" ? 200 : 2000)
+      : (def.fixedAmount ?? 8);
+  const reward = typeof q.reward === "string" && q.reward ? q.reward : formatQuestReward(rewardKind, rewardAmount);
+  const text = typeof q.text === "string" && q.text ? q.text : def.text;
+  return {
+    id: slot,
+    kind,
+    text,
+    progress,
+    goal,
+    done: !!q.done,
+    rewardKind,
+    rewardAmount,
+    reward,
+  };
+}
+
+function isFreshStarterSave(s: GameState): boolean {
+  const st = s.stats;
+  return (
+    (s.rebirth ?? 0) === 0 &&
+    (s.archive ?? 0) === 0 &&
+    (st?.droidsBuilt ?? 0) === 0 &&
+    (st?.missions ?? 0) === 0 &&
+    (st?.pulls ?? 0) === 0 &&
+    (st?.fusions ?? 0) === 0 &&
+    (st?.upgradesAttempted ?? 0) === 0
+  );
 }
 
 /** Start today's quests if the day changed, and repair missing or broken quest entries. */
-export function rollQuests(s: GameState) {
-  const day = questDay();
+export function rollQuests(s: GameState, now = new Date()) {
+  const day = questDay(now);
   const q = s.quests;
+  const ips = lineRates(s, now.getTime());
   if (!q || typeof q !== "object" || q.day !== day) {
-    s.quests = { day, easy: freshQuest("easy"), medium: freshQuest("medium"), hard: freshQuest("hard") };
+    if (!q && isFreshStarterSave(s)) {
+      const easyDef = DAILY_QUEST_POOL.find((d) => d.kind === "tap")!;
+      const medDef = DAILY_QUEST_POOL.find((d) => d.kind === "build_buy")!;
+      const hardDef = DAILY_QUEST_POOL.find((d) => d.kind === "mission")!;
+      s.quests = {
+        day,
+        easy: buildQuestFromDef(easyDef, "easy", ips),
+        medium: { ...buildQuestFromDef(medDef, "medium", ips, 3), text: "Build or buy 3 droids" },
+        hard: buildQuestFromDef(hardDef, "hard", ips),
+        bonusPaid: false,
+      };
+      return;
+    }
+    const seedKey = `${day}:${s.seed ?? 1}`;
+    const easyPool = DAILY_QUEST_POOL.filter((d) => d.tier === "easy");
+    const medPool = DAILY_QUEST_POOL.filter((d) => d.tier === "medium");
+    const canPrism =
+      (s.prisms ?? 0) > 0 ||
+      (s.rebirth ?? 0) >= 1 ||
+      (s.droids ?? []).some((d) => d.prismInactive) ||
+      (s.storage ?? []).some((d) => d.prismInactive);
+    const hardPool = DAILY_QUEST_POOL.filter((d) => d.tier === "hard" && (!d.requiresPrism || canPrism));
+
+    const easyDef = easyPool[hashString(seedKey + ":e") % easyPool.length]!;
+    const medDef = medPool[hashString(seedKey + ":m") % medPool.length]!;
+    const hardDef = hardPool[hashString(seedKey + ":h") % hardPool.length]!;
+    s.quests = {
+      day,
+      easy: buildQuestFromDef(easyDef, "easy", ips),
+      medium: buildQuestFromDef(medDef, "medium", ips),
+      hard: buildQuestFromDef(hardDef, "hard", ips),
+      bonusPaid: false,
+    };
     return;
   }
   s.quests = {
     day,
-    easy: cleanQuest("easy", q.easy),
-    medium: cleanQuest("medium", q.medium),
-    hard: cleanQuest("hard", q.hard),
+    easy: cleanQuest("easy", q.easy, ips),
+    medium: cleanQuest("medium", q.medium, ips),
+    hard: cleanQuest("hard", q.hard, ips),
+    bonusPaid: !!q.bonusPaid,
   };
 }
 
-function payQuest(s: GameState, kind: "tap" | "build" | "mission", q: DailyQuest) {
+function payQuest(s: GameState, q: DailyQuest) {
   q.done = true;
-  if (kind === "tap") s.credits += 200;
-  else if (kind === "build") s.credits += 2000;
-  else { s.shards = (s.shards ?? 0) + 8; bumpStat(s, "totalShardsEarned", 8); }
+  const rKind = q.rewardKind ?? (q.id === "hard" ? "shards" : "credits");
+  const amt =
+    typeof q.rewardAmount === "number" && Number.isFinite(q.rewardAmount) && q.rewardAmount > 0
+      ? Math.floor(q.rewardAmount)
+      : rKind === "shards"
+      ? 8
+      : q.id === "easy"
+      ? 200
+      : 2000;
+  if (rKind === "credits") {
+    s.credits += amt;
+    trackCredits(s, amt);
+  } else if (rKind === "prisms") {
+    s.prisms = (s.prisms ?? 0) + amt;
+    bumpStat(s, "totalPrismsEarned", amt);
+  } else {
+    s.shards = (s.shards ?? 0) + amt;
+    bumpStat(s, "totalShardsEarned", amt);
+  }
   if (!Array.isArray(s.feedback)) s.feedback = [];
   s.feedback.push({ text: `Quest done · ${q.reward}`, amount: 0, at: Date.now() });
+}
+
+function maybePayAll3QuestBonus(s: GameState) {
+  const q = s.quests;
+  if (!q || q.bonusPaid) return;
+  if (q.easy?.done && q.medium?.done && q.hard?.done) {
+    q.bonusPaid = true;
+    s.shards = (s.shards ?? 0) + DAILY_QUEST_ALL3_BONUS.shards;
+    s.prisms = (s.prisms ?? 0) + DAILY_QUEST_ALL3_BONUS.prisms;
+    bumpStat(s, "totalShardsEarned", DAILY_QUEST_ALL3_BONUS.shards);
+    bumpStat(s, "totalPrismsEarned", DAILY_QUEST_ALL3_BONUS.prisms);
+    if (!Array.isArray(s.feedback)) s.feedback = [];
+    s.feedback.push({
+      text: `All 3 Quests! +${DAILY_QUEST_ALL3_BONUS.shards} shards & +${DAILY_QUEST_ALL3_BONUS.prisms} Prism`,
+      amount: 0,
+      at: Date.now(),
+      crit: true,
+    });
+  }
 }
 
 /**
@@ -325,30 +512,256 @@ function payQuest(s: GameState, kind: "tap" | "build" | "mission", q: DailyQuest
  * something set the progress without going through bumpQuest. `done` doubles as the paid flag,
  * so the reward is never paid twice.
  */
-function settleQuests(s: GameState) {
-  rollQuests(s);
+function settleQuests(s: GameState, now = new Date()) {
+  rollQuests(s, now);
   const q = s.quests!;
-  for (const [kind, entry] of [["tap", q.easy], ["build", q.medium], ["mission", q.hard]] as const) {
-    if (entry && !entry.done && entry.progress >= entry.goal) payQuest(s, kind, entry);
+  for (const entry of [q.easy, q.medium, q.hard]) {
+    if (entry && !entry.done && entry.progress >= entry.goal) payQuest(s, entry);
   }
+  maybePayAll3QuestBonus(s);
 }
 
-function bumpQuest(s: GameState, kind: "tap" | "build" | "mission", n = 1) {
-  rollQuests(s);
-  const q = kind === "tap" ? s.quests!.easy : kind === "build" ? s.quests!.medium : s.quests!.hard;
-  if (!q) return;
-  if (q.done) return;
-  q.progress = Math.min(q.goal, (Number.isFinite(q.progress) ? q.progress : 0) + n);
-  if (q.progress >= q.goal) payQuest(s, kind, q);
+function questMatchesAction(questKind: QuestKind, action: QuestKind): boolean {
+  if (questKind === action) return true;
+  if (questKind === "build_buy" && (action === "build" || action === "buy")) return true;
+  return false;
 }
 
-/** Count one finished mission toward the "Finish 2 missions" daily quest. Never throws. */
-function noteMissionFinished(s: GameState) {
+function bumpQuest(s: GameState, action: QuestKind, n = 1, now = new Date()) {
+  rollQuests(s, now);
+  const qs = s.quests!;
+  let anyPaid = false;
+  for (const entry of [qs.easy, qs.medium, qs.hard]) {
+    if (!entry || entry.done) continue;
+    const qKind = entry.kind ?? inferLegacyQuestKind(entry.id as "easy" | "medium" | "hard", entry);
+    if (!questMatchesAction(qKind, action)) continue;
+    entry.progress = Math.min(entry.goal, (Number.isFinite(entry.progress) ? entry.progress : 0) + n);
+    if (entry.progress >= entry.goal) {
+      payQuest(s, entry);
+      anyPaid = true;
+    }
+  }
+  if (anyPaid) maybePayAll3QuestBonus(s);
+}
+
+/** Count one finished mission toward daily quests, weekly goals, and weekly event points. Never throws. */
+function noteMissionFinished(s: GameState, won = true) {
   try {
     bumpQuest(s, "mission");
+    if (won) bumpQuest(s, "mission_win");
+    bumpWeeklyGoal(s, "mission", 1);
+    addWeeklyEventPoints(s, EVENT_POINT_VALUES.mission);
   } catch {
     // Keep the mission result even if quest bookkeeping fails; settle on the next tick.
   }
+}
+
+// =========================================================
+// v1.2.0 Weekly Goals (reset Monday 00:00 UTC)
+// =========================================================
+
+export const WEEKLY_GOAL_POOL: readonly {
+  id: string;
+  kind: WeeklyGoalKind;
+  text: string;
+  goal: number;
+  rewardKind: "shards" | "prisms";
+  rewardAmount: number;
+  rewardText: string;
+}[] = [
+  { id: "wg_build", kind: "build", text: "Build 25 droids", goal: 25, rewardKind: "shards", rewardAmount: 20, rewardText: "20 shards" },
+  { id: "wg_mission", kind: "mission", text: "Finish 15 missions", goal: 15, rewardKind: "shards", rewardAmount: 25, rewardText: "25 shards" },
+  { id: "wg_upgrade", kind: "upgrade", text: "Attempt 15 upgrades", goal: 15, rewardKind: "prisms", rewardAmount: 4, rewardText: "4 Prisms" },
+  { id: "wg_fuse", kind: "fuse", text: "Fuse 5 droids", goal: 5, rewardKind: "prisms", rewardAmount: 5, rewardText: "5 Prisms" },
+  { id: "wg_pull", kind: "pull", text: "Do 20 capsule pulls", goal: 20, rewardKind: "shards", rewardAmount: 20, rewardText: "20 shards" },
+];
+
+function freshWeeklyGoals(weekIndex: number): WeeklyGoal[] {
+  const n = WEEKLY_GOAL_POOL.length;
+  const start = ((weekIndex % n) + n) % n;
+  const picked: WeeklyGoal[] = [];
+  for (let i = 0; i < 3; i += 1) {
+    const def = WEEKLY_GOAL_POOL[(start + i * 2) % n]!;
+    picked.push({
+      id: def.id,
+      kind: def.kind,
+      text: def.text,
+      progress: 0,
+      goal: def.goal,
+      claimed: false,
+      rewardKind: def.rewardKind,
+      rewardAmount: def.rewardAmount,
+      rewardText: def.rewardText,
+    });
+  }
+  return picked;
+}
+
+export function syncWeeklyGoals(s: GameState, nowMs = Date.now()) {
+  const weekIndex = getWeekIndex(nowMs);
+  if (!s.weeklyGoals || typeof s.weeklyGoals !== "object" || s.weeklyGoals.weekIndex !== weekIndex || !Array.isArray(s.weeklyGoals.goals) || s.weeklyGoals.goals.length === 0) {
+    s.weeklyGoals = { weekIndex, goals: freshWeeklyGoals(weekIndex) };
+    return;
+  }
+  s.weeklyGoals.goals = s.weeklyGoals.goals.map((g) => ({
+    ...g,
+    progress: Number.isFinite(g.progress) ? Math.max(0, Math.min(g.goal, Math.floor(g.progress))) : 0,
+    claimed: !!g.claimed,
+  }));
+}
+
+function bumpWeeklyGoal(s: GameState, kind: WeeklyGoalKind, n = 1, nowMs = Date.now()) {
+  syncWeeklyGoals(s, nowMs);
+  for (const g of s.weeklyGoals!.goals) {
+    if (g.kind !== kind || g.claimed) continue;
+    g.progress = Math.min(g.goal, (Number.isFinite(g.progress) ? g.progress : 0) + n);
+  }
+}
+
+export function claimWeeklyGoal(prev: GameState, goalId: string, nowMs = Date.now()): GameState {
+  const s = structuredClone(prev);
+  syncWeeklyGoals(s, nowMs);
+  const g = s.weeklyGoals!.goals.find((x) => x.id === goalId);
+  if (!g || g.claimed || g.progress < g.goal) return prev;
+  g.claimed = true;
+  if (g.rewardKind === "prisms") {
+    s.prisms = (s.prisms ?? 0) + g.rewardAmount;
+    bumpStat(s, "totalPrismsEarned", g.rewardAmount);
+  } else {
+    s.shards = (s.shards ?? 0) + g.rewardAmount;
+    bumpStat(s, "totalShardsEarned", g.rewardAmount);
+  }
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({ text: `Weekly Goal · +${g.rewardText}`, amount: 0, at: Date.now(), crit: true });
+  return s;
+}
+
+// =========================================================
+// v1.2.0 Weekly Event Track & Rollover
+// =========================================================
+
+export function syncWeeklyEvent(s: GameState, nowMs = Date.now()) {
+  const weekIndex = getWeekIndex(nowMs);
+  const cur = s.weeklyEvent;
+  if (!cur || typeof cur !== "object" || typeof cur.weekIndex !== "number" || !Number.isFinite(cur.weekIndex)) {
+    s.weeklyEvent = { weekIndex, points: 0, tapProgress: 0, claimedTiers: [], pendingClaim: null };
+    return;
+  }
+  if (!Array.isArray(cur.claimedTiers)) cur.claimedTiers = [];
+  if (!Number.isFinite(cur.points) || cur.points < 0) cur.points = 0;
+  if (!Number.isFinite(cur.tapProgress) || (cur.tapProgress ?? 0) < 0) cur.tapProgress = 0;
+
+  if (cur.weekIndex !== weekIndex) {
+    const oldEvent = getWeeklyEventForWeek(cur.weekIndex);
+    const unclaimed = WEEKLY_EVENT_TIERS
+      .filter((t) => cur.points >= t.goal && !cur.claimedTiers.includes(t.id))
+      .map((t) => t.id);
+    const pendingClaim = unclaimed.length > 0
+      ? {
+          weekIndex: cur.weekIndex,
+          eventId: oldEvent.id,
+          eventName: oldEvent.name,
+          cosmeticId: oldEvent.exclusiveCosmeticId,
+          tierIds: unclaimed,
+        }
+      : null;
+    s.weeklyEvent = {
+      weekIndex,
+      points: 0,
+      tapProgress: 0,
+      claimedTiers: [],
+      pendingClaim,
+    };
+  }
+}
+
+function addWeeklyEventPoints(s: GameState, pts: number, nowMs = Date.now()) {
+  if (!Number.isFinite(pts) || pts <= 0) return;
+  syncWeeklyEvent(s, nowMs);
+  s.weeklyEvent!.points = Math.floor((s.weeklyEvent!.points ?? 0) + pts);
+}
+
+function noteWeeklyEventTap(s: GameState, nowMs = Date.now()) {
+  syncWeeklyEvent(s, nowMs);
+  const next = (s.weeklyEvent!.tapProgress ?? 0) + 1;
+  if (next >= EVENT_POINT_VALUES.tapsPerPoint) {
+    s.weeklyEvent!.tapProgress = next - EVENT_POINT_VALUES.tapsPerPoint;
+    s.weeklyEvent!.points += 1;
+  } else {
+    s.weeklyEvent!.tapProgress = next;
+  }
+}
+
+function payEventTierReward(s: GameState, tierId: string, cosmeticId: string): string {
+  const tier = WEEKLY_EVENT_TIERS.find((t) => t.id === tierId);
+  if (!tier) return "";
+  const parts: string[] = [];
+  if (tier.shards > 0) {
+    s.shards = (s.shards ?? 0) + tier.shards;
+    bumpStat(s, "totalShardsEarned", tier.shards);
+    parts.push(`+${tier.shards} shards`);
+  }
+  if (tier.prisms > 0) {
+    s.prisms = (s.prisms ?? 0) + tier.prisms;
+    bumpStat(s, "totalPrismsEarned", tier.prisms);
+    parts.push(`+${tier.prisms} Prisms`);
+  }
+  if (tier.cosmeticReward) {
+    normalizeCosmetics(s);
+    const owned = s.unlockedCosmetics ?? [];
+    if (!owned.includes(cosmeticId)) {
+      s.unlockedCosmetics = [...owned, cosmeticId];
+      const def = findCosmetic(cosmeticId);
+      parts.push(`Unlocked ${def?.name ?? cosmeticId}`);
+    } else {
+      const fs = tier.fallbackShards ?? 15;
+      const fp = tier.fallbackPrisms ?? 3;
+      s.shards = (s.shards ?? 0) + fs;
+      s.prisms = (s.prisms ?? 0) + fp;
+      bumpStat(s, "totalShardsEarned", fs);
+      bumpStat(s, "totalPrismsEarned", fp);
+      parts.push(`+${fs} shards & +${fp} Prisms`);
+    }
+  }
+  return parts.join(" · ");
+}
+
+export function claimWeeklyEventTier(prev: GameState, tierId: string, nowMs = Date.now()): GameState {
+  const s = structuredClone(prev);
+  syncWeeklyEvent(s, nowMs);
+  const tier = WEEKLY_EVENT_TIERS.find((t) => t.id === tierId);
+  if (!tier) return prev;
+  const evState = s.weeklyEvent!;
+  if (evState.points < tier.goal || evState.claimedTiers.includes(tierId)) return prev;
+  evState.claimedTiers = [...evState.claimedTiers, tierId];
+  const ev = getWeeklyEventForWeek(evState.weekIndex);
+  const summary = payEventTierReward(s, tierId, ev.exclusiveCosmeticId);
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({ text: `Event ${tier.label} · ${summary}`, amount: 0, at: Date.now(), crit: true });
+  return s;
+}
+
+export function claimPendingWeeklyEventRewards(prev: GameState): GameState {
+  const pending = prev.weeklyEvent?.pendingClaim;
+  if (!pending || !pending.tierIds.length) return prev;
+  const s = structuredClone(prev);
+  const p = s.weeklyEvent!.pendingClaim!;
+  const summaries: string[] = [];
+  for (const tierId of p.tierIds) {
+    const msg = payEventTierReward(s, tierId, p.cosmeticId);
+    if (msg) summaries.push(msg);
+  }
+  s.weeklyEvent!.pendingClaim = null;
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({ text: `Last Event Claimed · ${summaries.join(", ")}`, amount: 0, at: Date.now(), crit: true });
+  return s;
+}
+
+export function dismissPendingWeeklyEventRewards(prev: GameState): GameState {
+  if (!prev.weeklyEvent?.pendingClaim) return prev;
+  const s = structuredClone(prev);
+  s.weeklyEvent!.pendingClaim = null;
+  return s;
 }
 
 export function superRebirthPreview(s: GameState) {
@@ -507,6 +920,7 @@ export function rollPrismVariant(prev: GameState, droidId: string): { state: Gam
   if (!Array.isArray(s.feedback)) s.feedback = [];
   s.feedback.push({ text: `◆ Awakened ${VARIANT_LABELS[rolled]}!`, amount: PRISM_ROLL_COST, at: Date.now(), crit: true });
   s.feedback = s.feedback.slice(-4);
+  bumpQuest(s, "prism");
   checkAchievements(s);
   return { state: s, rolled };
 }
@@ -525,7 +939,8 @@ function addDroid(
 ) {
   const named = name ? findByName(name) : undefined;
   const def = named ?? findDroidDef(type, variant);
-  const mutated = rollMutation && rand(s) < SHINY_MUTATION_CHANCE;
+  const mutationChance = SHINY_MUTATION_CHANCE * getCurrentWeeklyEvent().modifiers.mutationMult;
+  const mutated = rollMutation && rand(s) < mutationChance;
   const d: Droid = {
     id: `d${s.serial++}`,
     name: name ?? def?.name ?? "Frame",
@@ -544,6 +959,10 @@ function addDroid(
   markSeen(s, type, d.name, variant);
   bumpStat(s, "droidsBuilt");
   noteHighestVariant(s, d.variant);
+  if (rollMutation) {
+    bumpWeeklyGoal(s, "build", 1);
+    addWeeklyEventPoints(s, EVENT_POINT_VALUES.build);
+  }
   if (mutated) {
     if (!Array.isArray(s.feedback)) s.feedback = [];
     s.feedback.push({ text: `✦ MUTATED! Shiny ${d.name} built!`, amount: 0, at: Date.now(), crit: true });
@@ -600,10 +1019,9 @@ export function hasIconicOverdrive(s: GameState, name: string): boolean {
   return !!c && (!!c.iconic || c.rarity === "iconic") && c.name.trim().toLowerCase() === key;
 }
 
-export function missionRewardMult(s: GameState): number {
-  if (hasIconicOverdrive(s, "R2-D2")) return 2.5;
-  if (hasIconicPassive(s, "R2-D2")) return 1.5;
-  return 1;
+export function missionRewardMult(s: GameState, nowMs = Date.now()): number {
+  const iconic = hasIconicOverdrive(s, "R2-D2") ? 2.5 : hasIconicPassive(s, "R2-D2") ? 1.5 : 1;
+  return iconic * getCurrentWeeklyEvent(nowMs).modifiers.missionRewardMult;
 }
 
 export function canStartMissionForRole(s: GameState, role: TypeId): boolean {
@@ -627,8 +1045,32 @@ export function c3poIncomeMult(s: GameState): number {
   return 1;
 }
 
+export const OFFLINE_CAP_MAX = 86400; // 24 hours max
+export const OFFLINE_CAP_STEP_SHARDS = 50;
+export const OFFLINE_EFFICIENCY_STEPS = [0.25, 0.35, 0.50] as const;
+export const OFFLINE_EFFICIENCY_COSTS = [60, 120] as const;
+
+export function offlineEfficiencyLevelOf(s: GameState): 0 | 1 | 2 {
+  const raw = Math.floor(s.offlineEfficiencyLevel ?? 0);
+  if (raw >= 2) return 2;
+  if (raw === 1) return 1;
+  return 0;
+}
+
 export function offlineEarningsRate(s: GameState): number {
-  return 0.25 + (hasIconicOverdrive(s, "C-3PO") ? 0.25 : 0);
+  const base = OFFLINE_EFFICIENCY_STEPS[offlineEfficiencyLevelOf(s)];
+  return base + (hasIconicOverdrive(s, "C-3PO") ? 0.25 : 0);
+}
+
+export function buyOfflineEfficiency(prev: GameState): GameState {
+  const lv = offlineEfficiencyLevelOf(prev);
+  if (lv === 2) return prev;
+  const cost = shardCost(OFFLINE_EFFICIENCY_COSTS[lv]);
+  if (prev.shards < cost) return prev;
+  const s = structuredClone(prev);
+  s.shards -= cost;
+  s.offlineEfficiencyLevel = lv + 1;
+  return s;
 }
 
 export function missionShardDropMult(s: GameState): number {
@@ -852,7 +1294,7 @@ export function floorSynergies(s: GameState): FloorSynergySummary {
   };
 }
 
-export function lineRates(s: GameState) {
+export function lineRates(s: GameState, nowMs = Date.now()) {
   const nonIconicBase = nonIconicCombinedBaseIncome(s);
   const iconicBase = nonIconicBase * ICONIC_INCOME_SHARE;
   let c = 0;
@@ -869,6 +1311,7 @@ export function lineRates(s: GameState) {
   c *= indexCollectionBonus(s).creditMult;
   c *= c3poIncomeMult(s);
   if (s.event?.kind === "credits") c *= s.event.multiplier;
+  c *= getCurrentWeeklyEvent(nowMs).modifiers.incomeMult;
   const companion = s.droids.find((d) => d.id === s.companion);
   if (companion?.type === "astro") c *= companionBonus(companion);
   return c;
@@ -976,8 +1419,11 @@ function addShopOffer(s: GameState) {
   let variant: Variant = 1;
   if (!tutorial) {
     const activeBoost = s.variantBoost && s.variantBoost.left > 0 ? s.variantBoost.target : null;
+    const weeklyEv = getCurrentWeeklyEvent();
     if (activeBoost && activeBoost !== "prism" && rand(s) < VARIANT_BOOST_DIRECT_CHANCE) {
       variant = activeBoost;
+    } else if (weeklyEv.modifiers.beltVariantBoost && rand(s) < weeklyEv.modifiers.beltVariantChance) {
+      variant = weeklyEv.modifiers.beltVariantBoost;
     } else {
       // Higher variants get more common as the shop is upgraded and rebirths add up.
       const lift = Math.min(0.12, Math.min(5, s.upgrades?.shop ?? 0) * 0.012 + Math.min(10, s.rebirth ?? 0) * 0.008);
@@ -1150,6 +1596,16 @@ export function gachaPull(prev: GameState, count: 1 | 5): { state: GameState; pu
     pulls.push(item);
   }
   bumpStat(s, "pulls", pulls.length);
+  const evBonus = getCurrentWeeklyEvent().modifiers.pullShardBonus * pulls.length;
+  if (evBonus > 0) {
+    s.shards = (s.shards ?? 0) + evBonus;
+    bumpStat(s, "totalShardsEarned", evBonus);
+  }
+  if (pulls.length > 0) {
+    bumpQuest(s, "pull", pulls.length);
+    bumpWeeklyGoal(s, "pull", pulls.length);
+    addWeeklyEventPoints(s, pulls.length * EVENT_POINT_VALUES.pull);
+  }
   return { state: s, pulls };
 }
 
@@ -1324,7 +1780,7 @@ export function buyOffer(prev: GameState, offerId: string, snapshot?: StoredDroi
   const idx = s.shop.offers.findIndex((o) => o.id === offerId);
   if (idx >= 0) s.shop.offers.splice(idx, 1);
   addShopOffer(s);
-  bumpQuest(s, "build");
+  bumpQuest(s, "buy");
   s.feedback.push({ text: `Bought ${offer.name}`, amount: offer.price, at: Date.now() });
   return s;
 }
@@ -1435,6 +1891,13 @@ function cloneForTap(prev: GameState): GameState {
       hard: { ...prev.quests.hard },
     };
   }
+  if (prev.weeklyEvent) {
+    s.weeklyEvent = {
+      ...prev.weeklyEvent,
+      claimedTiers: prev.weeklyEvent.claimedTiers ? prev.weeklyEvent.claimedTiers.slice() : [],
+      pendingClaim: prev.weeklyEvent.pendingClaim ? { ...prev.weeklyEvent.pendingClaim, tierIds: prev.weeklyEvent.pendingClaim.tierIds.slice() } : null,
+    };
+  }
   s.builds = prev.builds.map((b) => ({ ...b }));
   s.fusionBuilds = prev.fusionBuilds.map((b) => ({ ...b }));
   s.feedback = prev.feedback ? prev.feedback.slice() : [];
@@ -1478,6 +1941,7 @@ export function tapAction(prev: GameState, manual = true): GameState {
   s.combo = combo;
   s.comboTimer = 3.2;
   bumpQuest(s, "tap");
+  if (manual) noteWeeklyEventTap(s);
   // Speed up active builds. Each tap removes a small flat amount plus a share of
   // that build's full length, so tapping stays worthwhile on long builds without
   // finishing short ones instantly. Crits and combos cut more.
@@ -1602,6 +2066,9 @@ export function upgradeDroid(prev: GameState, id: string): GameState {
   if ((s.chips ?? 0) < cost) return prev;
   s.chips -= cost;
   bumpStat(s, "upgradesAttempted");
+  bumpQuest(s, "upgrade");
+  bumpWeeklyGoal(s, "upgrade");
+  addWeeklyEventPoints(s, EVENT_POINT_VALUES.upgrade);
   // Pity belongs to this droid only, so two droids with the same name upgrade independently.
   const pity = droidUpgradePity(s, d.id);
   const pityLimit = upgradePityLimit(s);
@@ -1775,6 +2242,9 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
   });
   ensureMeta(s);
   s.stats!.fusions += 1;
+  bumpQuest(s, "fuse");
+  bumpWeeklyGoal(s, "fuse");
+  addWeeklyEventPoints(s, EVENT_POINT_VALUES.fuse);
   checkAchievements(s);
   return s;
 }
@@ -1894,24 +2364,73 @@ export function buyRebirthAlerts(prev: GameState): GameState {
   return s;
 }
 
-export function claimDaily(prev: GameState): GameState {
+export type LoginCalendarReward = {
+  day: number;
+  shards: number;
+  prisms: number;
+  label: string;
+};
+
+export const LOGIN_CALENDAR_REWARDS: readonly LoginCalendarReward[] = [
+  { day: 1, shards: 3, prisms: 0, label: "3 shards" },
+  { day: 2, shards: 4, prisms: 0, label: "4 shards" },
+  { day: 3, shards: 5, prisms: 0, label: "5 shards" },
+  { day: 4, shards: 4, prisms: 1, label: "4 shards + 1 Prism" },
+  { day: 5, shards: 6, prisms: 0, label: "6 shards" },
+  { day: 6, shards: 5, prisms: 2, label: "5 shards + 2 Prisms" },
+  { day: 7, shards: 12, prisms: 3, label: "12 shards + 3 Prisms" },
+];
+
+export function nextDailyCalendarState(
+  daily: GameState["daily"] | undefined,
+  nowMs = Date.now()
+): { ready: boolean; resets: boolean; nextDay: number; currentDay: number; reward: LoginCalendarReward } {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const todayKey = questDay(new Date(nowMs));
+  const nextAt = daily?.nextAt ?? 0;
+  const sameDay = !!daily?.lastClaimDay && daily.lastClaimDay === todayKey;
+  const ready = nextAt <= nowMs && !sameDay;
+  const late = nextAt > 0 && nowMs - nextAt > dayMs;
+  const resets = !nextAt || late;
+  const rawCurrent =
+    typeof daily?.calendarDay === "number" && Number.isFinite(daily.calendarDay)
+      ? Math.max(0, Math.min(7, Math.floor(daily.calendarDay)))
+      : daily?.streak
+      ? ((Math.max(1, daily.streak) - 1) % 7) + 1
+      : 0;
+  const currentDay = resets ? 0 : rawCurrent;
+  const nextDay = resets ? 1 : (rawCurrent % 7) + 1;
+  const reward = LOGIN_CALENDAR_REWARDS[nextDay - 1] ?? LOGIN_CALENDAR_REWARDS[0]!;
+  return { ready, resets, nextDay, currentDay, reward };
+}
+
+export function claimDaily(prev: GameState, nowMs = Date.now()): GameState {
+  const status = nextDailyCalendarState(prev.daily, nowMs);
+  if (!status.ready) return prev;
   const s = structuredClone(prev);
-  const now = Date.now();
-  const day = 24 * 60 * 60 * 1000;
-  if ((s.daily.nextAt ?? 0) > now) return prev;
-  const late = s.daily.nextAt && now - s.daily.nextAt > day;
+  const dayMs = 24 * 60 * 60 * 1000;
+  const late = s.daily.nextAt && nowMs - s.daily.nextAt > dayMs;
   if (!s.daily.nextAt || late) {
     s.daily.streak = 1;
     if (s.daily.cycle > 0 && late) s.daily.cycle = 0;
   } else {
     s.daily.streak = Math.min(30, (s.daily.streak || 0) + 1);
   }
-  s.daily.nextAt = now + day;
+  s.daily.calendarDay = status.nextDay;
+  s.daily.lastClaimDay = questDay(new Date(nowMs));
+  s.daily.nextAt = nowMs + dayMs;
   s.daily.done = true;
   s.daily.day = new Date(s.daily.nextAt).toISOString();
-  const reward = 2 + Math.floor(s.daily.streak * 0.8) + (s.daily.streak >= 30 ? 10 : 0);
-  s.shards += reward;
-  bumpStat(s, "totalShardsEarned", reward);
+
+  const reward = status.reward;
+  if (reward.shards > 0) {
+    s.shards += reward.shards;
+    bumpStat(s, "totalShardsEarned", reward.shards);
+  }
+  if (reward.prisms > 0) {
+    s.prisms = (s.prisms ?? 0) + reward.prisms;
+    bumpStat(s, "totalPrismsEarned", reward.prisms);
+  }
   if (s.daily.streak >= 30) {
     s.daily.streak = 0;
     s.daily.cycle += 1;
@@ -2076,10 +2595,12 @@ function droidNames(s: GameState, ids: string[] | undefined) {
 function resolveMission(s: GameState, m: MiniGame) {
   const who = droidNames(s, m.assigned);
   const noticeDroid = (m.assigned ?? []).find((id) => s.droids.some((d) => d.id === id)) ?? m.assigned?.[0];
+  let missionWon = false;
   try {
     if (!Array.isArray(s.feedback)) s.feedback = [];
     s.shards = s.shards ?? 0;
     const failed = hasIconicOverdrive(s, "WG-22") ? false : rand(s) < (m.fail ?? 0);
+    missionWon = !failed;
     if (!failed) {
       const before = { chips: s.chips ?? 0, shards: s.shards ?? 0 };
       s.credits += m.reward ?? 0;
@@ -2108,6 +2629,7 @@ function resolveMission(s: GameState, m: MiniGame) {
         if (rand(s) < 0.20) prismsDrop = 1;
       }
       if (prismsDrop > 0) {
+        prismsDrop *= getCurrentWeeklyEvent().modifiers.missionPrismMult;
         s.prisms = (s.prisms ?? 0) + prismsDrop;
       }
       const chips = (s.chips ?? 0) - before.chips;
@@ -2133,7 +2655,7 @@ function resolveMission(s: GameState, m: MiniGame) {
   } catch { /* ignore mission resolution error */ } finally {
     ensureMeta(s);
     s.stats!.missions += 1;
-    noteMissionFinished(s);
+    noteMissionFinished(s, missionWon);
     try { checkAchievements(s); } catch { /* ignore achievement check error */ }
   }
   for (const id of m.assigned ?? []) {
@@ -2442,11 +2964,15 @@ export function reforge(prev: GameState): GameState {
       easy: { ...prev.quests.easy },
       medium: { ...prev.quests.medium },
       hard: { ...prev.quests.hard },
+      bonusPaid: !!prev.quests.bonusPaid,
     };
   }
   if (typeof prev.offlineCap === "number" && Number.isFinite(prev.offlineCap) && prev.offlineCap > 0) {
     s.offlineCap = prev.offlineCap;
   }
+  s.offlineEfficiencyLevel = offlineEfficiencyLevelOf(prev);
+  if (prev.weeklyGoals) s.weeklyGoals = structuredClone(prev.weeklyGoals);
+  if (prev.weeklyEvent) s.weeklyEvent = structuredClone(prev.weeklyEvent);
   ensureMeta(s);
   s.stats = structuredClone(prev.stats ?? s.stats);
   s.stats!.rebirths = (s.stats!.rebirths ?? 0) + 1;
@@ -2502,11 +3028,15 @@ export function superRebirth(prev: GameState): GameState {
       easy: { ...prev.quests.easy },
       medium: { ...prev.quests.medium },
       hard: { ...prev.quests.hard },
+      bonusPaid: !!prev.quests.bonusPaid,
     };
   }
   if (typeof prev.offlineCap === "number" && Number.isFinite(prev.offlineCap) && prev.offlineCap > 0) {
     s.offlineCap = prev.offlineCap;
   }
+  s.offlineEfficiencyLevel = offlineEfficiencyLevelOf(prev);
+  if (prev.weeklyGoals) s.weeklyGoals = structuredClone(prev.weeklyGoals);
+  if (prev.weeklyEvent) s.weeklyEvent = structuredClone(prev.weeklyEvent);
   ensureMeta(s);
   s.stats = structuredClone(prev.stats ?? s.stats);
   s.stats!.superIncome = [...(s.stats!.superIncome ?? []), Math.floor(prev.stats?.periodIncome ?? 0)];
@@ -2660,6 +3190,8 @@ export function step(prev: GameState, dt: number): GameState {
   } else {
     maybeStartEvent(s, dt);
   }
+  syncWeeklyGoals(s);
+  syncWeeklyEvent(s);
   // v1.0.70: individual non-default variant boost events (every 30-60 min)
   if (s.variantBoost) {
     s.variantBoost.left -= dt;
@@ -2683,7 +3215,7 @@ export function step(prev: GameState, dt: number): GameState {
 }
 
 /** Wall-clock speed of active builds (Worker companion bonus). */
-export function buildTickSpeed(s: GameState) {
+export function buildTickSpeed(s: GameState, nowMs = Date.now(), weeklyBuildMultOverride?: number) {
   const companion = s.droids.find((d) => d.id === s.companion);
   let speed = companion?.type === "building" ? companionBonus(companion) : 1;
   if (s.event?.kind === "build" && Number.isFinite(s.event.multiplier) && s.event.multiplier > 1) speed *= s.event.multiplier;
@@ -2691,6 +3223,7 @@ export function buildTickSpeed(s: GameState) {
   speed *= floorSynergies(s).buildSpeedMult;
   speed *= indexCollectionBonus(s).buildSpeedMult;
   speed *= bb8BuildSpeedMult(s);
+  speed *= weeklyBuildMultOverride ?? getCurrentWeeklyEvent(nowMs).modifiers.buildSpeedMult;
   return Number.isFinite(speed) && speed > 0 ? speed : 1;
 }
 
@@ -2700,8 +3233,9 @@ export function buildTickSpeed(s: GameState) {
  * is left. Previously queued missions only started after the offline countdown
  * and always came back with a full timer.
  */
-function advanceMissions(s: GameState, seconds: number) {
-  let budget = Math.max(0, seconds) * floorSynergies(s).missionSpeedMult;
+function advanceMissions(s: GameState, seconds: number, weeklyMissionSpeedMult?: number) {
+  const wMult = weeklyMissionSpeedMult ?? getCurrentWeeklyEvent().modifiers.missionSpeedMult;
+  let budget = Math.max(0, seconds) * floorSynergies(s).missionSpeedMult * wMult;
   for (let guard = 0; guard < 500; guard++) {
     sanitizeMissions(s);
     repairQueues(s);
@@ -2735,63 +3269,141 @@ function advanceMissions(s: GameState, seconds: number) {
   drainMissionQueue(s);
 }
 
-export function applyOffline(prev: GameState, seconds: number): GameState {
+export function applyOffline(prev: GameState, seconds: number, nowMs = Date.now()): GameState {
   const s = structuredClone(prev);
-  const capped = Math.min(Math.max(0, seconds), s.offlineCap ?? 21600);
-  const live = lineRates(s);
-  const eventBoost = s.event?.kind === "credits" ? (s.event.multiplier || 1) : 1;
-  const baseRate = eventBoost > 0 ? live / eventBoost : live;
-  const earned = baseRate * capped * offlineEarningsRate(s);
+  const awaySec = Math.max(0, seconds);
+  const capped = Math.min(awaySec, s.offlineCap ?? 21600);
+  const startMs = nowMs - capped * 1000;
+  const segments = splitOfflineByWeek(startMs, nowMs);
+
+  const currentEv = getCurrentWeeklyEvent(nowMs);
+  const liveNow = lineRates(s, nowMs);
+  const randomEventBoost = s.event?.kind === "credits" ? (s.event.multiplier || 1) : 1;
+  const weeklyIncomeNow = currentEv.modifiers.incomeMult || 1;
+  const baseRate = liveNow / (randomEventBoost > 0 ? randomEventBoost : 1) / (weeklyIncomeNow > 0 ? weeklyIncomeNow : 1);
+  const offRate = offlineEarningsRate(s);
+
+  let earned = 0;
+  let eventName: string | null = null;
+  let eventActiveSec = 0;
+  if (segments.length > 0) {
+    for (const seg of segments) {
+      earned += baseRate * seg.seconds * offRate * seg.event.modifiers.incomeMult;
+      const hasOfflineMod =
+        seg.event.modifiers.incomeMult !== 1 ||
+        seg.event.modifiers.buildSpeedMult !== 1 ||
+        seg.event.modifiers.missionSpeedMult !== 1;
+      if (hasOfflineMod) {
+        eventName = seg.event.name;
+        eventActiveSec += Math.round(seg.seconds);
+      }
+    }
+  } else {
+    earned = baseRate * capped * offRate * weeklyIncomeNow;
+  }
+
   if (capped > 8) {
     s.credits += earned;
     s.offlineEarned = Math.floor(earned);
   } else {
     s.offlineEarned = 0;
   }
-  // progress builds while away
+
+  const wonBefore = s.stats?.missionsWon ?? 0;
+  const failedBefore = s.stats?.missionsFailed ?? 0;
+  const noticeSeqBefore = s.missionNoticeSeq ?? (s.missionNotices?.length ?? 0);
+
   let built = 0;
   const syn = floorSynergies(s);
   const idxBonus = indexCollectionBonus(s);
-  const buildSpeed = buildTickSpeed(s);
-  for (const b of s.builds) {
-    b.left = Math.max(0, b.left - capped * buildSpeed);
-    if (b.left <= 0) {
-      addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive);
-      built++;
-    }
-  }
-  s.builds = s.builds.filter((b) => b.left > 0);
-  const fusionBuildSpeed =
+  const baseFusionBuildSpeed =
     (s.event?.kind === "build" && s.event.multiplier > 1 ? s.event.multiplier : 1) *
     syn.buildSpeedMult *
     idxBonus.buildSpeedMult *
     doFusionSpeedMult(s);
-  for (const b of s.fusionBuilds) {
-    b.left = Math.max(0, b.left - capped * fusionBuildSpeed);
-    if (b.left <= 0) {
-      addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive);
-      built++;
+
+  const runSegments = segments.length > 0 ? segments : [{ weekIndex: getWeekIndex(nowMs), seconds: capped, event: currentEv }];
+  for (const seg of runSegments) {
+    const buildSpeed = buildTickSpeed(s, nowMs, seg.event.modifiers.buildSpeedMult);
+    for (const b of s.builds) {
+      b.left = Math.max(0, b.left - seg.seconds * buildSpeed);
+      if (b.left <= 0) {
+        addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive);
+        built++;
+      }
     }
+    s.builds = s.builds.filter((b) => b.left > 0);
+    const fusionBuildSpeed = baseFusionBuildSpeed * seg.event.modifiers.buildSpeedMult;
+    for (const b of s.fusionBuilds) {
+      b.left = Math.max(0, b.left - seg.seconds * fusionBuildSpeed);
+      if (b.left <= 0) {
+        addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive);
+        built++;
+      }
+    }
+    s.fusionBuilds = s.fusionBuilds.filter((b) => b.left > 0);
+    for (const j of s.jobs ?? []) {
+      j.left = Math.max(0, (j.left ?? 0) - seg.seconds * syn.missionSpeedMult * seg.event.modifiers.missionSpeedMult);
+      if (j.left <= 0) resolveJob(s, j);
+    }
+    if (s.jobs) s.jobs = s.jobs.filter((j) => j.left > 0);
+    repairQueues(s);
+    drainBuildQueue(s);
+    advanceMissions(s, seg.seconds, seg.event.modifiers.missionSpeedMult);
   }
-  s.fusionBuilds = s.fusionBuilds.filter((b) => b.left > 0);
-  for (const j of s.jobs ?? []) {
-    j.left = Math.max(0, (j.left ?? 0) - capped * syn.missionSpeedMult);
-    if (j.left <= 0) resolveJob(s, j);
-  }
-  if (s.jobs) s.jobs = s.jobs.filter((j) => j.left > 0);
-  repairQueues(s);
+
+  settleQuests(s, new Date(nowMs));
+  syncWeeklyGoals(s, nowMs);
+  syncWeeklyEvent(s, nowMs);
   drainBuildQueue(s);
-  advanceMissions(s, capped);
-  settleQuests(s);
-  drainBuildQueue(s);
+
+  let surgesMissed = 0;
+  const avgSurgeInterval = (VARIANT_BOOST_MIN_COOLDOWN + VARIANT_BOOST_MAX_COOLDOWN) / 2;
   if (s.variantBoost) {
+    const remainingAfterBoost = Math.max(0, awaySec - Math.max(0, s.variantBoost.left));
     s.variantBoost.left -= capped;
     if (s.variantBoost.left <= 0) s.variantBoost = null;
+    if (remainingAfterBoost >= avgSurgeInterval) {
+      surgesMissed = Math.floor(remainingAfterBoost / avgSurgeInterval);
+    }
   } else if (typeof s.variantBoostCooldown === "number" && Number.isFinite(s.variantBoostCooldown)) {
+    if (awaySec >= s.variantBoostCooldown && s.variantBoostCooldown > 0) {
+      surgesMissed = 1 + Math.floor((awaySec - s.variantBoostCooldown) / avgSurgeInterval);
+    }
     s.variantBoostCooldown = Math.max(0, s.variantBoostCooldown - capped);
+  } else if (awaySec >= avgSurgeInterval) {
+    surgesMissed = Math.floor(awaySec / avgSurgeInterval);
   }
+
   if (built > 0) s.offlineBuilt = built;
-  s.lastWall = Date.now();
+
+  const missionsWon = Math.max(0, (s.stats?.missionsWon ?? 0) - wonBefore);
+  const missionsFailed = Math.max(0, (s.stats?.missionsFailed ?? 0) - failedBefore);
+  const newNoticeCount = Math.max(0, (s.missionNoticeSeq ?? 0) - noticeSeqBefore);
+  const recentNotices = (s.missionNotices ?? []).slice(0, Math.min(5, newNoticeCount)).map((n) => ({
+    text: n.text,
+    success: n.success,
+  }));
+
+  if (capped > 8 && (s.offlineEarned > 0 || built > 0 || missionsWon + missionsFailed > 0 || surgesMissed > 0)) {
+    const summary: OfflineSummary = {
+      awaySec: Math.floor(awaySec),
+      cappedSec: Math.floor(capped),
+      credits: s.offlineEarned,
+      built,
+      missionsWon,
+      missionsFailed,
+      missionResults: recentNotices,
+      surgesMissed,
+      eventName,
+      eventActiveSec,
+    };
+    s.offlineSummary = summary;
+  } else {
+    s.offlineSummary = null;
+  }
+
+  s.lastWall = nowMs;
   return s;
 }
 
@@ -2822,6 +3434,7 @@ export function clearOfflineNotice(prev: GameState): GameState {
   const s = structuredClone(prev);
   s.offlineEarned = 0;
   s.offlineBuilt = 0;
+  s.offlineSummary = null;
   return s;
 }
 
@@ -2835,7 +3448,7 @@ export function creditPackAmount(kind: "credits_s" | "credits_m" | "credits_l", 
 /** v1.0.64: shard cost to finish all builds (was 800). Shared by the Shard Shop and buyShardPack. */
 export const INSTANT_FINISH_SHARDS = 200;
 
-export function buyShardPack(prev: GameState, kind: "credits_s" | "credits_m" | "credits_l" | "instant" | "offline" | "prisms"): GameState {
+export function buyShardPack(prev: GameState, kind: "credits_s" | "credits_m" | "credits_l" | "instant" | "offline" | "offline_eff" | "prisms"): GameState {
   const s = structuredClone(prev);
   if (kind === "credits_s") {
     if (s.shards < 15) return prev;
@@ -2856,9 +3469,13 @@ export function buyShardPack(prev: GameState, kind: "credits_s" | "credits_m" | 
     for (const b of s.builds) b.left = 0;
     for (const b of s.fusionBuilds) b.left = 0;
   } else if (kind === "offline") {
-    if (s.shards < shardCost(50)) return prev;
-    s.shards -= shardCost(50);
-    s.offlineCap = (s.offlineCap ?? 21600) + 3600;
+    const curCap = s.offlineCap ?? 21600;
+    if (curCap >= OFFLINE_CAP_MAX) return prev;
+    if (s.shards < shardCost(OFFLINE_CAP_STEP_SHARDS)) return prev;
+    s.shards -= shardCost(OFFLINE_CAP_STEP_SHARDS);
+    s.offlineCap = Math.min(OFFLINE_CAP_MAX, curCap + 3600);
+  } else if (kind === "offline_eff") {
+    return buyOfflineEfficiency(prev);
   } else if (kind === "prisms") {
     if (s.shards < shardCost(PRISM_PACK_SHARDS)) return prev;
     s.shards -= shardCost(PRISM_PACK_SHARDS);

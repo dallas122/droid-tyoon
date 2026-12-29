@@ -7,6 +7,7 @@ export type CosmeticDef = {
   rarity: CosmeticRarity;
   description: string;
   swatches: [string, string, string];
+  exclusive?: "weekly_event";
 };
 
 export const COSMETIC_SLOTS: { id: CosmeticSlot; label: string }[] = [
@@ -185,6 +186,26 @@ export const COSMETICS: CosmeticDef[] = [
     description: "Cosmic violet and cyan prismatic halo on the TAP button.",
     swatches: ["#c084fc", "#f472b6", "#67e8f9"],
   },
+
+  // Event-Exclusive Cosmetics (awarded on the Weekly Event Track; not pullable)
+  {
+    id: "frame-chrono-circuit",
+    name: "Chrono Circuit",
+    slot: "frame",
+    rarity: "legendary",
+    exclusive: "weekly_event",
+    description: "Weekly Event Exclusive: Luminous teal-and-gold chronometer circuit border on every droid card.",
+    swatches: ["#0d2b2e", "#2dd4bf", "#fbbf24"],
+  },
+  {
+    id: "theme-aurora-foundry",
+    name: "Aurora Foundry",
+    slot: "theme",
+    rarity: "legendary",
+    exclusive: "weekly_event",
+    description: "Weekly Event Exclusive: Deep arctic indigo foundry lit by emerald and violet aurora accents.",
+    swatches: ["#091326", "#34d399", "#a78bfa"],
+  },
 ];
 
 export const COSMETIC_BY_ID: Record<string, CosmeticDef> = Object.fromEntries(
@@ -196,7 +217,7 @@ export const STARTER_COSMETIC_IDS: string[] = COSMETICS
   .map((c) => c.id);
 
 export const PULLABLE_COSMETICS: CosmeticDef[] = COSMETICS.filter(
-  (c) => c.rarity !== "starter"
+  (c) => c.rarity !== "starter" && !c.exclusive
 );
 
 export const DEFAULT_EQUIPPED_COSMETICS: EquippedCosmetics = {
