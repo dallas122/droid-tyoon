@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.2 — 2026-12-29
+
+- **Reroll Prism:** Awakened, non-Iconic Prism droids (variants 8, 9, 10) can be rerolled from the droid info card after a confirmation showing the cost. Same odds as awakening (Solar v8 60% / Nova v9 30% / Radiant v10 10%); the same tier can repeat. The result is recorded in the Index and shown through `prismRoll` feedback.
+- **Escalating per-droid cost:** First reroll costs 7 Prisms, then 9, 11, 13… (+2 per reroll). Initial awakening remains 5 Prisms. The count is stored as `prismRerolls` and preserved through storage, builds, hydration, and rebirth; fusion into a Prism keeps the highest input count. Rerolls are refused when short of Prisms or while the droid is on an expedition.
+- **Compatibility & Tests:** v1.0.77–v1.5.1 saves load through `hydrateSave`; added `tests/v152.test.ts`.
+
 ## 1.5.1 — 2026-12-29
 
 - **Corruption Index Completion Tiers:** For Corruption, replaced the points-based event track (15/40/80/130 pts) with tiers tied to Corruption Index progress across the 102 entries (thresholds rounded up): **Tier 1 — 25% (26/102): 10 shards**, **Tier 2 — 50% (51/102): 2 Prisms**, **Tier 3 — 75% (77/102): 20 shards + 2 Prisms**, **Tier 4 — 100% (102/102): Corruption Void theme** (`theme-corrupted-void`; fallback +15 shards & +3 Prisms if already owned).

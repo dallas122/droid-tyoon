@@ -4,9 +4,17 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.5.1";
+export const CURRENT_VERSION = "1.5.2";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.5.2",
+    date: "2026-12-29",
+    highlights: [
+      "Reroll Prism: Already-awakened, non-Iconic Prism droids (Solar, Nova, Radiant) can be rerolled from the droid info card. Odds stay Solar 60% / Nova 30% / Radiant 10%, and a reroll can land on the same tier.",
+      "Escalating reroll cost: Each droid tracks its own rerolls. The first reroll costs 7 Prisms, then 9, 11, 13 and so on (+2 each time). The initial awakening still costs 5 Prisms.",
+    ],
+  },
   {
     version: "1.5.1",
     date: "2026-12-29",

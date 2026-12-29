@@ -30,6 +30,8 @@ export type Droid = {
   boost?: string;
   mutated?: boolean;
   prismInactive?: boolean;
+  /** v1.5.2: number of Prism rerolls on this droid. Each reroll adds PRISM_REROLL_STEP (2) Prisms to the next cost. */
+  prismRerolls?: number;
   /** v1.4.0 Expedition-only mutation ("relic" = +35% base income). Distinct from Shiny & Corrupted. */
   expeditionMutation?: "relic";
 };
@@ -45,6 +47,7 @@ export type ShopOffer = {
   boost?: string;
   seq?: number;
   prismInactive?: boolean;
+  prismRerolls?: number;
 };
 
 export type StoredDroid = ShopOffer & { boughtAt: number };
@@ -71,8 +74,8 @@ export type GameState = {
   droids: Droid[];
   storage: StoredDroid[];
   shop: { offers: ShopOffer[]; nextRefresh: number; iconic?: ShopOffer | null; iconicUntil?: number; dropped?: number };
-  builds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; section: "battle" | "astro" | "building"; iconic?: boolean; boost?: string; prismInactive?: boolean }[];
-  fusionBuilds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; iconic?: boolean; boost?: string; prismInactive?: boolean }[];
+  builds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; section: "battle" | "astro" | "building"; iconic?: boolean; boost?: string; prismInactive?: boolean; prismRerolls?: number }[];
+  fusionBuilds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; iconic?: boolean; boost?: string; prismInactive?: boolean; prismRerolls?: number }[];
   rebirthNeed: { name: string; variant: number }[];
   upgrades: { tap: number; money: number; shop: number; slots: number; fusionSlots: number };
   unlockedRecipes?: string[];
@@ -98,7 +101,7 @@ export type GameState = {
   missionQueue?: string[];
   ownedIconics?: string[];
   upgradeRoll?: { name: string; success: boolean; at: number; id?: string } | null;
-  prismRoll?: { id: string; name: string; variant: Variant; at: number } | null;
+  prismRoll?: { id: string; name: string; variant: Variant; at: number; previousVariant?: Variant; reroll?: boolean; cost?: number } | null;
   milestones: string[];
   event: { kind: "credits" | "shop" | "build" | "shards" | "chips"; left: number; multiplier: number } | null;
   challenge: { text: string; progress: number; goal: number; done: boolean };

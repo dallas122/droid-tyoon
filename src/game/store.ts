@@ -15,6 +15,7 @@ import {
   syncWeeklyGoals,
   normalizeEventData,
   migrateCorruptionIndexTiers,
+  normalizePrismRerolls,
 } from "./sim";
 import { registerPlugin } from "@capacitor/core";
 import type { GameState } from "./types";
@@ -199,6 +200,7 @@ export function hydrateSave(parsed: unknown): GameState | null {
     }
     if (hydrated.offlineSummary === undefined) hydrated.offlineSummary = null;
     syncWeeklyGoals(hydrated);
+    normalizePrismRerolls(hydrated);
     migrateCorruptionIndexTiers(hydrated);
     syncWeeklyEvent(hydrated);
     normalizeEventData(hydrated);

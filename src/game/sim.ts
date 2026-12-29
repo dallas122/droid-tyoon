@@ -1862,6 +1862,7 @@ export function unlockNextPrism(prev: GameState): GameState {
 export const INACTIVE_PRISM_SPAWN_CHANCE = 0.04;
 export const INACTIVE_PRISM_INCOME = 500;
 export const PRISM_ROLL_COST = 5;
+export const PRISM_REROLL_STEP = 2;
 export const PRISM_PACK_SHARDS = 40;
 export const PRISM_PACK_AMOUNT = 5;
 
@@ -1950,6 +1951,85 @@ export function rollPrismVariant(prev: GameState, droidId: string): { state: Gam
 }
 
 
+
+export function prismRerollCount(d: { prismRerolls?: number } | null | undefined): number {
+  const n = d?.prismRerolls;
+  return typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/** First reroll costs 7 Prisms, then 9, 11, 13… (+2 per reroll, per droid). */
+export function prismRerollCost(d: { prismRerolls?: number }): number {
+  return PRISM_ROLL_COST + PRISM_REROLL_STEP * (prismRerollCount(d) + 1);
+}
+
+export function canRerollPrism(d: Droid | null | undefined): d is Droid {
+  if (!d || d.prismInactive || d.iconic || d.rarity === "iconic") return false;
+  if (findByName(d.name)?.iconic) return false;
+  return isPrismVariant(d.variant);
+}
+
+export function normalizePrismRerolls(s: GameState): void {
+  const groups: Array<Array<{ prismRerolls?: number }> | undefined> = [
+    s.droids,
+    s.storage,
+    s.builds,
+    s.fusionBuilds,
+    s.shop?.offers,
+  ];
+  for (const g of groups) {
+    if (!Array.isArray(g)) continue;
+    for (const item of g) {
+      if (!item || typeof item !== "object" || item.prismRerolls === undefined) continue;
+      const n = prismRerollCount(item);
+      if (n > 0) item.prismRerolls = n;
+      else if (item.prismRerolls !== 0) delete item.prismRerolls;
+    }
+  }
+}
+
+/** v1.5.2: reroll an already-awakened, non-Iconic Prism droid with the same 60/30/10 odds. Same tier can repeat. */
+export function rerollPrismVariant(prev: GameState, droidId: string): { state: GameState; rolled: Variant | null } {
+  const existing = prev.droids.find((x) => x.id === droidId);
+  if (!existing || !canRerollPrism(existing) || isDroidOnExpedition(prev, droidId)) {
+    return { state: prev, rolled: null };
+  }
+  const cost = prismRerollCost(existing);
+  const have = prev.prisms ?? 0;
+  if (!Number.isFinite(have) || have < cost || cost <= 0) {
+    return { state: prev, rolled: null };
+  }
+  const s = structuredClone(prev);
+  const d = s.droids.find((x) => x.id === droidId);
+  if (!d) return { state: prev, rolled: null };
+  const previous = d.variant;
+  s.prisms = Math.max(0, have - cost);
+  const r = rand(s);
+  let rolled: Variant = 10;
+  let acc = 0;
+  for (const o of PRISM_ROLL_ODDS) {
+    acc += o.weight;
+    if (r < acc) {
+      rolled = o.variant;
+      break;
+    }
+  }
+  d.variant = rolled;
+  d.prismRerolls = prismRerollCount(d) + 1;
+  markSeen(s, d.type, d.name, rolled);
+  noteHighestVariant(s, rolled);
+  s.prismRoll = { id: d.id, name: d.name, variant: rolled, at: Date.now(), previousVariant: previous, reroll: true, cost };
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({
+    text: rolled === previous ? `◆ Rerolled ${VARIANT_LABELS[rolled]} (same tier)` : `◆ Rerolled ${VARIANT_LABELS[previous]} → ${VARIANT_LABELS[rolled]}!`,
+    amount: cost,
+    at: Date.now(),
+    crit: true,
+  });
+  s.feedback = s.feedback.slice(-4);
+  checkAchievements(s);
+  return { state: s, rolled };
+}
+
 function addDroid(
   s: GameState,
   type: TypeId,
@@ -1960,7 +2040,8 @@ function addDroid(
   rarity?: Rarity,
   rollMutation = false,
   prismInactive = false,
-  corruptedBuildChanceOverride?: number
+  corruptedBuildChanceOverride?: number,
+  prismRerolls?: number
 ) {
   const named = name ? findByName(name) : undefined;
   const def = named ?? findDroidDef(type, variant);
@@ -1987,6 +2068,7 @@ function addDroid(
     boost,
     ...(mutated ? { mutated: true } : {}),
     ...(prismInactive ? { prismInactive: true } : {}),
+    ...(prismRerollCount({ prismRerolls }) > 0 ? { prismRerolls: prismRerollCount({ prismRerolls }) } : {}),
   };
   s.droids.push(d);
   if (d.variant === CORRUPTED_VARIANT) {
@@ -2858,6 +2940,7 @@ export function startBuild(prev: GameState, storageId: string, _station: number)
     // Builds used to drop the Iconic flag and trait, so a finished Iconic came out as a plain droid.
     ...(isIconicEntry(item) ? { iconic: true, boost: item.boost ?? ICONIC_DROIDS.find((d) => d.name === item.name)?.boost } : {}),
     ...(item.prismInactive ? { prismInactive: true } : {}),
+    ...(prismRerollCount(item) > 0 ? { prismRerolls: prismRerollCount(item) } : {}),
   });
   s.storage = s.storage.filter((x) => x.id !== storageId);
   if (s.buildQueue) s.buildQueue = s.buildQueue.filter((q) => q !== storageId);
@@ -3292,6 +3375,9 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
     name: resultName,
     left: total / fusionSpeed,
     total: total / fusionSpeed,
+    ...(isPrismVariant(resultVariant) && Math.max(0, ...droids.map((d) => prismRerollCount(d))) > 0
+      ? { prismRerolls: Math.max(0, ...droids.map((d) => prismRerollCount(d))) }
+      : {}),
   });
   ensureMeta(s);
   s.stats!.fusions += 1;
@@ -4178,13 +4264,13 @@ export function step(prev: GameState, dt: number): GameState {
   const stationSpeed = companionBuild * eventBuild * odBuild * syn.buildSpeedMult * idxBonus.buildSpeedMult * bb8BuildSpeedMult(s);
   for (const b of s.builds) {
     b.left = Math.max(0, b.left - dt * stationSpeed);
-    if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive);
+    if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, undefined, b.prismRerolls);
   }
   s.builds = s.builds.filter((b) => b.left > 0);
   const fusionSpeed = eventBuild * odBuild * syn.buildSpeedMult * idxBonus.buildSpeedMult * doFusionSpeedMult(s);
   for (const b of s.fusionBuilds) {
     b.left = Math.max(0, b.left - dt * fusionSpeed);
-    if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive);
+    if (b.left <= 0) addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, undefined, b.prismRerolls);
   }
   s.fusionBuilds = s.fusionBuilds.filter((b) => b.left > 0);
   // jobs
@@ -4395,7 +4481,7 @@ export function applyOffline(prev: GameState, seconds: number, nowMs = Date.now(
     for (const b of s.builds) {
       b.left = Math.max(0, b.left - seg.seconds * buildSpeed);
       if (b.left <= 0) {
-        addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, seg.event.modifiers.corruptedBuildChance);
+        addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, seg.event.modifiers.corruptedBuildChance, b.prismRerolls);
         built++;
       }
     }
@@ -4404,7 +4490,7 @@ export function applyOffline(prev: GameState, seconds: number, nowMs = Date.now(
     for (const b of s.fusionBuilds) {
       b.left = Math.max(0, b.left - seg.seconds * fusionBuildSpeed);
       if (b.left <= 0) {
-        addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, seg.event.modifiers.corruptedBuildChance);
+        addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, seg.event.modifiers.corruptedBuildChance, b.prismRerolls);
         built++;
       }
     }

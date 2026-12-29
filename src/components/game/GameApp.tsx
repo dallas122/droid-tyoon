@@ -7,7 +7,7 @@ import {
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
   sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, dismissMissionNotice, chipCost, chipRange, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, superRebirthPreview, SUPER_REBIRTH_CREDITS, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus, ownsIconic, ownedIconicCount, OVERDRIVE_TAPS, OVERDRIVE_SECONDS, overdriveActive,
   INSTANT_FINISH_SHARDS, MISSION_PAYOUT_MULT, MISSION_CHIP_MULT, missionShardChance,
-  INACTIVE_PRISM_INCOME, PRISM_ROLL_COST, PRISM_ROLL_ODDS, PRISM_PACK_SHARDS, PRISM_PACK_AMOUNT, rollPrismVariant,
+  INACTIVE_PRISM_INCOME, PRISM_ROLL_COST, PRISM_ROLL_ODDS, PRISM_REROLL_STEP, PRISM_PACK_SHARDS, PRISM_PACK_AMOUNT, rollPrismVariant, rerollPrismVariant, prismRerollCost, prismRerollCount, canRerollPrism,
   VARIANT_BOOST_TARGETS, VARIANT_BOOST_COSTS, VARIANT_BOOST_DURATION, variantBoostName, buyVariantBoost, droidIndexProgress,
   tapLevelCost, tapLevelBulkCost, tapLevelMaxCount, droidUpgradePity,
   floorSynergies, markPatchNotesSeen, buildTickSpeed, MONEY_UPGRADE_STEP, REBIRTH_MULT_BASE, SUPER_REBIRTH_MULT_BASE,
@@ -2406,6 +2406,76 @@ function BuildArms({ active, pct, name: _name, station, tap }: { active: boolean
   );
 }
 
+
+function PrismRerollCard({ game, droid }: { game: GameState; droid: Droid }) {
+  const [confirmCost, setConfirmCost] = useState<number | null>(null);
+  const cost = prismRerollCost(droid);
+  const count = prismRerollCount(droid);
+  const have = game.prisms ?? 0;
+  const away = isDroidOnExpedition(game, droid.id);
+  const short = have < cost;
+  const disabled = short || away;
+  const confirming = confirmCost !== null && confirmCost === cost;
+
+  return (
+    <div className="mb-2 rounded-sm border border-sky-200/50 bg-raised/95 p-2.5 text-xs" data-testid="prism-reroll">
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-semibold text-paper">◆ Prism Reroll</p>
+        <span className="rounded-full bg-slate-200/90 px-2 py-0.5 text-[10px] font-bold text-ink">◆ {compact(have)} Prisms</span>
+      </div>
+      <p className="mt-1 text-mute tabular-nums">
+        Rerolls so far: <span className="font-semibold text-paper">{count}</span> · Each reroll costs +{PRISM_REROLL_STEP} Prisms
+      </p>
+      <p className="mt-1 text-[11px] font-medium text-paper leading-relaxed">
+        {PRISM_ROLL_ODDS.map((o, idx) => (
+          <span key={o.variant}>{idx > 0 ? " · " : ""}<VariantTag v={o.variant} /> ({Math.round(o.weight * 100)}%)</span>
+        ))}
+      </p>
+      {confirming ? (
+        <div className="mt-2" role="group" aria-label="Confirm Prism reroll">
+          <p className="mb-1.5 text-paper">
+            Spend <span className="font-semibold">{cost} Prisms</span> to reroll {droid.name}? It may land on the same tier.
+          </p>
+          <div className="flex gap-2">
+            <button type="button" className="flex-1 rounded-full bg-raised py-1.5 text-xs font-semibold ring-1 ring-line" onClick={() => setConfirmCost(null)}>Cancel</button>
+            <button
+              type="button"
+              disabled={disabled}
+              className="flex-1 rounded-full bg-brass py-1.5 text-xs font-bold text-ink disabled:opacity-40"
+              onClick={() => {
+                const current = getGame();
+                const live = current.droids.find((d) => d.id === droid.id);
+                setConfirmCost(null);
+                if (!live || prismRerollCost(live) !== confirmCost) return;
+                const res = rerollPrismVariant(current, droid.id);
+                if (res.rolled) {
+                  playSfx("rebirth");
+                  commit(res.state);
+                }
+              }}
+            >
+              Confirm · {cost} Prisms
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            disabled={disabled}
+            className="mt-2 w-full rounded-full bg-gradient-to-r from-cyan-300 via-sky-200 to-violet-300 py-2 text-xs font-bold text-ink disabled:opacity-40"
+            onClick={() => setConfirmCost(cost)}
+          >
+            Reroll Prism · {cost} Prisms
+          </button>
+          {away && <p className="mt-1 text-center text-[11px] text-mute">Unavailable while on an expedition.</p>}
+          {!away && short && <p className="mt-1 text-center text-[11px] text-mute">Need {cost} Prisms to reroll (have {compact(have)})</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
 function Build({ game }: { game: GameState }) {
   // Latest tap feedback drives a short pulse on active stations.
   const lastTap = (game.feedback ?? []).filter((f) => f.text.includes("build -") || /^(CRIT )?\+/.test(f.text)).slice(-1)[0];
@@ -2815,8 +2885,11 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
             </div>
             {game.prismRoll?.id === selected.id && Date.now() - game.prismRoll.at < 20_000 && (
               <div className={`mb-2 rounded-sm border p-2.5 text-center text-xs ${prismCardClass(game.prismRoll.variant)}`} style={{ borderColor: VARIANT_COLORS[game.prismRoll.variant] }}>
-                <p className="font-bold text-paper">◆ Prism Awakened!</p>
-                <p className="mt-0.5 text-mute">Rolled <span className="font-semibold"><VariantTag v={game.prismRoll.variant} /></span> · now earning +{compact(droidEffectiveBaseIncome(game, selected))}/s base!</p>
+                <p className="font-bold text-paper">{game.prismRoll.reroll ? (game.prismRoll.previousVariant === game.prismRoll.variant ? "◆ Prism Rerolled · Same Tier" : "◆ Prism Rerolled!") : "◆ Prism Awakened!"}</p>
+                <p className="mt-0.5 text-mute">
+                  {game.prismRoll.reroll && game.prismRoll.previousVariant ? <><VariantTag v={game.prismRoll.previousVariant} /> → </> : "Rolled "}
+                  <span className="font-semibold"><VariantTag v={game.prismRoll.variant} /></span> · now earning +{compact(droidEffectiveBaseIncome(game, selected))}/s base!
+                </p>
               </div>
             )}
             {selected.prismInactive && !selected.iconic && (
@@ -2849,6 +2922,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                 </button>
               </div>
             )}
+            {canRerollPrism(selected) && <PrismRerollCard key={selected.id} game={game} droid={selected} />}
             {(selected.iconic || selected.rarity === "iconic") && (() => {
               const def = ICONIC_DROIDS.find((x) => x.name === selected.name);
               const isOd = game.companion === selected.id;
