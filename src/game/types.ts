@@ -30,6 +30,8 @@ export type Droid = {
   boost?: string;
   mutated?: boolean;
   prismInactive?: boolean;
+  /** v1.4.0 Expedition-only mutation ("relic" = +35% base income). Distinct from Shiny & Corrupted. */
+  expeditionMutation?: "relic";
 };
 
 export type ShopOffer = {
@@ -259,8 +261,44 @@ export type CorruptionEventState = {
 };
 
 /** Shared per-event persistent state container so Expedition (v1.4.0) and Arena (v1.5.0) slot in cleanly. */
+export type ExpeditionRouteId = "outer_rim" | "nebula_vault" | "deep_trench";
+
+export type ActiveExpedition = {
+  id: string;
+  routeId: ExpeditionRouteId;
+  droidIds: string[];
+  left: number;
+  total: number;
+  startedAt: number;
+  startedWeekIndex: number;
+  boostsUsed: number;
+  boostCooldownLeft: number;
+  claimed?: boolean;
+};
+
+export type ExpeditionResult = {
+  routeId: ExpeditionRouteId;
+  shards: number;
+  prisms: number;
+  mutatedDroidName?: string | null;
+  droppedDroidName?: string | null;
+  salvageShards?: number;
+  at: number;
+};
+
+export type ExpeditionEventState = {
+  active: ActiveExpedition | null;
+  completed: number;
+  /** Canonical names of expedition-only droids discovered. Persists across weeks & rebirths. */
+  discoveredDroids: string[];
+  /** Lifetime Relic mutations awarded. */
+  mutationsEarned: number;
+  lastResult?: ExpeditionResult | null;
+};
+
 export type EventSlicesState = {
   corruption?: CorruptionEventState;
+  expedition?: ExpeditionEventState;
 };
 
 export type PendingEventClaim = {

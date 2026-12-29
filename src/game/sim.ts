@@ -1,4 +1,4 @@
-import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid, MiniGame, MissionNotice, DailyQuest, VariantBoostTarget, OfflineSummary, QuestKind, WeeklyGoal, WeeklyGoalKind, CorruptionEventState } from "./types";
+import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid, MiniGame, MissionNotice, DailyQuest, VariantBoostTarget, OfflineSummary, QuestKind, WeeklyGoal, WeeklyGoalKind, CorruptionEventState, ExpeditionEventState, ExpeditionRouteId, ActiveExpedition, ExpeditionResult } from "./types";
 import {
   EVENT_POINT_VALUES,
   WEEKLY_EVENT_TIERS,
@@ -8,7 +8,7 @@ import {
   isWeeklyEventActive,
   splitOfflineByWeek,
 } from "./weeklyEvents";
-import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, CORRUPTION_DROIDS, CORRUPTION_INDEX_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, rarityBuildTime, variantMult, variantIncome, rarityIncome, VARIANT_LABELS, VARIANT_INCOME, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
+import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, CORRUPTION_DROIDS, CORRUPTION_INDEX_DROIDS, EXPEDITION_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, rarityBuildTime, variantMult, variantIncome, rarityIncome, VARIANT_LABELS, VARIANT_INCOME, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
 import { CURRENT_VERSION } from "./patchNotes";
 import {
   PULLABLE_COSMETICS,
@@ -91,7 +91,10 @@ export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company 
     gachaPity: 0,
     upgradePity: 0,
     missionNotices: [],
-    eventData: { corruption: { seen: [], claimedEntries: [], claimedMilestones: [], pulls: 0 } },
+    eventData: {
+      corruption: { seen: [], claimedEntries: [], claimedMilestones: [], pulls: 0 },
+      expedition: { active: null, completed: 0, discoveredDroids: [], mutationsEarned: 0, lastResult: null },
+    },
   };
   rollRebirthNeed(s);
   fillShop(s);
@@ -840,6 +843,7 @@ export function normalizeEventData(s: GameState): CorruptionEventState {
     pulls,
   };
   s.eventData.corruption = normalized;
+  normalizeExpeditionData(s);
   return normalized;
 }
 
@@ -1005,6 +1009,335 @@ export function corruptionPull(
   return { state: s, pulls };
 }
 
+
+
+// =========================================================
+// v1.4.0 Expedition Weekly Event (Timed Routes, Relic Mutation, Event Droids, Signal Boost)
+// =========================================================
+
+export const RELIC_MUTATION_MULT = 1.35; // +35% base income for Relic-Touched droids
+export const EXPEDITION_MAX_BOOSTS = 3; // Max 3 Signal Boosts per expedition (up to 30% time shave)
+export const EXPEDITION_BOOST_COOLDOWN_SEC = 60; // 60s cooldown between Signal Boosts
+export const EXPEDITION_BOOST_SHAVE_PCT = 0.10; // 10% base duration shaved on sweet-spot hit
+export const EXPEDITION_BOOST_PARTIAL_PCT = 0.05; // 5% base duration shaved on partial hit
+export const EXPEDITION_SALVAGE_SHARDS = 15; // Fallback shards if storage is full when an expedition droid drops
+
+export type ExpeditionRouteDef = {
+  id: ExpeditionRouteId;
+  name: string;
+  description: string;
+  slots: number;
+  durationSec: number;
+  shards: number;
+  prisms: number;
+  eventPoints: number;
+  mutationChance: number;
+  droidChance: number;
+  droidRarityOdds: { rare: number; epic: number; legendary: number };
+};
+
+export const EXPEDITION_ROUTES: readonly ExpeditionRouteDef[] = [
+  {
+    id: "outer_rim",
+    name: "Drift Belt Survey",
+    description: "Quick 1-droid sweep through outer salvage lanes.",
+    slots: 1,
+    durationSec: 20 * 60, // 20 min (1200s)
+    shards: 4,
+    prisms: 0,
+    eventPoints: 8,
+    mutationChance: 0.15,
+    droidChance: 0.12,
+    droidRarityOdds: { rare: 0.75, epic: 0.22, legendary: 0.03 },
+  },
+  {
+    id: "nebula_vault",
+    name: "Sunken Relay Vault",
+    description: "2-droid excavation of an unmapped relay cache.",
+    slots: 2,
+    durationSec: 45 * 60, // 45 min (2700s)
+    shards: 10,
+    prisms: 1,
+    eventPoints: 18,
+    mutationChance: 0.30,
+    droidChance: 0.28,
+    droidRarityOdds: { rare: 0.55, epic: 0.35, legendary: 0.10 },
+  },
+  {
+    id: "deep_trench",
+    name: "Deep Void Trench",
+    description: "3-droid deep dive with top Relic and rare droid odds.",
+    slots: 3,
+    durationSec: 90 * 60, // 90 min (5400s)
+    shards: 22,
+    prisms: 2,
+    eventPoints: 35,
+    mutationChance: 0.50,
+    droidChance: 0.50,
+    droidRarityOdds: { rare: 0.35, epic: 0.45, legendary: 0.20 },
+  },
+];
+
+export function findExpeditionRoute(id: ExpeditionRouteId): ExpeditionRouteDef | undefined {
+  return EXPEDITION_ROUTES.find((r) => r.id === id);
+}
+
+export function normalizeExpeditionData(s: GameState): ExpeditionEventState {
+  if (!s.eventData || typeof s.eventData !== "object") s.eventData = {};
+  const raw = s.eventData.expedition;
+  const droidIdsInState = new Set((s.droids ?? []).map((d) => d.id));
+  let active: ActiveExpedition | null = null;
+  if (raw?.active && typeof raw.active === "object" && findExpeditionRoute(raw.active.routeId)) {
+    const validIds = Array.isArray(raw.active.droidIds)
+      ? Array.from(new Set(raw.active.droidIds.filter((id): id is string => typeof id === "string" && droidIdsInState.has(id))))
+      : [];
+    if (validIds.length > 0 && !raw.active.claimed) {
+      const route = findExpeditionRoute(raw.active.routeId)!;
+      const total = typeof raw.active.total === "number" && Number.isFinite(raw.active.total) && raw.active.total > 0
+        ? raw.active.total
+        : route.durationSec;
+      const left = typeof raw.active.left === "number" && Number.isFinite(raw.active.left)
+        ? Math.max(0, Math.min(total, raw.active.left))
+        : total;
+      const boostsUsed = typeof raw.active.boostsUsed === "number" && Number.isFinite(raw.active.boostsUsed)
+        ? Math.max(0, Math.min(EXPEDITION_MAX_BOOSTS, Math.floor(raw.active.boostsUsed)))
+        : 0;
+      const boostCooldownLeft = typeof raw.active.boostCooldownLeft === "number" && Number.isFinite(raw.active.boostCooldownLeft)
+        ? Math.max(0, raw.active.boostCooldownLeft)
+        : 0;
+      active = {
+        id: typeof raw.active.id === "string" && raw.active.id ? raw.active.id : `exp${s.serial++}`,
+        routeId: raw.active.routeId,
+        droidIds: validIds,
+        left,
+        total,
+        startedAt: typeof raw.active.startedAt === "number" && Number.isFinite(raw.active.startedAt) ? raw.active.startedAt : Date.now(),
+        startedWeekIndex: typeof raw.active.startedWeekIndex === "number" && Number.isFinite(raw.active.startedWeekIndex) ? raw.active.startedWeekIndex : getWeekIndex(),
+        boostsUsed,
+        boostCooldownLeft,
+      };
+    }
+  }
+  const expNames = new Set(EXPEDITION_DROIDS.map((d) => d.name));
+  const discovered = new Set<string>(
+    Array.isArray(raw?.discoveredDroids)
+      ? raw!.discoveredDroids.filter((n): n is string => typeof n === "string" && expNames.has(n))
+      : []
+  );
+  for (const d of s.droids ?? []) {
+    if (expNames.has(d.name)) discovered.add(d.name);
+  }
+  for (const item of s.storage ?? []) {
+    if (item.name && expNames.has(item.name)) discovered.add(item.name);
+  }
+  const normalized: ExpeditionEventState = {
+    active,
+    completed: typeof raw?.completed === "number" && Number.isFinite(raw.completed) && raw.completed >= 0 ? Math.floor(raw.completed) : 0,
+    discoveredDroids: Array.from(discovered),
+    mutationsEarned: typeof raw?.mutationsEarned === "number" && Number.isFinite(raw.mutationsEarned) && raw.mutationsEarned >= 0 ? Math.floor(raw.mutationsEarned) : 0,
+    lastResult: raw?.lastResult ?? null,
+  };
+  s.eventData.expedition = normalized;
+  return normalized;
+}
+
+export function isDroidOnExpedition(s: GameState, droidId: string): boolean {
+  const active = s.eventData?.expedition?.active;
+  return !!active && !active.claimed && active.droidIds.includes(droidId);
+}
+
+function advanceExpeditionTimer(s: GameState, seconds: number) {
+  const active = s.eventData?.expedition?.active;
+  if (!active || !Number.isFinite(seconds) || seconds <= 0) return;
+  active.left = Math.max(0, active.left - seconds);
+  if (active.boostCooldownLeft > 0) {
+    active.boostCooldownLeft = Math.max(0, active.boostCooldownLeft - seconds);
+  }
+}
+
+export function startExpedition(
+  prev: GameState,
+  routeId: ExpeditionRouteId,
+  droidIds: string[],
+  nowMs = Date.now()
+): GameState {
+  if (!isWeeklyEventActive("expedition", nowMs)) return prev;
+  const route = findExpeditionRoute(routeId);
+  if (!route) return prev;
+  if (prev.eventData?.expedition?.active) return prev;
+  const uniqueIds = Array.from(new Set(droidIds));
+  if (uniqueIds.length !== route.slots) return prev;
+  for (const id of uniqueIds) {
+    const d = prev.droids.find((x) => x.id === id);
+    if (!d || d.duty !== "floor" || prev.companion === id || isDroidOnExpedition(prev, id)) {
+      return prev;
+    }
+  }
+
+  const s = structuredClone(prev);
+  const exp = normalizeExpeditionData(s);
+  if (exp.active) return prev;
+  const expId = `exp${s.serial++}`;
+  for (const id of uniqueIds) {
+    const d = s.droids.find((x) => x.id === id);
+    if (d) {
+      d.duty = "job";
+      d.jobId = expId;
+    }
+  }
+  if (Array.isArray(s.missionQueue)) {
+    s.missionQueue = s.missionQueue.filter((q) => !uniqueIds.includes(q));
+  }
+  exp.active = {
+    id: expId,
+    routeId,
+    droidIds: uniqueIds,
+    left: route.durationSec,
+    total: route.durationSec,
+    startedAt: nowMs,
+    startedWeekIndex: getWeekIndex(nowMs),
+    boostsUsed: 0,
+    boostCooldownLeft: 0,
+  };
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({ text: `✦ Expedition launched: ${route.name}`, amount: 0, at: nowMs });
+  return s;
+}
+
+export function playExpeditionMinigame(
+  prev: GameState,
+  hitSweetSpot = true
+): { state: GameState; shavedSec: number } {
+  const prevActive = prev.eventData?.expedition?.active;
+  if (
+    !prevActive ||
+    prevActive.left <= 0 ||
+    prevActive.boostsUsed >= EXPEDITION_MAX_BOOSTS ||
+    prevActive.boostCooldownLeft > 0
+  ) {
+    return { state: prev, shavedSec: 0 };
+  }
+  const s = structuredClone(prev);
+  const exp = normalizeExpeditionData(s);
+  const active = exp.active;
+  if (!active || active.left <= 0 || active.boostsUsed >= EXPEDITION_MAX_BOOSTS || active.boostCooldownLeft > 0) {
+    return { state: prev, shavedSec: 0 };
+  }
+  const pct = hitSweetSpot ? EXPEDITION_BOOST_SHAVE_PCT : EXPEDITION_BOOST_PARTIAL_PCT;
+  const targetShave = Math.max(1, Math.round(active.total * pct));
+  const shavedSec = Math.min(active.left, targetShave);
+  active.left = Math.max(0, active.left - shavedSec);
+  active.boostsUsed += 1;
+  active.boostCooldownLeft = EXPEDITION_BOOST_COOLDOWN_SEC;
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({
+    text: hitSweetSpot ? `⚡ Perfect Signal Boost! -${shavedSec}s` : `⚡ Signal Boost! -${shavedSec}s`,
+    amount: shavedSec,
+    at: Date.now(),
+    crit: hitSweetSpot,
+  });
+  return { state: s, shavedSec };
+}
+
+export function claimExpedition(prev: GameState, nowMs = Date.now()): GameState {
+  const prevActive = prev.eventData?.expedition?.active;
+  if (!prevActive || prevActive.claimed || prevActive.left > 0) return prev;
+  const route = findExpeditionRoute(prevActive.routeId);
+  if (!route) return prev;
+
+  const s = structuredClone(prev);
+  const exp = normalizeExpeditionData(s);
+  const active = exp.active;
+  if (!active || active.claimed || active.left > 0) return prev;
+
+  // Release assigned droids back to the floor
+  const returning: Droid[] = [];
+  for (const id of active.droidIds) {
+    const d = s.droids.find((x) => x.id === id);
+    if (d) {
+      d.duty = "floor";
+      d.jobId = null;
+      returning.push(d);
+    }
+  }
+
+  // Clear active expedition immediately so it can never be claimed twice
+  exp.active = null;
+  exp.completed += 1;
+
+  // Guaranteed Shard & Prism rewards
+  s.shards = (s.shards ?? 0) + route.shards;
+  bumpStat(s, "totalShardsEarned", route.shards);
+  if (route.prisms > 0) {
+    s.prisms = (s.prisms ?? 0) + route.prisms;
+    bumpStat(s, "totalPrismsEarned", route.prisms);
+  }
+
+  // Award Weekly Event Track points only if Expedition week is still active (rollover claims don't feed Arena)
+  if (isWeeklyEventActive("expedition", nowMs)) {
+    addWeeklyEventPoints(s, route.eventPoints, nowMs);
+  }
+
+  // Roll Relic-Touched expedition mutation on an eligible returning droid
+  let mutatedDroidName: string | null = null;
+  const eligibleForRelic = returning.filter((d) => !d.iconic && !d.expeditionMutation);
+  if (eligibleForRelic.length > 0 && rand(s) < route.mutationChance) {
+    const target = eligibleForRelic[Math.floor(rand(s) * eligibleForRelic.length)]!;
+    target.expeditionMutation = "relic";
+    mutatedDroidName = target.name;
+    exp.mutationsEarned += 1;
+  }
+
+  // Roll rare Expedition-only droid drop
+  let droppedDroidName: string | null = null;
+  let salvageShards = 0;
+  if (rand(s) < route.droidChance) {
+    const r = rand(s);
+    let rarity: Rarity = "rare";
+    if (r < route.droidRarityOdds.legendary) rarity = "legendary";
+    else if (r < route.droidRarityOdds.legendary + route.droidRarityOdds.epic) rarity = "epic";
+    const pool = EXPEDITION_DROIDS.filter((d) => d.rarity === rarity);
+    const def = pool[Math.floor(rand(s) * pool.length)] ?? EXPEDITION_DROIDS[0]!;
+    droppedDroidName = def.name;
+    if (!exp.discoveredDroids.includes(def.name)) {
+      exp.discoveredDroids.push(def.name);
+    }
+    if (s.storage.length < STORAGE_MAX) {
+      s.storage.push({
+        id: `exd${s.serial++}`,
+        type: def.type,
+        variant: 1,
+        rarity: def.rarity,
+        price: 0,
+        name: def.name,
+        boughtAt: nowMs,
+      });
+    } else {
+      salvageShards = EXPEDITION_SALVAGE_SHARDS;
+      s.shards = (s.shards ?? 0) + salvageShards;
+      bumpStat(s, "totalShardsEarned", salvageShards);
+    }
+  }
+
+  const result: ExpeditionResult = {
+    routeId: route.id,
+    shards: route.shards,
+    prisms: route.prisms,
+    mutatedDroidName,
+    droppedDroidName,
+    salvageShards,
+    at: nowMs,
+  };
+  exp.lastResult = result;
+
+  const parts = [`+${route.shards} shards`];
+  if (route.prisms > 0) parts.push(`+${route.prisms} Prisms`);
+  if (mutatedDroidName) parts.push(`✦ Relic: ${mutatedDroidName}`);
+  if (droppedDroidName) parts.push(salvageShards > 0 ? `${droppedDroidName} salvaged (+${salvageShards} shards)` : `Found ${droppedDroidName}!`);
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({ text: `✦ ${route.name} Complete · ${parts.join(" · ")}`, amount: route.shards, at: nowMs, crit: true });
+  return s;
+}
 
 export function superRebirthPreview(s: GameState) {
   const rebirth = s.rebirth ?? 0;
@@ -1400,7 +1733,7 @@ export function beltScrollSpeedPxPerSec(s: GameState): number {
 export const ICONIC_INCOME_SHARE = 0.15;
 
 /** Credits/sec one droid adds before the global money, archive, rebirth, event, and companion multipliers. */
-export function droidBaseIncome(d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string; mutated?: boolean; prismInactive?: boolean }) {
+export function droidBaseIncome(d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string; mutated?: boolean; prismInactive?: boolean; expeditionMutation?: "relic" }) {
   const named = findByName(d.name);
   const shinyMult = d.mutated ? 2 : 1;
   if (d.iconic || d.rarity === "iconic" || named?.iconic) {
@@ -1414,8 +1747,10 @@ export function droidBaseIncome(d: { name: string; type: TypeId; variant: number
   let out = (named ? named.output * variantIncome(d.variant) : def?.output ?? 2) * rarityIncome(rarity) * 0.22;
   if (named?.gachaOnly) out *= 1.75;
   if (named?.corruptionOnly) out *= 1.5;
+  if (named?.expeditionOnly) out *= 1.4;
   if (d.boost === "credits") out *= 2;
-  return out * shinyMult;
+  const relicMult = d.expeditionMutation === "relic" ? RELIC_MUTATION_MULT : 1;
+  return out * shinyMult * relicMult;
 }
 
 /** Combined base income of all non-Iconic floor droids (before global multipliers). */
@@ -1430,7 +1765,7 @@ export function nonIconicCombinedBaseIncome(s: GameState): number {
 }
 
 /** Effective base income of one droid given the current floor (accounts for Iconic pure 15% scaling & shiny 2x). */
-export function droidEffectiveBaseIncome(s: GameState, d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string; mutated?: boolean; prismInactive?: boolean }): number {
+export function droidEffectiveBaseIncome(s: GameState, d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string; mutated?: boolean; prismInactive?: boolean; expeditionMutation?: "relic" }): number {
   const named = findByName(d.name);
   if (d.iconic || d.rarity === "iconic" || named?.iconic) {
     const base = nonIconicCombinedBaseIncome(s) * ICONIC_INCOME_SHARE;
@@ -2329,7 +2664,7 @@ export function migrateUpgradePity(s: GameState) {
 export function upgradeDroid(prev: GameState, id: string): GameState {
   const s = structuredClone(prev);
   const d = s.droids.find((x) => x.id === id);
-  if (!d || d.iconic || d.prismInactive || d.variant >= 7) return prev;
+  if (!d || d.duty !== "floor" || d.iconic || d.prismInactive || d.variant >= 7) return prev;
   const cost = chipCost(d.variant, d.rarity);
   if ((s.chips ?? 0) < cost) return prev;
   s.chips -= cost;
@@ -2401,7 +2736,7 @@ export function sortDroids(prev: GameState, by: "name" | "output" | "variant" | 
 export function sellDroid(prev: GameState, id: string): GameState {
   const s = structuredClone(prev);
   const d = s.droids.find((x) => x.id === id);
-  if (!d) return prev;
+  if (!d || d.duty !== "floor") return prev;
   const def = findDroidDef(d.type, d.variant);
   s.credits += Math.floor((def?.price ?? 50) * 0.35);
   bumpStat(s, "droidsSold");
@@ -2426,6 +2761,7 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
   const droids = ids.map((id) => s.droids.find((d) => d.id === id)).filter(Boolean) as Droid[];
   if (droids.length !== 3) return prev;
   if (new Set(ids).size !== 3) return prev;
+  if (droids.some((d) => d.duty !== "floor")) return prev;
   const maxF = effectiveFusionSlots(s);
   if (s.fusionBuilds.length >= maxF) return prev;
 
@@ -2999,6 +3335,7 @@ export function repairQueues(s: GameState) {
   const busy = new Set<string>([
     ...missions.flatMap((m) => m.assigned ?? []),
     ...(s.jobs ?? []).filter((j) => (j.left ?? 0) > 0).flatMap((j) => j.assigned ?? []),
+    ...(s.eventData?.expedition?.active?.droidIds ?? []),
   ]);
   for (const d of s.droids ?? []) {
     if (d.duty !== "floor" && !busy.has(d.id)) {
@@ -3173,6 +3510,7 @@ export function repairIds(state: GameState): GameState {
     ...(s.missionQueue ?? []),
     ...(s.jobs ?? []).flatMap((j) => j.assigned ?? []),
     ...((s as GameState & { minigames?: MiniGame[] }).minigames ?? []).flatMap((m) => m.assigned ?? []),
+    ...(s.eventData?.expedition?.active?.droidIds ?? []),
   ];
   const all: { id?: string }[] = [
     ...droids,
@@ -3241,7 +3579,10 @@ export function reforge(prev: GameState): GameState {
   s.offlineEfficiencyLevel = offlineEfficiencyLevelOf(prev);
   if (prev.weeklyGoals) s.weeklyGoals = structuredClone(prev.weeklyGoals);
   if (prev.weeklyEvent) s.weeklyEvent = structuredClone(prev.weeklyEvent);
-  if (prev.eventData) s.eventData = structuredClone(prev.eventData);
+  if (prev.eventData) {
+    s.eventData = structuredClone(prev.eventData);
+    if (s.eventData.expedition) s.eventData.expedition.active = null;
+  }
   ensureMeta(s);
   s.stats = structuredClone(prev.stats ?? s.stats);
   s.stats!.rebirths = (s.stats!.rebirths ?? 0) + 1;
@@ -3306,7 +3647,10 @@ export function superRebirth(prev: GameState): GameState {
   s.offlineEfficiencyLevel = offlineEfficiencyLevelOf(prev);
   if (prev.weeklyGoals) s.weeklyGoals = structuredClone(prev.weeklyGoals);
   if (prev.weeklyEvent) s.weeklyEvent = structuredClone(prev.weeklyEvent);
-  if (prev.eventData) s.eventData = structuredClone(prev.eventData);
+  if (prev.eventData) {
+    s.eventData = structuredClone(prev.eventData);
+    if (s.eventData.expedition) s.eventData.expedition.active = null;
+  }
   ensureMeta(s);
   s.stats = structuredClone(prev.stats ?? s.stats);
   s.stats!.superIncome = [...(s.stats!.superIncome ?? []), Math.floor(prev.stats?.periodIncome ?? 0)];
@@ -3418,6 +3762,7 @@ export function step(prev: GameState, dt: number): GameState {
     still.push(m);
   }
   s.minigames = still;
+  advanceExpeditionTimer(s, dt);
   ensureMeta(s);
   s.rebirthAlerts = true;
   settleQuests(s);
@@ -3620,6 +3965,7 @@ export function applyOffline(prev: GameState, seconds: number, nowMs = Date.now(
     repairQueues(s);
     drainBuildQueue(s);
     advanceMissions(s, seg.seconds, seg.event.modifiers.missionSpeedMult);
+    advanceExpeditionTimer(s, seg.seconds);
   }
 
   settleQuests(s, new Date(nowMs));
@@ -3995,6 +4341,10 @@ export function queueMission(prev: GameState, droidId: string): GameState {
 }
 
 export function setCompanion(prev: GameState, droidId: string | null): GameState {
+  if (droidId !== null) {
+    const d = prev.droids.find((x) => x.id === droidId);
+    if (!d || d.duty !== "floor" || isDroidOnExpedition(prev, droidId)) return prev;
+  }
   const s = structuredClone(prev);
   s.companion = droidId;
   return s;

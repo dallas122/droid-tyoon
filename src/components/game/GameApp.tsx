@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { TYPES, VARIANT_LABELS, findByName, findRecipe, nextRarity, ALL_DROIDS, ICONIC_DROIDS, FUSION_ONLY, FUSION_RECIPES, GACHA_DROIDS, CORRUPTION_DROIDS, CORRUPTION_INDEX_DROIDS, variantIncome, rarityIncome, rarityBuildTime } from "@/game/catalog";
+import { TYPES, VARIANT_LABELS, findByName, findRecipe, nextRarity, ALL_DROIDS, ICONIC_DROIDS, FUSION_ONLY, FUSION_RECIPES, GACHA_DROIDS, CORRUPTION_DROIDS, CORRUPTION_INDEX_DROIDS, EXPEDITION_DROIDS, variantIncome, rarityIncome, rarityBuildTime } from "@/game/catalog";
 import {
   buyOffer, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
@@ -21,6 +21,7 @@ import {
   claimWeeklyGoal, claimWeeklyEventTier, claimPendingWeeklyEventRewards, dismissPendingWeeklyEventRewards,
   CORRUPTION_PULL_COST, CORRUPTION_PULL_FIVE, CORRUPTION_EXCLUSIVE_CHANCE, CORRUPTION_INDEX_MILESTONES,
   isCorruptedVariant, corruptionEntryRewardFor, claimCorruptionIndexEntry, claimAllCorruptionIndexEntries, claimCorruptionMilestone, corruptionPull,
+  EXPEDITION_ROUTES, EXPEDITION_MAX_BOOSTS, EXPEDITION_BOOST_COOLDOWN_SEC, findExpeditionRoute, isDroidOnExpedition, startExpedition, playExpeditionMinigame, claimExpedition,
 } from "@/game/sim";
 import {
   WEEKLY_EVENT_TIERS, WEEKLY_RESET_LABEL, getCurrentWeeklyEvent, getWeekRemainingSec, isWeeklyEventActive,
@@ -36,7 +37,7 @@ import { commit, getGame, getSaveInfo, hardReset, subscribe, encodeSaveCode, dec
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
 import { createRebirthBanner, rebirthBannerPing, rebirthBannerDismiss, REBIRTH_BANNER_MS, type RebirthBannerState } from "@/game/rebirthBanner";
 import { unlockAudio, playSfx, getAudioSettings, setSfxVolume, setMusicVolume } from "@/game/sound";
-import type { GameState, TypeId, Rarity, StoredDroid, Droid, VariantBoostEvent, CosmeticSlot, CosmeticRarity } from "@/game/types";
+import type { GameState, TypeId, Rarity, StoredDroid, Droid, VariantBoostEvent, CosmeticSlot, CosmeticRarity, ExpeditionRouteId } from "@/game/types";
 
 const VARIANT_COLORS: Record<number, string> = {
   1: "#6b7280",
@@ -2743,29 +2744,33 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
               {list.map((d) => {
                 const perSec = droidEffectiveBaseIncome(game, d);
                 const isCompanion = game.companion === d.id;
+                const isOnExpedition = isDroidOnExpedition(game, d.id);
                 const isMutated = !!d.mutated;
+                const isRelic = d.expeditionMutation === "relic";
                 const isInactivePrism = !!d.prismInactive;
                 return (
                 <button
                   key={d.id}
                   type="button"
-                  className={`droid-card relative flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px] ${isMutated ? "mutated-card " : isInactivePrism ? "prism-inactive " : prismCardClass(d.variant)}${isRebirthNeeded(game, d.name, d.variant) ? "ring-2 ring-brass" : ""}`}
+                  className={`droid-card relative flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px] ${isMutated ? "mutated-card " : isInactivePrism ? "prism-inactive " : prismCardClass(d.variant)}${isRelic ? "relic-mutated " : ""}${isRebirthNeeded(game, d.name, d.variant) ? "ring-2 ring-brass" : ""}`}
                   style={{
                     background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`,
                     border: `3px solid ${isInactivePrism ? "#cbd5e1" : (VARIANT_COLORS[d.variant] ?? "#6b7280")}`,
                     boxShadow: `${isRebirthNeeded(game, d.name, d.variant) ? "0 0 0 2px #ffc857, " : ""}0 0 0 1px #000, ${VARIANT_GLOW[d.variant] ?? "none"}`,
-                    opacity: isCompanion ? 0.45 : 1,
+                    opacity: isCompanion || isOnExpedition ? 0.5 : 1,
                   }}
                   onClick={() => setPicked(d)}
                 >
                   {isMutated && <span className="absolute left-1 top-1 rounded-full bg-steel px-1.5 py-0.5 text-[9px] font-bold text-ink">✦ Mutated</span>}
                   {!isMutated && isInactivePrism && <span className="absolute left-1 top-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-ink">◇ Prism</span>}
                   {!isMutated && !isInactivePrism && isCorruptedVariant(d.variant) && <span className="absolute left-1 top-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold text-ink">◈ Void</span>}
-                  {isRebirthNeeded(game, d.name, d.variant) && <span className="absolute right-1 top-1 rounded-full bg-brass px-1.5 py-0.5 text-[9px] font-bold text-ink">Rebirth</span>}
+                  {!isMutated && !isInactivePrism && !isCorruptedVariant(d.variant) && isRelic && <span className="absolute left-1 top-1 rounded-full bg-sky-400 px-1.5 py-0.5 text-[9px] font-bold text-ink">✦ Relic</span>}
+                  {isOnExpedition && <span className="absolute right-1 top-1 rounded-full bg-sky-500 px-1.5 py-0.5 text-[9px] font-bold text-ink">Away</span>}
+                  {!isOnExpedition && isRebirthNeeded(game, d.name, d.variant) && <span className="absolute right-1 top-1 rounded-full bg-brass px-1.5 py-0.5 text-[9px] font-bold text-ink">Rebirth</span>}
                   <img src={droidPhoto(d.name, d.type, d.rarity)} alt="" className="mx-auto h-10 w-10 rounded-sm object-cover bg-ink" />
                   <span className="truncate font-medium leading-tight">{d.name}</span>
                   <span className="truncate text-[10px] capitalize text-mute">{d.rarity} · {isInactivePrism ? <span className="font-semibold text-slate-200">◇ Inactive Prism</span> : <VariantTag v={d.variant} />}</span>
-                  <span className="truncate text-[10px] text-brass">+{compact(perSec)}/s{isCompanion ? " · companion" : ""}</span>
+                  <span className="truncate text-[10px] text-brass">+{compact(perSec)}/s{isOnExpedition ? " · expedition" : isCompanion ? " · companion" : isRelic ? " · ✦ Relic" : ""}</span>
                 </button>
                 );
               })}
@@ -2787,6 +2792,8 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                 <p className="font-medium">
                   {selected.name}{" "}
                   {selected.mutated && <span className="ml-1 rounded-full bg-steel px-1.5 py-0.5 text-[10px] font-bold text-ink">✦ Mutated · 2×</span>}
+                  {selected.expeditionMutation === "relic" && <span className="ml-1 rounded-full bg-sky-400 px-1.5 py-0.5 text-[10px] font-bold text-ink">✦ Relic · +35%</span>}
+                  {isDroidOnExpedition(game, selected.id) && <span className="ml-1 rounded-full bg-sky-500 px-1.5 py-0.5 text-[10px] font-bold text-ink">On Expedition</span>}
                 </p>
                 <p className="text-xs capitalize text-mute">{selected.rarity} · {selected.prismInactive ? <span className="font-semibold text-slate-200">◇ Inactive Prism</span> : <VariantTag v={selected.variant} />} · +{compact(droidEffectiveBaseIncome(game, selected))}/s</p>
               </div>
@@ -3947,11 +3954,221 @@ function DailyRewardCard({ game }: { game: GameState }) {
 
 
 /** Shared per-event UI panel slot so Corruption (v1.3.0), Expedition (v1.4.0), and Arena (v1.5.0) plug into WeeklyEventCard cleanly. */
+
+function ExpeditionPanel({ game, activeWeek }: { game: GameState; activeWeek: boolean }) {
+  const [routeId, setRouteId] = useState<ExpeditionRouteId>("outer_rim");
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
+  const [cursorPos, setCursorPos] = useState(50);
+  const [lastBoostMsg, setLastBoostMsg] = useState<string | null>(null);
+
+  const exp = game.eventData?.expedition;
+  const active = exp?.active ?? null;
+  const activeRoute = active ? findExpeditionRoute(active.routeId) : null;
+  const canBoost = !!active && active.left > 0 && active.boostsUsed < EXPEDITION_MAX_BOOSTS && active.boostCooldownLeft <= 0;
+
+  useEffect(() => {
+    if (!canBoost) return;
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const phase = ((now - t0) / 1100) % 2;
+      const pos = phase <= 1 ? phase * 100 : (2 - phase) * 100;
+      setCursorPos(pos);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [canBoost]);
+
+  const selectedRoute = findExpeditionRoute(routeId) ?? EXPEDITION_ROUTES[0]!;
+  const availableDroids = game.droids.filter((d) => d.duty === "floor" && game.companion !== d.id);
+  const validPicked = pickedIds.filter((id) => availableDroids.some((d) => d.id === id)).slice(0, selectedRoute.slots);
+  const discovered = new Set(exp?.discoveredDroids ?? []);
+
+  const togglePick = (id: string) => {
+    setPickedIds((prev) => {
+      const clean = prev.filter((x) => availableDroids.some((d) => d.id === x));
+      if (clean.includes(id)) return clean.filter((x) => x !== id);
+      if (clean.length >= selectedRoute.slots) return [...clean.slice(1), id];
+      return [...clean, id];
+    });
+  };
+
+  const handleBoost = () => {
+    const sweet = cursorPos >= 36 && cursorPos <= 64;
+    const { state, shavedSec } = playExpeditionMinigame(getGame(), sweet);
+    if (shavedSec > 0) {
+      playSfx(sweet ? "rebirth" : "ui");
+      commit(state);
+      setLastBoostMsg(sweet ? `Perfect! Shaved ${formatTime(shavedSec)}` : `Boosted! Shaved ${formatTime(shavedSec)}`);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-sky-400/50 bg-sky-950/30 p-2.5 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold text-sky-300">✦ Expedition Command</span>
+        <span className="tabular-nums text-mute">{discovered.size}/{EXPEDITION_DROIDS.length} Exclusives · {exp?.completed ?? 0} runs</span>
+      </div>
+
+      {active && activeRoute ? (
+        <div className="flex flex-col gap-2 rounded-md bg-ink/60 p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-paper">{activeRoute.name}</span>
+            <span className={"font-semibold tabular-nums " + (active.left <= 0 ? "text-emerald-400" : "text-sky-300")}>
+              {active.left <= 0 ? "Ready to Claim!" : formatTime(active.left)}
+            </span>
+          </div>
+          <p className="text-[11px] text-mute">
+            Squad: {active.droidIds.map((id) => game.droids.find((d) => d.id === id)?.name ?? id).join(", ")}
+          </p>
+          <div className="h-1.5 overflow-hidden rounded-full bg-raised">
+            <div
+              className="h-full bg-sky-400"
+              style={{ width: `${Math.min(100, Math.round(((active.total - active.left) / Math.max(1, active.total)) * 100))}%` }}
+            />
+          </div>
+
+          {active.left <= 0 ? (
+            <button
+              type="button"
+              className="w-full rounded-full bg-brass py-2 text-xs font-bold text-ink"
+              onClick={() => { playSfx("rebirth"); setLastBoostMsg(null); commit(claimExpedition(getGame())); }}
+            >
+              Claim Expedition Rewards
+            </button>
+          ) : (
+            <div className="flex flex-col gap-1.5 rounded-md border border-sky-400/35 bg-raised/70 p-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-sky-300">⚡ Signal Boost Minigame</span>
+                <span className="tabular-nums text-mute">{active.boostsUsed}/{EXPEDITION_MAX_BOOSTS} used</span>
+              </div>
+              {active.boostsUsed >= EXPEDITION_MAX_BOOSTS ? (
+                <p className="text-[11px] text-mute">All {EXPEDITION_MAX_BOOSTS} Signal Boosts used for this run (max 30% speedup).</p>
+              ) : active.boostCooldownLeft > 0 ? (
+                <p className="text-[11px] tabular-nums text-mute">
+                  Recalibrating signal... ready in {Math.ceil(active.boostCooldownLeft)}s (cooldown {EXPEDITION_BOOST_COOLDOWN_SEC}s).
+                </p>
+              ) : (
+                <>
+                  <div className="relative h-4 overflow-hidden rounded-full bg-ink">
+                    <div className="absolute inset-y-0 left-[36%] w-[28%] bg-sky-400/35 border-x border-sky-300/70" />
+                    <div
+                      className="absolute inset-y-0 w-2 -translate-x-1/2 rounded-full bg-brass shadow-[0_0_8px_#f59e0b]"
+                      style={{ left: `${cursorPos}%` }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="w-full rounded-full bg-sky-400 py-1.5 text-xs font-bold text-ink"
+                    onClick={handleBoost}
+                  >
+                    Tap in Sweet Spot · -10% Time
+                  </button>
+                </>
+              )}
+              {lastBoostMsg && <p className="text-[10px] font-semibold text-brass">{lastBoostMsg}</p>}
+            </div>
+          )}
+        </div>
+      ) : activeWeek ? (
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-3 gap-1">
+            {EXPEDITION_ROUTES.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => { setRouteId(r.id); setPickedIds([]); }}
+                className={"rounded-md border px-1.5 py-1.5 text-left text-[10px] " + (routeId === r.id ? "border-sky-400 bg-sky-400/20 text-paper" : "border-line/60 bg-raised/60 text-mute")}
+              >
+                <div className="truncate font-semibold">{r.name.split(" ")[0]}</div>
+                <div className="tabular-nums">{Math.round(r.durationSec / 60)}m · {r.slots}d</div>
+              </button>
+            ))}
+          </div>
+          <div className="rounded-md bg-ink/50 px-2.5 py-2 text-[11px]">
+            <p className="font-semibold text-paper">{selectedRoute.name} · {Math.round(selectedRoute.durationSec / 60)} min ({selectedRoute.slots} droid{selectedRoute.slots > 1 ? "s" : ""})</p>
+            <p className="mt-0.5 text-mute">
+              Guaranteed: +{selectedRoute.shards} shards{selectedRoute.prisms ? ` + ${selectedRoute.prisms} Prism${selectedRoute.prisms > 1 ? "s" : ""}` : ""} · +{selectedRoute.eventPoints} pts
+            </p>
+            <p className="text-sky-300">
+              {Math.round(selectedRoute.mutationChance * 100)}% Relic Mutation (+35% inc) · {Math.round(selectedRoute.droidChance * 100)}% Event Droid
+            </p>
+          </div>
+          <div>
+            <p className="mb-1 text-[11px] text-mute">
+              Select {validPicked.length}/{selectedRoute.slots} idle floor droid{selectedRoute.slots > 1 ? "s" : ""} (locked while away):
+            </p>
+            {availableDroids.length === 0 ? (
+              <p className="text-[11px] text-faint">No idle floor droids available (companions &amp; mission droids cannot depart).</p>
+            ) : (
+              <div className="grid max-h-28 grid-cols-2 gap-1 overflow-y-auto pr-0.5">
+                {availableDroids.slice(0, 12).map((d) => {
+                  const chosen = validPicked.includes(d.id);
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => togglePick(d.id)}
+                      className={"truncate rounded-md border px-2 py-1 text-left text-[11px] " + (chosen ? "border-sky-400 bg-sky-400/25 font-semibold text-paper" : "border-line/50 bg-raised/60 text-mute")}
+                    >
+                      {chosen ? "✓ " : ""}{d.name}{d.expeditionMutation === "relic" ? " ✦" : ""}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={validPicked.length !== selectedRoute.slots}
+            className="w-full rounded-full bg-sky-400 py-2 text-xs font-bold text-ink disabled:opacity-40"
+            onClick={() => {
+              playSfx("ui");
+              commit(startExpedition(getGame(), selectedRoute.id, validPicked));
+              setPickedIds([]);
+            }}
+          >
+            Launch Expedition ({validPicked.length}/{selectedRoute.slots})
+          </button>
+        </div>
+      ) : null}
+
+      {exp?.lastResult && (
+        <p className="rounded-md bg-ink/50 px-2 py-1.5 text-[10px] text-paper/90">
+          Last run: +{exp.lastResult.shards} shards{exp.lastResult.prisms ? ` + ${exp.lastResult.prisms} Prisms` : ""}{exp.lastResult.mutatedDroidName ? ` · ✦ Relic on ${exp.lastResult.mutatedDroidName}` : ""}{exp.lastResult.droppedDroidName ? ` · Found ${exp.lastResult.droppedDroidName}` : ""}
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-1 pt-0.5">
+        {EXPEDITION_DROIDS.map((d) => {
+          const found = discovered.has(d.name);
+          return (
+            <span
+              key={d.name}
+              className={"rounded-full border px-2 py-0.5 text-[10px] " + (found ? "border-sky-400/70 bg-sky-400/20 font-semibold text-paper" : "border-line/50 bg-raised/50 text-faint")}
+            >
+              {found ? `✦ ${d.name}` : "???"}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function WeeklyEventPanelSlot({ game, ev }: { game: GameState; ev: ActiveWeeklyEvent }) {
+  const hasInFlightExpedition = !!game.eventData?.expedition?.active;
+  if (ev.panelKind === "expedition" && ev.implemented) {
+    return <ExpeditionPanel game={game} activeWeek={true} />;
+  }
   if (!ev.implemented) {
     return (
-      <div className="rounded-md border border-line/70 bg-raised/70 px-3 py-2 text-xs text-mute">
-        <span className="font-semibold text-paper">{ev.name}</span> mechanics arrive in <span className="font-semibold text-steel">{ev.comingInVersion ?? "a future update"}</span>. Track points &amp; shard/Prism tier rewards are live now.
+      <div className="flex flex-col gap-2">
+        {hasInFlightExpedition && <ExpeditionPanel game={game} activeWeek={false} />}
+        <div className="rounded-md border border-line/70 bg-raised/70 px-3 py-2 text-xs text-mute">
+          <span className="font-semibold text-paper">{ev.name}</span> mechanics arrive in <span className="font-semibold text-steel">{ev.comingInVersion ?? "a future update"}</span>. Track points &amp; shard/Prism tier rewards are live now.
+        </div>
       </div>
     );
   }
@@ -3963,6 +4180,8 @@ function WeeklyEventPanelSlot({ game, ev }: { game: GameState; ev: ActiveWeeklyE
       (m) => seenCount >= m.goal && !(c?.claimedMilestones ?? []).includes(m.id)
     ).length;
     return (
+      <div className="flex flex-col gap-2">
+      {hasInFlightExpedition && <ExpeditionPanel game={game} activeWeek={false} />}
       <div className="rounded-md border border-rose-500/50 bg-rose-950/30 px-3 py-2 text-xs">
         <div className="flex items-center justify-between gap-2">
           <span className="font-semibold text-rose-300">◈ Corruption Status</span>
@@ -3976,6 +4195,7 @@ function WeeklyEventPanelSlot({ game, ev }: { game: GameState; ev: ActiveWeeklyE
             Unclaimed in Corruption Index: {unclaimedEntries > 0 ? `${unclaimedEntries} entr${unclaimedEntries === 1 ? "y" : "ies"}` : ""}{unclaimedEntries > 0 && unclaimedMilestones > 0 ? " · " : ""}{unclaimedMilestones > 0 ? `${unclaimedMilestones} milestone${unclaimedMilestones === 1 ? "" : "s"}` : ""}
           </p>
         )}
+      </div>
       </div>
     );
   }

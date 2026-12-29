@@ -1066,3 +1066,28 @@ button:not(:disabled) {
   --bg-glow-2: #240942;
   --bg-grad-end: #120620;
 }
+
+/* =========================================================
+   v1.4.0 Expedition Weekly Event — Relic Mutation & Frontier Chart Theme
+   ========================================================= */
+.relic-mutated {
+  box-shadow: 0 0 0 1px #000, 0 0 14px rgba(56, 189, 248, 0.72), 0 0 22px rgba(245, 158, 11, 0.48) !important;
+}
+
+:root[data-theme="theme-frontier-chart"],
+.app-root[data-theme="theme-frontier-chart"] {
+  --color-ink: #071521;
+  --color-panel: #0d2133;
+  --color-raised: #15314a;
+  --color-line: #285275;
+  --color-paper: #eef8ff;
+  --color-mute: #9ec4df;
+  --color-faint: #678eae;
+  --color-steel: #38bdf8;
+  --color-brass: #f59e0b;
+  --color-rust: #fb7185;
+  --color-violet: #818cf8;
+  --bg-glow-1: #0b3452;
+  --bg-glow-2: #2f2510;
+  --bg-grad-end: #0a1b2c;
+}

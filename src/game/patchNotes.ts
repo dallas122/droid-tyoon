@@ -4,9 +4,20 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.3.0";
+export const CURRENT_VERSION = "1.4.0";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.4.0",
+    date: "2026-12-28",
+    highlights: [
+      "Expedition Weekly Event (2nd event in the 3-week Corruption → Expedition → Arena rotation): Send idle floor droids on 3 timed routes — Drift Belt Survey (20m, 1 droid), Sunken Relay Vault (45m, 2 droids), and Deep Void Trench (90m, 3 droids). Assigned droids are locked from floor income, missions, selling, upgrading, fusing, and companion slots until you claim their return.",
+      "Relic-Touched Mutation & 5 Expedition-Only Droids: Returning squads can gain the permanent Relic-Touched mutation (+35% base income, distinct from Shiny and Corrupted) and uncover 5 original expedition-only droids (ATLAS-7, ROVER-K2, SCOUT-V9, DRIFT-ARC, HORIZON-X).",
+      "Signal Boost Minigame: Tap the oscillating sweet-spot calibration bar during an active expedition to shave 10% of the route's base duration (5% on partial tap), capped at 3 boosts per expedition with a 60-second cooldown.",
+      "Offline & Rollover Safe: Expedition timers progress offline including across Monday 00:00 UTC week boundaries, and any expedition still running at rollover can finish and be claimed afterward.",
+      "Exclusive Frontier Chart Theme: Completing Tier 4 (130 pts) of the Expedition Event Track unlocks the non-pullable Frontier Chart theme.",
+    ],
+  },
   {
     version: "1.3.0",
     date: "2026-12-28",

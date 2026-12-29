@@ -101,14 +101,13 @@ export const WEEKLY_EVENTS: readonly WeeklyEventDef[] = [
   {
     id: "expedition",
     name: "Expedition",
-    shortTag: "Coming Soon (v1.4.0)",
+    shortTag: "Timed Expeditions · Relic Mutations · Event Droids",
     description:
-      "Timed droid expeditions with event mutations, rare droids, and a speedup minigame arrive in v1.4.0. Standard event track points & shard rewards are still active this week.",
+      "Send droids on timed deep-sector expeditions to uncover Relic-Touched (+35% income) mutations, 5 expedition-only droids, shards, and Prisms. Play Signal Boost to speed up active runs.",
     accentColor: "#38bdf8",
-    implemented: false,
-    comingInVersion: "v1.4.0",
+    implemented: true,
     panelKind: "expedition",
-    exclusiveCosmeticId: null,
+    exclusiveCosmeticId: "theme-frontier-chart",
     modifiers: { ...NEUTRAL_EVENT_MODIFIERS },
   },
   {

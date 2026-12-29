@@ -12,6 +12,7 @@ export type DroidDef = {
   fusionOnly?: boolean;
   gachaOnly?: boolean;
   corruptionOnly?: boolean;
+  expeditionOnly?: boolean;
   shardPrice?: number;
   passive?: string;
   overdrive?: string;
@@ -257,6 +258,16 @@ export const CORRUPTION_INDEX_DROIDS: DroidDef[] = [
   ...CORRUPTION_DROIDS,
 ];
 
+
+/** v1.4.0 Expedition Event exclusive droids (cannot be obtained anywhere else; original non-IP designs). */
+export const EXPEDITION_DROIDS: DroidDef[] = [
+  { name: "ATLAS-7", type: "astro", variant: 1, rarity: "rare", price: 0, output: 190, expeditionOnly: true },
+  { name: "ROVER-K2", type: "building", variant: 1, rarity: "rare", price: 0, output: 200, expeditionOnly: true },
+  { name: "SCOUT-V9", type: "battle", variant: 1, rarity: "epic", price: 0, output: 520, expeditionOnly: true },
+  { name: "DRIFT-ARC", type: "astro", variant: 1, rarity: "epic", price: 0, output: 550, expeditionOnly: true },
+  { name: "HORIZON-X", type: "battle", variant: 1, rarity: "legendary", price: 0, output: 1720, expeditionOnly: true },
+];
+
 export const ICONIC_DROIDS: DroidDef[] = [
   { name: "R2-D2", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_job_rewards", shardPrice: 200, passive: "+50% mission credits & chips", overdrive: "×2.5 mission rewards & +1 active mission slot" },
   { name: "BB-8", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_building_speed", shardPrice: 200, passive: "+40% build speed on all stations", overdrive: "×2.5 build speed & auto-starts next Storage droid" },
@@ -292,6 +303,7 @@ export function findByName(name: string): DroidDef | undefined {
   return ALL_DROIDS.find(match)
     || GACHA_DROIDS.find(match)
     || CORRUPTION_DROIDS.find(match)
+    || EXPEDITION_DROIDS.find(match)
     || ICONIC_DROIDS.find(match)
     || FUSION_ONLY.find(match);
 }

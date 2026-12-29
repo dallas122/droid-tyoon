@@ -218,6 +218,15 @@ export const COSMETICS: CosmeticDef[] = [
     description: "Corruption Event Exclusive: Abyssal void-black chassis veined with glitch crimson and neon violet.",
     swatches: ["#0c0614", "#f43f5e", "#a855f7"],
   },
+  {
+    id: "theme-frontier-chart",
+    name: "Frontier Chart",
+    slot: "theme",
+    rarity: "legendary",
+    exclusive: "weekly_event",
+    description: "Expedition Event Exclusive: Deep star-chart navy accented with survey cyan and compass gold.",
+    swatches: ["#071521", "#38bdf8", "#f59e0b"],
+  },
 ];
 
 export const COSMETIC_BY_ID: Record<string, CosmeticDef> = Object.fromEntries(

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0 — 2026-12-28
+
+- **Expedition Weekly Event:** Activated `expedition` in the 3-event weekly rotation (Corruption → Expedition → Arena; Arena remains Coming Soon for v1.5.0), plugging into `eventData.expedition` and `WeeklyEventPanelSlot`.
+- **3 Timed Routes & Strict Droid Locking:** Added **Drift Belt Survey** (20m, 1 droid, +4 shards, +8 pts, 15% Relic / 12% droid), **Sunken Relay Vault** (45m, 2 droids, +10 shards + 1 Prism, +18 pts, 30% Relic / 28% droid), and **Deep Void Trench** (90m, 3 droids, +22 shards + 2 Prisms, +35 pts, 50% Relic / 50% droid). Assigned droids are locked from floor income, missions, selling, upgrading, fusing, and companion slots until claimed; expeditions in flight at Monday 00:00 UTC rollover finish offline and remain claimable afterward.
+- **Relic-Touched Mutation & 5 Expedition-Only Droids:** Added the permanent `expeditionMutation: "relic"` trait (`+35%` base income, distinct from Shiny and Corrupted) and 5 original expedition-only droids (**ATLAS-7**, **ROVER-K2**, **SCOUT-V9**, **DRIFT-ARC**, **HORIZON-X**, `1.4×` exclusive income bonus; `+15` shards salvage fallback if storage is full).
+- **Signal Boost Minigame:** Added a mobile-friendly timing-bar minigame (`playExpeditionMinigame`) that shaves 10% base duration on sweet-spot hit (5% partial), bounded to 3 boosts per run (max 30% reduction) with a 60-second cooldown.
+- **Exclusive Theme & Tests:** Added the non-pullable **Frontier Chart** (`theme-frontier-chart`) theme at Tier 4 (130 pts). Preserved full save compatibility for v1.0.77–v1.3.0 saves and added `tests/v140.test.ts`.
+
 ## 1.3.0 — 2026-12-28
 
 - **3-Event Weekly Rotation & Shared Framework:** Replaced the 6 v1.2.0 weekly events with 3 big weekly events rotating deterministically every **Monday 00:00 UTC**: **Corruption** (implemented in v1.3.0), **Expedition** (placeholder coming in v1.4.0), and **Arena** (placeholder coming in v1.5.0). Added a shared `eventData` persistent slice and `WeeklyEventPanelSlot` UI hook so Expedition and Arena plug in cleanly. Players keep any v1.2.0 event cosmetics (`frame-chrono-circuit`, `theme-aurora-foundry`) already unlocked.

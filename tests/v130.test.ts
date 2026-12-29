@@ -90,7 +90,7 @@ describe("v1.3.0 3-Event Weekly Rotation (Corruption -> Expedition -> Arena)", (
       assert.equal(getWeeklyEventForWeek(w0).id, "corruption");
       assert.equal(getWeeklyEventForWeek(w0).implemented, true);
       assert.equal(getWeeklyEventForWeek(w0 + 1).id, "expedition");
-      assert.equal(getWeeklyEventForWeek(w0 + 1).implemented, false);
+      assert.equal(getWeeklyEventForWeek(w0 + 1).implemented, true);
       assert.equal(getWeeklyEventForWeek(w0 + 2).id, "arena");
       assert.equal(getWeeklyEventForWeek(w0 + 2).implemented, false);
     }
@@ -104,14 +104,14 @@ describe("v1.3.0 3-Event Weekly Rotation (Corruption -> Expedition -> Arena)", (
     assert.equal(getCurrentWeeklyEvent(arenaMs).modifiers.corruptedBuildChance, 0);
   });
 
-  it("grants fallback shards & Prisms on Tier 4 during unbuilt Expedition/Arena weeks", () => {
-    const expMs = WEEK_EPOCH_MS + WEEK_MS + 3600_000; // Week 1 (Expedition, unbuilt)
+  it("grants fallback shards & Prisms on Tier 4 during unbuilt Arena weeks", () => {
+    const arenaMs = WEEK_EPOCH_MS + 2 * WEEK_MS + 3600_000; // Week 2 (Arena, unbuilt)
     let s = createGame(1300);
-    syncWeeklyEvent(s, expMs);
+    syncWeeklyEvent(s, arenaMs);
     s.weeklyEvent!.points = 140;
     const shardsBefore = s.shards;
     const prismsBefore = s.prisms ?? 0;
-    s = claimWeeklyEventTier(s, "t4", expMs);
+    s = claimWeeklyEventTier(s, "t4", arenaMs);
     assert.equal(s.shards, shardsBefore + (WEEKLY_EVENT_TIERS[3]!.fallbackShards ?? 15));
     assert.equal(s.prisms, prismsBefore + (WEEKLY_EVENT_TIERS[3]!.fallbackPrisms ?? 3));
   });
