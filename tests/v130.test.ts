@@ -182,7 +182,7 @@ describe("v1.3.0 Corrupted Variant Gating & Offline Boundaries", () => {
 
   it("gates offline build Corrupted procs strictly by week boundary", () => {
     // Boundary between Week 0 (Corruption) and Week 1 (Expedition)
-    const boundaryMs = WEEK_EPOCH_MS + WEEK_MS;
+    const boundaryMs = new Date(2026, 0, 7, 0, 0, 0).getTime(); // Wednesday 00:00 local: end of Corruption window (week 0)
     const def = ALL_DROIDS[0]!;
 
     // Builds finishing AFTER rollover (in Week 1 Expedition): 0% Corrupted even across 120 builds

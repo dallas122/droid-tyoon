@@ -36,6 +36,7 @@ import {
 } from "@/game/sim";
 import {
   WEEKLY_EVENT_TIERS, WEEKLY_RESET_LABEL, getCurrentWeeklyEvent, getWeekRemainingSec, isWeeklyEventActive,
+  isEventWindowOpen, getEventWindowRemainingSec, getNextEventWindowSec, getNextWeeklyEvent, getScheduledWeeklyEvent,
   type ActiveWeeklyEvent,
 } from "@/game/weeklyEvents";
 import {
@@ -585,7 +586,7 @@ export function GameApp() {
             <p className="text-xs font-semibold uppercase tracking-wider text-steel">Last-Chance Claim</p>
             <p className="mt-0.5 text-lg font-semibold text-brass">{game.weeklyEvent.pendingClaim.eventName} Ended</p>
             <p className="mt-1.5 text-xs text-mute">
-              You earned {game.weeklyEvent.pendingClaim.tierIds.length} unclaimed tier reward{game.weeklyEvent.pendingClaim.tierIds.length === 1 ? "" : "s"} before the weekly reset:
+              You earned {game.weeklyEvent.pendingClaim.tierIds.length} unclaimed tier reward{game.weeklyEvent.pendingClaim.tierIds.length === 1 ? "" : "s"} before the event window ended:
             </p>
             <ul className="mt-2.5 space-y-1 rounded-md bg-raised p-2.5 text-xs text-paper">
               {game.weeklyEvent.pendingClaim.tierIds.map((tid) => {
@@ -944,8 +945,32 @@ export function GameApp() {
         }}
       >
         {(() => {
+          if (!isEventWindowOpen()) {
+            const next = getNextWeeklyEvent();
+            const ciClaimedOff = game.eventData?.corruption?.claimedIndexTiers ?? [];
+            const ciReady = CORRUPTION_INDEX_TIERS.filter((t) => corruptionIndexProgress(game) >= t.goal && !ciClaimedOff.includes(t.id)).length;
+            return (
+              <button
+                type="button"
+                onClick={() => setEventTrackOpen(true)}
+                className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-lg border border-line/70 px-2.5 py-1.5 text-left text-xs shadow-sm"
+                style={{ background: "rgba(15, 23, 42, 0.78)" }}
+                data-testid="next-event-banner"
+              >
+                <span className="min-w-0 truncate">
+                  <span className="font-semibold text-paper">Next event:</span>
+                  <span className="ml-1 font-semibold" style={{ color: next.accentColor }}>{next.name}</span>
+                  <span className="ml-1 text-paper/85">starts Sunday</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  <span className="text-[11px] tabular-nums text-mute">{formatCountdownLong(getNextEventWindowSec())}</span>
+                  {ciReady > 0 && <span className="rounded-full bg-brass px-2 py-0.5 text-[10px] font-bold text-ink">Claim ({ciReady})</span>}
+                </span>
+              </button>
+            );
+          }
           const ev = getCurrentWeeklyEvent();
-          const rem = getWeekRemainingSec();
+          const rem = getEventWindowRemainingSec();
           const evPts = game.weeklyEvent?.points ?? 0;
           const evClaimed = game.weeklyEvent?.claimedTiers ?? [];
           const ciClaimed = game.eventData?.corruption?.claimedIndexTiers ?? [];
@@ -1281,7 +1306,7 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold" style={{ color: "#f43f5e" }}>◈ Event-Only Pull</span>
           <span className={"rounded-full px-2 py-0.5 text-[10px] font-bold " + (corruptionActive ? "bg-rose-500/25 text-rose-300 border border-rose-500/60" : "bg-raised text-mute")}>
-            {corruptionActive ? "Active Now" : "Corruption Week Only"}
+            {corruptionActive ? "Active Now" : "Corruption Event Only"}
           </span>
         </div>
         <p className="text-xs text-mute">
@@ -1311,7 +1336,7 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
           </div>
         ) : (
           <p className="rounded-md bg-raised/80 px-3 py-2 text-xs text-mute">
-            Corruption Pull unlocks during Corruption week. Previously obtained Corrupted droids and your Corruption Index stay permanently.
+            Corruption Pull unlocks during the Corruption event (Sunday–Tuesday). Previously obtained Corrupted droids and your Corruption Index stay permanently.
           </p>
         )}
       </Card>
@@ -1812,6 +1837,7 @@ function Help({ onClose, onWalk }: { onClose: () => void; onWalk: () => void }) 
     { title: "Companion", body: "Set one droid as a companion. Worker speeds builds, Astro boosts credits, Battle boosts mission rewards." },
     { title: "Missions", body: "Easy is free. Medium and hard cost credits, pay more, and can fail. Failed missions still return the droid." },
     { title: "Upgrade chips", body: "Spending chips has a 15% chance to raise the variant. A wheel shows the result." },
+    { title: "Weekly events", body: "Corruption, Expedition, and Arena rotate each week and run only from Sunday 00:00 to Tuesday 23:59 in your local time. Wednesday–Saturday the game plays normally, and the banner shows which event starts next Sunday. Corruption Index tiers stay claimable any day, and an expedition already running can still finish and be claimed." },
     { title: "Rebirth", body: "Rebirth alerts are free. Tap the banner to jump to the shop. Super rebirth opens at rebirth 5 and pays more shards the higher you are." },
   ];
   return (
@@ -2130,7 +2156,7 @@ function Tutorial({ step, onNext, onBack, onTab, onDone }: { step: number; onNex
     { title: "Shard Shop", body: "The Shard Shop is separate from the credit shop. Spend shards on crit chance, crit multiplier, money and shop boosts, fusion chambers, auto tap, and credit packs. Finish all builds costs 200 shards. Every shard purchase asks you to confirm first. Tap Level is paid in credits, and its bigger button can buy ×1, ×5, ×10, or Max levels at once. Iconics are pulled in the Pull tab.", tab: "shards" },
     { title: "Index and rebirth", body: "The Index tracks every droid and variant you have owned. Rebirth is here too. It asks for specific droids and credits, then boosts your earnings. Super rebirth is a bigger reset that pays more shards.", tab: "index" },
     { title: "Achievements and daily quests", body: "Open Index, then Achievements. The daily shard reward can be claimed once every 24 hours. Daily quests ask you to tap, build or buy droids, and finish missions, and pay out as soon as they are done. Achievements show the next goal on each track, and a goal that is ready to claim moves to the top.", tab: "index" },
-    { title: "Events and offline", body: "Events pop up and boost credits, shop odds, build speed, shards, or chips. The banner says what the active event boosts. The game keeps earning while it is closed." },
+    { title: "Events and offline", body: "Events pop up and boost credits, shop odds, build speed, shards, or chips. The banner says what the active event boosts. Weekly events (Corruption, Expedition, Arena) rotate and run only Sunday–Tuesday in your local time; Wednesday–Saturday the game plays normally. The game keeps earning while it is closed." },
     { title: "You are ready", body: "Buy from the shop, build it, and let it earn. Fuse to climb rarities. Rebirth when you can afford the requirements. Have fun." },
   ];
   const current = steps[Math.min(step, steps.length - 1)];
@@ -3942,7 +3968,15 @@ function NextGoalsCard({ game }: { game: GameState }) {
             {qs?.bonusPaid ? "✓ All-3 bonus paid" : `+${DAILY_QUEST_ALL3_BONUS.shards} shards & +${DAILY_QUEST_ALL3_BONUS.prisms} ◆ bonus`}
           </span>
         </div>
-        {ev.id !== "corruption" && nextTier && (
+        {!isEventWindowOpen() && (
+          <div className="flex items-center justify-between gap-2 rounded-md bg-raised/70 px-2.5 py-2">
+            <span className="min-w-0 truncate text-paper">
+              Next event: <span className="font-semibold" style={{ color: getNextWeeklyEvent().accentColor }}>{getNextWeeklyEvent().name}</span> starts Sunday
+            </span>
+            <span className="shrink-0 tabular-nums text-mute">{formatCountdownLong(getNextEventWindowSec())}</span>
+          </div>
+        )}
+        {isEventWindowOpen() && ev.id !== "corruption" && nextTier && (
           <div className="flex items-center justify-between gap-2 rounded-md bg-raised/70 px-2.5 py-2">
             <span className="min-w-0 truncate text-paper">
               Event ({ev.name}): <span className="font-semibold" style={{ color: ev.accentColor }}>{nextTier.label}</span>
@@ -4732,7 +4766,7 @@ function CorruptionIndexPanel({ game }: { game: GameState }) {
       </Card>
 
       <Card title="Pull-Only Corrupted Droids">
-        <p className="text-xs text-mute">Exclusive to the Corruption Pull during Corruption week.</p>
+        <p className="text-xs text-mute">Exclusive to the Corruption Pull during the Corruption event (Sunday–Tuesday).</p>
         <div className="grid grid-cols-2 gap-2">
           {CORRUPTION_DROIDS.map((d) => {
             const unlocked = seenSet.has(d.name);
@@ -4813,7 +4847,32 @@ function CorruptionIndexPanel({ game }: { game: GameState }) {
 
 function WeeklyEventCard({ game, compactHeader = false }: { game: GameState; compactHeader?: boolean }) {
   const ev = getCurrentWeeklyEvent();
-  const rem = getWeekRemainingSec();
+  const rem = getEventWindowRemainingSec();
+  if (!isEventWindowOpen()) {
+    const next = getNextWeeklyEvent();
+    const scheduled = getScheduledWeeklyEvent();
+    const offInner = (
+      <div className="flex flex-col gap-2.5">
+        <div className="rounded-lg border border-line/70 p-2.5" style={{ background: "rgba(15, 23, 42, 0.72)" }}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-bold text-paper">No event right now</span>
+            <span className="text-[11px] tabular-nums text-mute">Starts in {formatCountdownLong(getNextEventWindowSec())}</span>
+          </div>
+          <p className="mt-1 text-xs text-paper/90">
+            Weekly events run <span className="font-semibold">Sunday–Tuesday</span> (local time). Wednesday–Saturday the game plays normally.
+          </p>
+          <p className="mt-1 text-[11px] text-mute">
+            Next event: <span className="font-semibold" style={{ color: next.accentColor }}>{next.name}</span> starts Sunday.
+            {scheduled.id === "expedition" ? " An expedition already running can still finish and be claimed." : ""}
+          </p>
+        </div>
+        {game.eventData?.expedition?.active && <ExpeditionPanel game={game} activeWeek={false} />}
+        <CorruptionIndexTiersCard game={game} />
+      </div>
+    );
+    if (compactHeader) return offInner;
+    return <Card title="Weekly Event &amp; Track">{offInner}</Card>;
+  }
   const evState = game.weeklyEvent;
   const points = evState?.points ?? 0;
   const claimed = evState?.claimedTiers ?? [];
@@ -4824,7 +4883,7 @@ function WeeklyEventCard({ game, compactHeader = false }: { game: GameState; com
       <div className="rounded-lg border p-2.5" style={{ borderColor: ev.accentColor + "70", background: "rgba(15, 23, 42, 0.72)" }}>
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-bold" style={{ color: ev.accentColor }}>★ {ev.name}</span>
-          <span className="text-[11px] tabular-nums text-mute">Resets in {formatCountdownLong(rem)}</span>
+          <span className="text-[11px] tabular-nums text-mute">Ends in {formatCountdownLong(rem)}</span>
         </div>
         <p className="mt-1 text-xs text-paper/90">{ev.description}</p>
         {ev.id === "corruption" ? (
@@ -4833,7 +4892,7 @@ function WeeklyEventCard({ game, compactHeader = false }: { game: GameState; com
           </p>
         ) : (
           <p className="mt-1 text-[11px] text-mute">
-            Points: <span className="font-semibold text-paper tabular-nums">{points}</span> · Earn by building, missions, fusions, pulls, upgrades &amp; taps · Resets {WEEKLY_RESET_LABEL}
+            Points: <span className="font-semibold text-paper tabular-nums">{points}</span> · Earn by building, missions, fusions, pulls, upgrades &amp; taps · Ends Tuesday 23:59 local time
           </p>
         )}
       </div>

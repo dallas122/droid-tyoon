@@ -32,6 +32,11 @@ import {
   WEEKLY_EVENT_TIERS,
   getCurrentWeeklyEvent,
   getWeekIndex,
+  WEEK_EPOCH_MS,
+  WEEK_MS,
+  getEventWeekIndex,
+  isEventWindowOpen,
+  getScheduledWeeklyEvent,
   getWeeklyEventForWeek,
   isWeeklyEventActive,
   splitOfflineByWeek,
@@ -673,11 +678,50 @@ export function claimWeeklyGoal(prev: GameState, goalId: string, nowMs = Date.no
 // v1.2.0 Weekly Event Track & Rollover
 // =========================================================
 
+function queueTrackAsPending(s: GameState, cur: NonNullable<GameState["weeklyEvent"]>, oldEvent: ReturnType<typeof getWeeklyEventForWeek>) {
+  const unclaimed = WEEKLY_EVENT_TIERS
+    .filter((t) => cur.points >= t.goal && !cur.claimedTiers.includes(t.id))
+    .map((t) => t.id);
+  if (unclaimed.length === 0) return cur.pendingClaim ?? null;
+  // Never overwrite an earlier unclaimed last-chance reward.
+  if (cur.pendingClaim && cur.pendingClaim.tierIds.length > 0) return cur.pendingClaim;
+  return {
+    weekIndex: cur.weekIndex,
+    eventId: oldEvent.id,
+    eventName: oldEvent.name,
+    cosmeticId: oldEvent.exclusiveCosmeticId,
+    tierIds: unclaimed,
+  };
+}
+
+/**
+ * v1.5.3: convert a pre-v1.5.3 Monday-00:00-UTC week index to the local-Sunday event week index.
+ * The old week starting Monday 00:00 UTC belongs to the local week whose Sunday precedes (or equals) that Monday.
+ */
+function migrateEventSchedule(s: GameState) {
+  const cur = s.weeklyEvent;
+  if (!cur || typeof cur !== "object" || cur.schedule === "sun-tue-local") return;
+  if (typeof cur.weekIndex === "number" && Number.isFinite(cur.weekIndex)) {
+    const oldStart = WEEK_EPOCH_MS + cur.weekIndex * WEEK_MS;
+    cur.weekIndex = getEventWeekIndex(oldStart);
+  }
+  if (cur.pendingClaim && typeof cur.pendingClaim.weekIndex === "number") {
+    cur.pendingClaim.weekIndex = getEventWeekIndex(WEEK_EPOCH_MS + cur.pendingClaim.weekIndex * WEEK_MS);
+  }
+  const arena = s.eventData?.arena;
+  if (arena && typeof arena.weekIndex === "number" && Number.isFinite(arena.weekIndex)) {
+    arena.weekIndex = getEventWeekIndex(WEEK_EPOCH_MS + arena.weekIndex * WEEK_MS);
+  }
+  cur.schedule = "sun-tue-local";
+}
+
 export function syncWeeklyEvent(s: GameState, nowMs = Date.now()) {
-  const weekIndex = getWeekIndex(nowMs);
+  migrateEventSchedule(s);
+  const weekIndex = getEventWeekIndex(nowMs);
+  const open = isEventWindowOpen(nowMs);
   const cur = s.weeklyEvent;
   if (!cur || typeof cur !== "object" || typeof cur.weekIndex !== "number" || !Number.isFinite(cur.weekIndex)) {
-    s.weeklyEvent = { weekIndex, points: 0, tapProgress: 0, claimedTiers: [], pendingClaim: null };
+    s.weeklyEvent = { weekIndex, points: 0, tapProgress: 0, claimedTiers: [], pendingClaim: null, windowClosed: !open, schedule: "sun-tue-local" };
     normalizeArenaData(s, nowMs);
     return;
   }
@@ -687,26 +731,32 @@ export function syncWeeklyEvent(s: GameState, nowMs = Date.now()) {
 
   if (cur.weekIndex !== weekIndex) {
     const oldEvent = getWeeklyEventForWeek(cur.weekIndex);
-    const unclaimed = WEEKLY_EVENT_TIERS
-      .filter((t) => cur.points >= t.goal && !cur.claimedTiers.includes(t.id))
-      .map((t) => t.id);
-    const pendingClaim = unclaimed.length > 0
-      ? {
-          weekIndex: cur.weekIndex,
-          eventId: oldEvent.id,
-          eventName: oldEvent.name,
-          cosmeticId: oldEvent.exclusiveCosmeticId,
-          tierIds: unclaimed,
-        }
-      : null;
+    const pendingClaim = cur.windowClosed ? (cur.pendingClaim ?? null) : queueTrackAsPending(s, cur, oldEvent);
     s.weeklyEvent = {
       weekIndex,
       points: 0,
       tapProgress: 0,
       claimedTiers: [],
       pendingClaim,
+      windowClosed: !open,
+      schedule: "sun-tue-local",
     };
     normalizeArenaData(s, nowMs);
+    return;
+  }
+
+  if (!open && !cur.windowClosed) {
+    // Window ended (Wednesday 00:00 local): settle earned-unclaimed tiers into last-chance claim and reset the track.
+    const oldEvent = getWeeklyEventForWeek(cur.weekIndex);
+    cur.pendingClaim = queueTrackAsPending(s, cur, oldEvent);
+    cur.points = 0;
+    cur.tapProgress = 0;
+    cur.claimedTiers = [];
+    cur.windowClosed = true;
+    normalizeArenaData(s, nowMs);
+  } else if (open && cur.windowClosed) {
+    // Clock moved back into the same window; reopen without restoring the settled track.
+    cur.windowClosed = false;
   }
 }
 
@@ -714,12 +764,14 @@ function addWeeklyEventPoints(s: GameState, pts: number, nowMs = Date.now()) {
   if (!Number.isFinite(pts) || pts <= 0) return;
   syncWeeklyEvent(s, nowMs);
   // v1.5.1: Corruption rewards come from Corruption Index completion, so no activity feeds points that week.
+  if (!isEventWindowOpen(nowMs)) return;
   if (getWeeklyEventForWeek(s.weeklyEvent!.weekIndex).id === "corruption") return;
   s.weeklyEvent!.points = Math.floor((s.weeklyEvent!.points ?? 0) + pts);
 }
 
 function noteWeeklyEventTap(s: GameState, nowMs = Date.now()) {
   syncWeeklyEvent(s, nowMs);
+  if (!isEventWindowOpen(nowMs)) return;
   if (getWeeklyEventForWeek(s.weeklyEvent!.weekIndex).id === "corruption") return;
   const next = (s.weeklyEvent!.tapProgress ?? 0) + 1;
   if (next >= EVENT_POINT_VALUES.tapsPerPoint) {
@@ -770,6 +822,7 @@ export function claimWeeklyEventTier(prev: GameState, tierId: string, nowMs = Da
   const tier = WEEKLY_EVENT_TIERS.find((t) => t.id === tierId);
   if (!tier) return prev;
   // v1.5.1: Corruption weeks use Corruption Index completion tiers instead of the points track.
+  if (!isEventWindowOpen(nowMs)) return prev;
   if (getWeeklyEventForWeek(s.weeklyEvent!.weekIndex).id === "corruption") return prev;
   const evState = s.weeklyEvent!;
   if (evState.points < tier.goal || evState.claimedTiers.includes(tierId)) return prev;
@@ -1039,6 +1092,7 @@ export function claimCorruptionIndexTier(prev: GameState, tierId: string): GameS
  *   last-chance prompt; claiming them marks the mapped index tiers.
  */
 export function migrateCorruptionIndexTiers(s: GameState, nowMs = Date.now()): void {
+  migrateEventSchedule(s);
   const rawC = s.eventData?.corruption;
   if (rawC && rawC.indexTiersMigrated === true) return;
   const c = normalizeEventData(s);
@@ -1048,7 +1102,7 @@ export function migrateCorruptionIndexTiers(s: GameState, nowMs = Date.now()): v
     if (getWeeklyEventForWeek(we.weekIndex).id === "corruption") {
       const claimedOld = Array.isArray(we.claimedTiers) ? we.claimedTiers : [];
       markMappedCorruptionIndexTiers(s, claimedOld);
-      const stillSameWeek = getWeekIndex(nowMs) === we.weekIndex;
+      const stillSameWeek = getEventWeekIndex(nowMs) === we.weekIndex && isEventWindowOpen(nowMs);
       if (stillSameWeek) {
         const pts = Number.isFinite(we.points) ? we.points : 0;
         const earnedUnclaimed = WEEKLY_EVENT_TIERS
@@ -1348,7 +1402,7 @@ export function normalizeExpeditionData(s: GameState): ExpeditionEventState {
         left,
         total,
         startedAt: typeof raw.active.startedAt === "number" && Number.isFinite(raw.active.startedAt) ? raw.active.startedAt : Date.now(),
-        startedWeekIndex: typeof raw.active.startedWeekIndex === "number" && Number.isFinite(raw.active.startedWeekIndex) ? raw.active.startedWeekIndex : getWeekIndex(),
+        startedWeekIndex: typeof raw.active.startedWeekIndex === "number" && Number.isFinite(raw.active.startedWeekIndex) ? raw.active.startedWeekIndex : getEventWeekIndex(),
         boostsUsed,
         boostCooldownLeft,
       };
@@ -1431,7 +1485,7 @@ export function startExpedition(
     left: route.durationSec,
     total: route.durationSec,
     startedAt: nowMs,
-    startedWeekIndex: getWeekIndex(nowMs),
+    startedWeekIndex: getEventWeekIndex(nowMs),
     boostsUsed: 0,
     boostCooldownLeft: 0,
   };
@@ -1584,7 +1638,7 @@ export function normalizeArenaData(s: GameState, nowMs = Date.now()): ArenaEvent
   if (!s.eventData || typeof s.eventData !== "object") {
     s.eventData = {};
   }
-  const currentWeek = getWeekIndex(nowMs);
+  const currentWeek = getEventWeekIndex(nowMs);
   const raw = s.eventData.arena;
   const totalWins =
     typeof raw?.totalWins === "number" && Number.isFinite(raw.totalWins) && raw.totalWins >= 0
@@ -1595,7 +1649,10 @@ export function normalizeArenaData(s: GameState, nowMs = Date.now()): ArenaEvent
       ? Math.min(ARENA_BOSSES.length, Math.floor(raw.highestBossCleared))
       : 0;
 
-  if (!raw || typeof raw.weekIndex !== "number" || raw.weekIndex !== currentWeek) {
+  // v1.5.3: the ladder & attempts also reset once the Arena window ends (Wednesday 00:00 local).
+  const windowClosedForArena =
+    !!raw && raw.weekIndex === currentWeek && !isEventWindowOpen(nowMs) && getScheduledWeeklyEvent(nowMs).id === "arena";
+  if (!raw || typeof raw.weekIndex !== "number" || raw.weekIndex !== currentWeek || windowClosedForArena) {
     const fresh: ArenaEventState = {
       weekIndex: currentWeek,
       clearedBossIds: [],
@@ -1687,7 +1744,7 @@ export function isArenaBossUnlocked(s: GameState, bossId: string, nowMs = Date.n
   if (boss.tier <= 1) return true;
   const prevBoss = ARENA_BOSSES.find((b) => b.tier === boss.tier - 1);
   if (!prevBoss) return true;
-  const currentWeek = getWeekIndex(nowMs);
+  const currentWeek = getEventWeekIndex(nowMs);
   const arena = s.eventData?.arena;
   if (!arena || arena.weekIndex !== currentWeek) return false;
   return arena.clearedBossIds.includes(prevBoss.id);
@@ -1700,7 +1757,7 @@ export function startArenaBattle(
   nowMs = Date.now(),
   seedOverride?: number
 ): GameState {
-  if (getCurrentWeeklyEvent(nowMs).id !== "arena") return prev;
+  if (!isWeeklyEventActive("arena", nowMs)) return prev;
   const boss = findArenaBoss(bossId);
   if (!boss) return prev;
   const uniqueIds = Array.from(new Set(squadDroidIds));
@@ -1737,7 +1794,7 @@ export function startArenaBattle(
 }
 
 export function actInArenaBattle(prev: GameState, action: ArenaAction, nowMs = Date.now()): GameState {
-  if (getCurrentWeeklyEvent(nowMs).id !== "arena") return prev;
+  if (!isWeeklyEventActive("arena", nowMs)) return prev;
   const s = structuredClone(prev);
   syncWeeklyEvent(s, nowMs);
   const arena = normalizeArenaData(s, nowMs);
@@ -4475,7 +4532,7 @@ export function applyOffline(prev: GameState, seconds: number, nowMs = Date.now(
     idxBonus.buildSpeedMult *
     doFusionSpeedMult(s);
 
-  const runSegments = segments.length > 0 ? segments : [{ weekIndex: getWeekIndex(nowMs), seconds: capped, event: currentEv }];
+  const runSegments = segments.length > 0 ? segments : [{ weekIndex: getEventWeekIndex(nowMs), seconds: capped, event: currentEv }];
   for (const seg of runSegments) {
     const buildSpeed = buildTickSpeed(s, nowMs, seg.event.modifiers.buildSpeedMult);
     for (const b of s.builds) {

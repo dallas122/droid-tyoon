@@ -10,7 +10,11 @@ import type { Variant, WeeklyEventId } from "./types";
  *   weekIndex % 3 === 1 -> Expedition (implemented in v1.4.0)
  *   weekIndex % 3 === 2 -> Arena      (implemented in v1.5.0)
  */
+/** Weekly Goals still reset Monday 00:00 UTC (unchanged). */
 export const WEEKLY_RESET_LABEL = "Monday 00:00 UTC";
+/** v1.5.3: weekly events run Sunday 00:00:00 → Tuesday 23:59:59 in the device's local time. */
+export const EVENT_WINDOW_LABEL = "Sunday–Tuesday (local time)";
+export const EVENT_WINDOW_DAYS = 3;
 export const WEEK_EPOCH_MS = Date.UTC(2026, 0, 5, 0, 0, 0);
 export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -66,6 +70,8 @@ export type ActiveWeeklyEvent = WeeklyEventDef & {
   weekIndex: number;
   startMs: number;
   endMs: number;
+  /** v1.5.3: false outside the Sunday–Tuesday local window. */
+  windowOpen?: boolean;
 };
 
 export type WeeklyEventTier = {
@@ -85,7 +91,7 @@ export const WEEKLY_EVENTS: readonly WeeklyEventDef[] = [
     name: "Corruption",
     shortTag: "Corrupted Droids · Event Pull · +10% Credits",
     description:
-      "Void anomalies distort the factory: Corrupted droids (9th variant) appear on the belt (8%), in Capsule pulls (8%), and on completed builds (5%), plus +10% floor credits and the exclusive Corruption Pull.",
+      "Runs Sunday–Tuesday (local time). Void anomalies distort the factory: Corrupted droids (9th variant) appear on the belt (8%), in Capsule pulls (8%), and on completed builds (5%), plus +10% floor credits and the exclusive Corruption Pull.",
     accentColor: "#f43f5e",
     implemented: true,
     panelKind: "corruption",
@@ -103,7 +109,7 @@ export const WEEKLY_EVENTS: readonly WeeklyEventDef[] = [
     name: "Expedition",
     shortTag: "Timed Expeditions · Relic Mutations · Event Droids",
     description:
-      "Send droids on timed deep-sector expeditions to uncover Relic-Touched (+35% income) mutations, 5 expedition-only droids, shards, and Prisms. Play Signal Boost to speed up active runs.",
+      "Runs Sunday–Tuesday (local time). Send droids on timed deep-sector expeditions to uncover Relic-Touched (+35% income) mutations, 5 expedition-only droids, shards, and Prisms. Play Signal Boost to speed up active runs.",
     accentColor: "#38bdf8",
     implemented: true,
     panelKind: "expedition",
@@ -115,7 +121,7 @@ export const WEEKLY_EVENTS: readonly WeeklyEventDef[] = [
     name: "Arena",
     shortTag: "Battle Droid Combat · 5-Boss Ladder · Shards & Prisms",
     description:
-      "Field up to 3 battle droids in turn-based combat against a 5-boss ladder. Earn escalating shards, Prisms, event points, and the exclusive Colosseum Gold theme.",
+      "Runs Sunday–Tuesday (local time). Field up to 3 battle droids in turn-based combat against a 5-boss ladder. Earn escalating shards, Prisms, event points, and the exclusive Colosseum Gold theme.",
     accentColor: "#f59e0b",
     implemented: true,
     panelKind: "arena",
@@ -156,6 +162,7 @@ export const EVENT_POINT_VALUES = {
   tapsPerPoint: 10,
 } as const;
 
+/** Weekly Goals week index: Monday 00:00 UTC (unchanged since v1.2.0). */
 export function getWeekIndex(nowMs = Date.now()): number {
   return Math.floor((nowMs - WEEK_EPOCH_MS) / WEEK_MS);
 }
@@ -171,11 +178,79 @@ export function getWeekRemainingSec(nowMs = Date.now()): number {
   return Math.max(0, Math.ceil((endMs - nowMs) / 1000));
 }
 
+// =========================================================
+// v1.5.3 Event windows: Sunday 00:00 → Tuesday 23:59:59 local time
+// =========================================================
+
+/** Local Sunday 00:00:00 of the week containing nowMs (local calendar arithmetic, DST-safe). */
+export function getLocalSundayStartMs(nowMs: number): number {
+  const d = new Date(nowMs);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay(), 0, 0, 0, 0).getTime();
+}
+
+/** Local Wednesday 00:00:00 (exclusive end of the Sun–Tue window) of the week containing nowMs. */
+export function getLocalWindowEndMs(nowMs: number): number {
+  const d = new Date(nowMs);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay() + EVENT_WINDOW_DAYS, 0, 0, 0, 0).getTime();
+}
+
+/** Local Sunday 00:00:00 starting the following week's window. */
+export function getNextLocalSundayMs(nowMs: number): number {
+  const d = new Date(nowMs);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay() + 7, 0, 0, 0, 0).getTime();
+}
+
+/**
+ * Event week index: weeks counted from the local Sunday 00:00.
+ * Anchor: local Sunday, Jan 4, 2026 (index 0 = Corruption). Chosen so that the
+ * Monday-00:00-UTC week that began Dec 28, 2026 (Corruption, index 51) maps to the
+ * local Sun Dec 27 – Tue Dec 29, 2026 window, keeping the player's current Corruption window.
+ */
+export const EVENT_WEEK_ANCHOR = { year: 2026, month: 0, day: 4 } as const;
+
+export function getEventWeekIndex(nowMs = Date.now()): number {
+  const sunday = getLocalSundayStartMs(nowMs);
+  const anchor = new Date(EVENT_WEEK_ANCHOR.year, EVENT_WEEK_ANCHOR.month, EVENT_WEEK_ANCHOR.day, 0, 0, 0, 0).getTime();
+  return Math.round((sunday - anchor) / WEEK_MS);
+}
+
+/** True Sunday–Tuesday local time. */
+export function isEventWindowOpen(nowMs = Date.now()): boolean {
+  return new Date(nowMs).getDay() < EVENT_WINDOW_DAYS;
+}
+
+export function getEventWindowBounds(eventWeekIndex: number): { startMs: number; endMs: number } {
+  const startMs = new Date(
+    EVENT_WEEK_ANCHOR.year,
+    EVENT_WEEK_ANCHOR.month,
+    EVENT_WEEK_ANCHOR.day + 7 * eventWeekIndex,
+    0, 0, 0, 0
+  ).getTime();
+  const sd = new Date(startMs);
+  const endMs = new Date(sd.getFullYear(), sd.getMonth(), sd.getDate() + EVENT_WINDOW_DAYS, 0, 0, 0, 0).getTime();
+  return { startMs, endMs };
+}
+
+/** Seconds until the active window ends (0 when off-window). */
+export function getEventWindowRemainingSec(nowMs = Date.now()): number {
+  if (!isEventWindowOpen(nowMs)) return 0;
+  return Math.max(0, Math.ceil((getLocalWindowEndMs(nowMs) - nowMs) / 1000));
+}
+
+/** Start of the next window: this week's Sunday if before it (never), otherwise next Sunday. */
+export function getNextEventWindowStartMs(nowMs = Date.now()): number {
+  return getNextLocalSundayMs(nowMs);
+}
+
+export function getNextEventWindowSec(nowMs = Date.now()): number {
+  return Math.max(0, Math.ceil((getNextEventWindowStartMs(nowMs) - nowMs) / 1000));
+}
+
 export function getWeeklyEventForWeek(weekIndex: number): ActiveWeeklyEvent {
   const n = WEEKLY_EVENTS.length;
   const idx = ((weekIndex % n) + n) % n;
   const base = WEEKLY_EVENTS[idx]!;
-  const { startMs, endMs } = getWeekBounds(weekIndex);
+  const { startMs, endMs } = getEventWindowBounds(weekIndex);
   return {
     ...base,
     weekIndex,
@@ -185,12 +260,29 @@ export function getWeeklyEventForWeek(weekIndex: number): ActiveWeeklyEvent {
   };
 }
 
+/** The event scheduled for the local week containing nowMs (regardless of whether the window is open). */
+export function getScheduledWeeklyEvent(nowMs = Date.now()): ActiveWeeklyEvent {
+  return getWeeklyEventForWeek(getEventWeekIndex(nowMs));
+}
+
+/** The event for the next window after the current local week. */
+export function getNextWeeklyEvent(nowMs = Date.now()): ActiveWeeklyEvent {
+  return getWeeklyEventForWeek(getEventWeekIndex(nowMs) + 1);
+}
+
+/**
+ * Current event. Outside the Sun–Tue window the scheduled event is returned with
+ * neutral modifiers and windowOpen: false, so every modifier consumer is inert off-window.
+ */
 export function getCurrentWeeklyEvent(nowMs = Date.now()): ActiveWeeklyEvent {
-  return getWeeklyEventForWeek(getWeekIndex(nowMs));
+  const ev = getScheduledWeeklyEvent(nowMs);
+  if (isEventWindowOpen(nowMs)) return { ...ev, windowOpen: true };
+  return { ...ev, windowOpen: false, modifiers: { ...NEUTRAL_EVENT_MODIFIERS } };
 }
 
 export function isWeeklyEventActive(id: WeeklyEventId, nowMs = Date.now()): boolean {
-  const ev = getCurrentWeeklyEvent(nowMs);
+  if (!isEventWindowOpen(nowMs)) return false;
+  const ev = getScheduledWeeklyEvent(nowMs);
   return ev.id === id && ev.implemented;
 }
 
@@ -198,25 +290,34 @@ export type OfflineWeekSegment = {
   weekIndex: number;
   seconds: number;
   event: ActiveWeeklyEvent;
+  windowOpen: boolean;
 };
 
 /**
- * Split an offline window [startMs, endMs] at Monday 00:00 UTC week boundaries so
- * each weekly event's modifiers (and Corrupted build procs) apply strictly to the
- * seconds that event was active.
+ * Split an offline window [startMs, endMs] at local Sunday 00:00 (window start) and
+ * local Wednesday 00:00 (window end) so event modifiers and Corrupted build procs
+ * apply strictly to seconds inside an active Sun–Tue window.
  */
 export function splitOfflineByWeek(startMs: number, endMs: number): OfflineWeekSegment[] {
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return [];
   const out: OfflineWeekSegment[] = [];
   let cursor = startMs;
-  for (let guard = 0; guard < 16 && cursor < endMs; guard += 1) {
-    const weekIndex = getWeekIndex(cursor);
-    const { endMs: weekEnd } = getWeekBounds(weekIndex);
-    const sliceEnd = Math.min(endMs, weekEnd);
+  for (let guard = 0; guard < 4000 && cursor < endMs; guard += 1) {
+    const open = isEventWindowOpen(cursor);
+    const boundary = open ? getLocalWindowEndMs(cursor) : getNextLocalSundayMs(cursor);
+    const sliceEnd = Math.min(endMs, boundary > cursor ? boundary : endMs);
     const seconds = (sliceEnd - cursor) / 1000;
+    const weekIndex = getEventWeekIndex(cursor);
     if (seconds > 0) {
-      out.push({ weekIndex, seconds, event: getWeeklyEventForWeek(weekIndex) });
+      const ev = getWeeklyEventForWeek(weekIndex);
+      out.push({
+        weekIndex,
+        seconds,
+        windowOpen: open,
+        event: open ? { ...ev, windowOpen: true } : { ...ev, windowOpen: false, modifiers: { ...NEUTRAL_EVENT_MODIFIERS } },
+      });
     }
+    if (sliceEnd <= cursor) break;
     cursor = sliceEnd;
   }
   return out;

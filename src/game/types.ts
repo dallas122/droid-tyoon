@@ -392,6 +392,10 @@ export type WeeklyEventState = {
   tapProgress?: number;
   claimedTiers: string[];
   pendingClaim?: PendingEventClaim | null;
+  /** v1.5.3: true once the Sun–Tue window for weekIndex has ended and its track was settled. */
+  windowClosed?: boolean;
+  /** v1.5.3: set once the Monday-UTC week index was converted to the local-Sunday event week index. */
+  schedule?: "sun-tue-local";
 };
 
 export type MiniGame = {

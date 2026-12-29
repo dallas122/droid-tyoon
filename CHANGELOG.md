@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.3 — 2026-12-29
+
+- **Sunday–Tuesday weekly events:** Corruption, Expedition, and Arena now run only Sunday 00:00:00 → Tuesday 23:59:59 in the device's local time. Wednesday–Saturday is normal play: neutral modifiers, no Corrupted drops or Corruption Pull, no new expeditions, no Arena fights, and no event points.
+- **Rotation:** Still Corruption → Expedition → Arena, one event per week, indexed from the local Sunday 00:00. Anchored on local Sunday Jan 4, 2026 so Sun Dec 27 – Tue Dec 29, 2026 stays a Corruption window.
+- **Next event banner:** Off-window, the active event banner is replaced by "Next event: <name> starts Sunday · countdown". The dismissible Variant Boost surge popup is unchanged.
+- **Track & claims:** Expedition/Arena points tracks cover only the window. At Wednesday 00:00 local, earned-unclaimed tiers go to the last-chance `pendingClaim` and the track resets. Arena attempts and ladder reset when the Arena window ends. Corruption Index tiers are unaffected and claimable anytime.
+- **Offline:** `splitOfflineByWeek` splits at local Sunday 00:00 and Wednesday 00:00; off-window segments use neutral modifiers.
+- **Migration:** Pre-1.5.3 Monday-00:00-UTC week indexes are converted once to the local-Sunday event week index (`schedule: "sun-tue-local"`). A save loaded off-window mid-event settles into last-chance claims without double pay.
+- **Compatibility & Tests:** v1.0.77–v1.5.2 saves load through `hydrateSave`; tests run with `TZ=America/Phoenix`; added `tests/v153.test.ts`.
+
 ## 1.5.2 — 2026-12-29
 
 - **Reroll Prism:** Awakened, non-Iconic Prism droids (variants 8, 9, 10) can be rerolled from the droid info card after a confirmation showing the cost. Same odds as awakening (Solar v8 60% / Nova v9 30% / Radiant v10 10%); the same tier can repeat. The result is recorded in the Index and shown through `prismRoll` feedback.

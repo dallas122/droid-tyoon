@@ -174,7 +174,7 @@ describe("v1.4.0 Droid Locking While on Expedition", () => {
 
 describe("v1.4.0 Offline Rollover, Exact-Once Claim & Signal Boost Minigame", () => {
   it("progresses offline across week rollover, allows post-rollover claim once without feeding Arena points", () => {
-    const boundaryMs = WEEK_EPOCH_MS + 2 * WEEK_MS; // Monday 00:00 UTC between Week 1 (Expedition) and Week 2 (Arena)
+    const boundaryMs = new Date(2026, 0, 14, 0, 0, 0).getTime(); // Wednesday 00:00 local: end of Expedition window (week 1)
     const startMs = boundaryMs - 600_000; // 10 min before rollover
     let s = createGame(1410);
     s.tutorialDone = true;

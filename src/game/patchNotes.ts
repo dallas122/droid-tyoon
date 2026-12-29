@@ -4,9 +4,21 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.5.2";
+export const CURRENT_VERSION = "1.5.3";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.5.3",
+    date: "2026-12-29",
+    highlights: [
+      "Sunday–Tuesday Events: Weekly events now run only from Sunday 00:00 to Tuesday 23:59 in your device's local time. Wednesday–Saturday the game plays normally, with no event modifiers, Corrupted drops, Corruption Pull, new expeditions, Arena fights, or event points.",
+      "Same Rotation: Corruption → Expedition → Arena still advances once per week. This week's Corruption event runs Sunday Dec 27 – Tuesday Dec 29, followed by Expedition (Jan 3–5) and Arena (Jan 10–12).",
+      "Next Event Banner: Outside the window, a compact banner shows the next event and a countdown to Sunday. Variant Boost surges are unchanged and still appear all week.",
+      "Window-End Claims: When an Expedition or Arena window ends on Tuesday night, earned but unclaimed track tiers move to the last-chance claim, and the track resets for the next window. Arena attempts and the ladder reset per window.",
+      "Still Works Midweek: Corruption Index tiers stay claimable any day, Corrupted and expedition droids and Relic traits keep earning, and an expedition already running can finish and be claimed.",
+      "Offline & Saves: Offline time is split at window starts and ends, so event bonuses count only for time inside a window. Existing saves keep their claims.",
+    ],
+  },
   {
     version: "1.5.2",
     date: "2026-12-29",

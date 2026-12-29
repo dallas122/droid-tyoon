@@ -32,6 +32,8 @@ import {
   WEEKLY_EVENT_TIERS,
   getWeekIndex,
   getWeekBounds,
+  getEventWindowBounds,
+  getEventWeekIndex,
   getWeeklyEventForWeek,
   getCurrentWeeklyEvent,
   splitOfflineByWeek,
@@ -246,8 +248,8 @@ describe("v1.2.0 Weekly Events, Track, Rollover, and Offline Boundary Splitting"
       const evB = getWeeklyEventForWeek(w);
       assert.deepEqual(evA, evB);
       // Mid-week timestamp agrees with week start
-      const { startMs } = getWeekBounds(w);
-      assert.equal(getCurrentWeeklyEvent(startMs + 3 * 24 * 3600 * 1000).id, evA.id);
+      const { startMs } = getEventWindowBounds(w);
+      assert.equal(getCurrentWeeklyEvent(startMs + 1 * 24 * 3600 * 1000).id, evA.id);
       ids.add(evA.id);
     }
     assert.equal(ids.size, WEEKLY_EVENTS.length);
@@ -285,16 +287,16 @@ describe("v1.2.0 Weekly Events, Track, Rollover, and Offline Boundary Splitting"
 
   it("handles week rollover with the app closed and provides one last-claim prompt for unclaimed tiers", () => {
     let s = createGame(1202);
-    const week0Ms = WEEK_EPOCH_MS + 6 * 24 * 3600 * 1000;
+    const week0Ms = new Date(2026, 0, 12, 12, 0, 0).getTime(); // Monday of Expedition window (Sun Jan 11 – Tue Jan 13, local)
     syncWeeklyEvent(s, week0Ms);
     s.weeklyEvent!.points = 50; // earned t1 (15) and t2 (40), neither claimed
     s.weeklyEvent!.claimedTiers = [];
 
-    // Reopen 2 days later in week 1
+    // Reopen 2 days later, after the window ended (Wednesday Jan 14, local)
     const week1Ms = week0Ms + 2 * 24 * 3600 * 1000;
     s = applyOffline(s, 2 * 24 * 3600, week1Ms);
 
-    assert.equal(s.weeklyEvent!.weekIndex, getWeekIndex(week1Ms));
+    assert.equal(s.weeklyEvent!.weekIndex, getEventWeekIndex(week1Ms));
     assert.equal(s.weeklyEvent!.points, 0);
     assert.equal(s.weeklyEvent!.claimedTiers.length, 0);
     assert.ok(s.weeklyEvent!.pendingClaim, "Unclaimed rewards from ended week should be queued");
@@ -319,7 +321,7 @@ describe("v1.2.0 Weekly Events, Track, Rollover, and Offline Boundary Splitting"
     assert.equal(getWeeklyEventForWeek(4).id, "expedition");
     assert.equal(getWeeklyEventForWeek(4).modifiers.incomeMult, 1.0);
 
-    const boundaryMs = WEEK_EPOCH_MS + 4 * WEEK_MS; // Monday 00:00 UTC between week 3 and week 4
+    const boundaryMs = new Date(2026, 0, 28, 0, 0, 0).getTime(); // Wednesday 00:00 local: end of Corruption window (week 3)
     const twoHoursSec = 7200;
     const endMs = boundaryMs + twoHoursSec * 1000; // 2h into week 4
     const totalSec = twoHoursSec * 2; // 4h total: 2h in week 3 + 2h in week 4
@@ -328,7 +330,8 @@ describe("v1.2.0 Weekly Events, Track, Rollover, and Offline Boundary Splitting"
     assert.equal(segs.length, 2);
     assert.equal(segs[0]!.weekIndex, 3);
     assert.equal(segs[0]!.seconds, twoHoursSec);
-    assert.equal(segs[1]!.weekIndex, 4);
+    assert.equal(segs[1]!.weekIndex, 3);
+    assert.equal(segs[1]!.windowOpen, false);
     assert.equal(segs[1]!.seconds, twoHoursSec);
 
     const base = createGame(1203);
