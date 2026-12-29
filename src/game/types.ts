@@ -258,6 +258,12 @@ export type CorruptionEventState = {
   claimedMilestones: string[];
   /** Lifetime Corruption Pulls performed. */
   pulls: number;
+  /** v1.5.1 Corruption Index completion tiers claimed (ci_25/ci_50/ci_75/ci_100). Never resets. */
+  claimedIndexTiers?: string[];
+  /** v1.5.1 one-time migration of the old points-based Corruption track has run. */
+  indexTiersMigrated?: boolean;
+  /** v1.5.1 old points-track tiers earned but unclaimed during a Corruption week that was still in progress at migration. */
+  legacyTrackPending?: string[];
 };
 
 /** Shared per-event persistent state container so Expedition (v1.4.0) and Arena (v1.5.0) slot in cleanly. */

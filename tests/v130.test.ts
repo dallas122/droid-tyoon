@@ -12,6 +12,8 @@ import {
   superRebirth,
   SUPER_REBIRTH_CREDITS,
   syncWeeklyEvent,
+  normalizeEventData,
+  claimCorruptionIndexTier,
   claimWeeklyEventTier,
   claimPendingWeeklyEventRewards,
   claimCorruptionIndexEntry,
@@ -30,7 +32,6 @@ import {
   WEEK_EPOCH_MS,
   WEEK_MS,
   WEEKLY_EVENTS,
-  WEEKLY_EVENT_TIERS,
   getWeeklyEventForWeek,
   getCurrentWeeklyEvent,
   isWeeklyEventActive,
@@ -366,7 +367,7 @@ describe("v1.3.0 Separate Corruption Index, Rewards, Theme & Persistence", () =>
     assert.equal(CORRUPTION_INDEX_DROIDS.length, ALL_DROIDS.length + 27 + CORRUPTION_DROIDS.length);
   });
 
-  it("grants exclusive Corruption Void theme once at Tier 4 and keeps it non-pullable", () => {
+  it("grants exclusive Corruption Void theme once at 100% Corruption Index and keeps it non-pullable", () => {
     const pullable = new Set(PULLABLE_COSMETICS.map((c) => c.id));
     assert.equal(pullable.has("theme-corrupted-void"), false);
     assert.ok(findCosmetic("theme-corrupted-void"));
@@ -374,24 +375,15 @@ describe("v1.3.0 Separate Corruption Index, Rewards, Theme & Persistence", () =>
     const week0Ms = WEEK_EPOCH_MS + 3600_000;
     let s = createGame(1321);
     syncWeeklyEvent(s, week0Ms);
-    s.weeklyEvent!.points = 130;
-    s = claimWeeklyEventTier(s, "t4", week0Ms);
+    normalizeEventData(s);
+    s.eventData!.corruption!.seen = CORRUPTION_INDEX_DROIDS.map((x) => x.name);
+    s = claimCorruptionIndexTier(s, "ci_100");
     assert.ok(s.unlockedCosmetics?.includes("theme-corrupted-void"));
     // Can equip it
     s = equipCosmetic(s, "theme-corrupted-void");
     assert.equal(s.equippedCosmetics?.theme, "theme-corrupted-void");
     // Second claim is a no-op
-    assert.strictEqual(claimWeeklyEventTier(s, "t4", week0Ms), s);
-
-    // In a later Corruption week (week 3), already owning the theme pays fallback shards + Prisms
-    const week3Ms = WEEK_EPOCH_MS + 3 * WEEK_MS + 3600_000;
-    syncWeeklyEvent(s, week3Ms);
-    s.weeklyEvent!.points = 130;
-    const shardsBefore = s.shards;
-    const prismsBefore = s.prisms ?? 0;
-    s = claimWeeklyEventTier(s, "t4", week3Ms);
-    assert.equal(s.shards, shardsBefore + (WEEKLY_EVENT_TIERS[3]!.fallbackShards ?? 15));
-    assert.equal(s.prisms, prismsBefore + (WEEKLY_EVENT_TIERS[3]!.fallbackPrisms ?? 3));
+    assert.strictEqual(claimCorruptionIndexTier(s, "ci_100"), s);
   });
 });
 

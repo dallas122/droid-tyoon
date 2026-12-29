@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.1 — 2026-12-29
+
+- **Corruption Index Completion Tiers:** For Corruption, replaced the points-based event track (15/40/80/130 pts) with tiers tied to Corruption Index progress across the 102 entries (thresholds rounded up): **Tier 1 — 25% (26/102): 10 shards**, **Tier 2 — 50% (51/102): 2 Prisms**, **Tier 3 — 75% (77/102): 20 shards + 2 Prisms**, **Tier 4 — 100% (102/102): Corruption Void theme** (`theme-corrupted-void`; fallback +15 shards & +3 Prisms if already owned).
+- **Persistent & Any-Week Claims:** Tiers are stored in `eventData.corruption.claimedIndexTiers`, shown in the Corruption Index tab on every week and in the Corruption event view, claimable once each, and never reset at rollover or included in the weekly `pendingClaim`. Existing Corruption Index milestones (5/10/25/50/all) are unchanged and stack with the new tiers.
+- **No Corruption Event Points:** During Corruption weeks, builds, missions, fusions, capsule pulls, Corruption Pulls, upgrades, and taps add 0 event points. Expedition and Arena points tracks are unchanged.
+- **Migration:** On first load, old Corruption-week claimed T1/T2/T3 map to ci_25/ci_50/ci_75 (marked claimed). Old T4 is not mapped: if it granted Corruption Void, the theme stays owned and the new 100% tier pays the fallback. Old tiers earned but unclaimed while a Corruption week is still in progress are kept in `legacyTrackPending` and claimable via **Claim Previous Corruption Track** (claiming maps T1–T3). Unclaimed tiers from a Corruption week that already rolled over still use the existing last-chance `pendingClaim`; claiming either side retires the mapped duplicate.
+- **Compatibility & Tests:** v1.0.77–v1.5.0 saves load through `hydrateSave`; added `tests/v151.test.ts`.
+
 ## 1.5.0 — 2026-12-29
 
 - **Arena Weekly Event:** Activated `arena` in the 3-event weekly rotation (Corruption → Expedition → Arena), completing the full weekly event cycle in `eventData.arena` and `WeeklyEventPanelSlot`.

@@ -4,9 +4,19 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.5.0";
+export const CURRENT_VERSION = "1.5.1";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.5.1",
+    date: "2026-12-29",
+    highlights: [
+      "Corruption Index Completion Tiers: Corruption rewards now come from Corruption Index progress instead of event points. Tier 1 at 25% (26/102) pays 10 shards, Tier 2 at 50% (51/102) pays 2 Prisms, Tier 3 at 75% (77/102) pays 20 shards + 2 Prisms, and Tier 4 at 100% (102/102) unlocks the Corruption Void theme (or +15 shards & +3 Prisms if already owned).",
+      "Claimable Any Week, Never Reset: The completion tiers appear in the Corruption Index tab every week and in the event view during Corruption weeks. Each tier is claimable once and does not reset at Monday 00:00 UTC rollover. Existing Corruption Index milestones (5/10/25/50/all) are unchanged.",
+      "No Corruption Event Points: During Corruption weeks, builds, missions, fusions, pulls, Corruption Pulls, upgrades, and taps no longer add event points. Expedition and Arena keep their points tracks.",
+      "Migration: Old Corruption-week Tier 1–3 claims map to the matching Index tiers so they cannot be claimed twice. Old tiers earned but not claimed mid-week stay claimable via a Previous Corruption Track button, and unclaimed tiers from a Corruption week that already ended still arrive through the last-chance claim.",
+    ],
+  },
   {
     version: "1.5.0",
     date: "2026-12-29",

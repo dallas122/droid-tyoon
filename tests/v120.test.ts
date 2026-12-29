@@ -262,7 +262,7 @@ describe("v1.2.0 Weekly Events, Track, Rollover, and Offline Boundary Splitting"
 
   it("allows claiming each event track tier exactly once and unlocks the exclusive cosmetic at Tier 4", () => {
     let s = createGame(1201);
-    const week0Ms = WEEK_EPOCH_MS + 3600 * 1000;
+    const week0Ms = WEEK_EPOCH_MS + WEEK_MS + 3600 * 1000; // v1.5.1: points track applies to Expedition/Arena weeks
     syncWeeklyEvent(s, week0Ms);
     s.weeklyEvent!.points = 150;
 
@@ -276,9 +276,9 @@ describe("v1.2.0 Weekly Events, Track, Rollover, and Offline Boundary Splitting"
     const again = claimWeeklyEventTier(s, "t1", week0Ms);
     assert.strictEqual(again, s);
 
-    // Claim Tier 4 -> unlocks exclusive cosmetic for week 0 (Corruption -> theme-corrupted-void)
+    // Claim Tier 4 -> unlocks exclusive cosmetic for week 0 (Expedition -> theme-frontier-chart)
     s = claimWeeklyEventTier(s, "t4", week0Ms);
-    assert.ok(s.unlockedCosmetics?.includes("theme-corrupted-void"));
+    assert.ok(s.unlockedCosmetics?.includes("theme-frontier-chart"));
     const dupT4 = claimWeeklyEventTier(s, "t4", week0Ms);
     assert.strictEqual(dupT4, s);
   });

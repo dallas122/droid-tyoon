@@ -20,7 +20,7 @@ import {
   DAILY_QUEST_ALL3_BONUS, LOGIN_CALENDAR_REWARDS, nextDailyCalendarState,
   claimWeeklyGoal, claimWeeklyEventTier, claimPendingWeeklyEventRewards, dismissPendingWeeklyEventRewards,
   CORRUPTION_PULL_COST, CORRUPTION_PULL_FIVE, CORRUPTION_EXCLUSIVE_CHANCE, CORRUPTION_INDEX_MILESTONES,
-  isCorruptedVariant, corruptionEntryRewardFor, claimCorruptionIndexEntry, claimAllCorruptionIndexEntries, claimCorruptionMilestone, corruptionPull,
+  isCorruptedVariant, corruptionEntryRewardFor, claimCorruptionIndexEntry, claimCorruptionIndexTier, claimLegacyCorruptionTrack, corruptionIndexProgress, CORRUPTION_INDEX_TIERS, claimAllCorruptionIndexEntries, claimCorruptionMilestone, corruptionPull,
   ARENA_ATTEMPT_REGEN_SEC,
   ARENA_BOSSES,
   ARENA_MAX_ATTEMPTS,
@@ -948,7 +948,11 @@ export function GameApp() {
           const rem = getWeekRemainingSec();
           const evPts = game.weeklyEvent?.points ?? 0;
           const evClaimed = game.weeklyEvent?.claimedTiers ?? [];
-          const claimable = WEEKLY_EVENT_TIERS.filter((t) => evPts >= t.goal && !evClaimed.includes(t.id)).length;
+          const ciClaimed = game.eventData?.corruption?.claimedIndexTiers ?? [];
+          const ciCount = corruptionIndexProgress(game);
+          const claimable = ev.id === "corruption"
+            ? CORRUPTION_INDEX_TIERS.filter((t) => ciCount >= t.goal && !ciClaimed.includes(t.id)).length
+            : WEEKLY_EVENT_TIERS.filter((t) => evPts >= t.goal && !evClaimed.includes(t.id)).length;
           return (
             <button
               type="button"
@@ -3819,6 +3823,9 @@ function NextGoalsCard({ game }: { game: GameState }) {
   const evPts = game.weeklyEvent?.points ?? 0;
   const evClaimed = game.weeklyEvent?.claimedTiers ?? [];
   const nextTier = WEEKLY_EVENT_TIERS.find((t) => !evClaimed.includes(t.id));
+  const ngCiClaimed = game.eventData?.corruption?.claimedIndexTiers ?? [];
+  const ngCiCount = corruptionIndexProgress(game);
+  const nextCiTier = CORRUPTION_INDEX_TIERS.find((t) => !ngCiClaimed.includes(t.id));
 
   return (
     <Card title="Next Goals">
@@ -3861,12 +3868,22 @@ function NextGoalsCard({ game }: { game: GameState }) {
             {qs?.bonusPaid ? "✓ All-3 bonus paid" : `+${DAILY_QUEST_ALL3_BONUS.shards} shards & +${DAILY_QUEST_ALL3_BONUS.prisms} ◆ bonus`}
           </span>
         </div>
-        {nextTier && (
+        {ev.id !== "corruption" && nextTier && (
           <div className="flex items-center justify-between gap-2 rounded-md bg-raised/70 px-2.5 py-2">
             <span className="min-w-0 truncate text-paper">
               Event ({ev.name}): <span className="font-semibold" style={{ color: ev.accentColor }}>{nextTier.label}</span>
             </span>
             <span className="shrink-0 tabular-nums text-mute">{Math.min(evPts, nextTier.goal)}/{nextTier.goal} pts</span>
+          </div>
+        )}
+        {nextCiTier && (
+          <div className="flex items-center justify-between gap-2 rounded-md bg-raised/70 px-2.5 py-2">
+            <span className="min-w-0 truncate text-paper">
+              Corruption Index: <span className="font-semibold text-rose-300">{nextCiTier.label} · {nextCiTier.pct}%</span>
+            </span>
+            <span className="shrink-0 tabular-nums text-mute">
+              {ngCiCount >= nextCiTier.goal ? "Ready to claim" : `${ngCiCount}/${nextCiTier.goal} Corrupted`}
+            </span>
           </div>
         )}
       </div>
@@ -4502,6 +4519,68 @@ function WeeklyEventPanelSlot({ game, ev }: { game: GameState; ev: ActiveWeeklyE
   return null;
 }
 
+
+function CorruptionIndexTiersCard({ game, compact = false }: { game: GameState; compact?: boolean }) {
+  const claimed = new Set(game.eventData?.corruption?.claimedIndexTiers ?? []);
+  const count = corruptionIndexProgress(game);
+  const total = CORRUPTION_INDEX_DROIDS.length;
+  const voidTheme = findCosmetic("theme-corrupted-void");
+  return (
+    <Card title="Corruption Index Completion">
+      <p className="text-xs text-mute">
+        Completion tiers follow your Corruption Index (<span className="font-semibold text-paper tabular-nums">{count}/{total}</span>). Claimable any week, once each · never resets.
+      </p>
+      {(game.eventData?.corruption?.legacyTrackPending?.length ?? 0) > 0 && (
+        <button
+          type="button"
+          className="w-full rounded-full bg-brass py-2 text-xs font-bold text-ink"
+          onClick={() => { playSfx("ui"); commit(claimLegacyCorruptionTrack(getGame())); }}
+        >
+          Claim Previous Corruption Track · {game.eventData!.corruption!.legacyTrackPending!.map((id) => id.toUpperCase()).join(", ")}
+        </button>
+      )}
+      <div className="flex flex-col gap-1.5">
+        {CORRUPTION_INDEX_TIERS.map((t) => {
+          const done = claimed.has(t.id);
+          const ready = !done && count >= t.goal;
+          const pct = Math.min(100, Math.round((count / t.goal) * 100));
+          const rewardText = t.cosmeticReward
+            ? `Exclusive: ${voidTheme?.name ?? "Corruption Void"} theme`
+            : [t.shards ? `${t.shards} shards` : "", t.prisms ? `${t.prisms} Prisms` : ""].filter(Boolean).join(" + ");
+          return (
+            <div key={t.id} className={"rounded-md px-2.5 py-2 text-xs " + (ready ? "bg-rose-500/15 ring-1 ring-rose-500/70" : "bg-raised/70")}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="font-semibold text-paper">{t.label}</span>
+                  <span className="ml-1.5 text-mute">({t.pct}% · {t.goal}/{total}) · {rewardText}</span>
+                </div>
+                {done ? (
+                  <span className="shrink-0 font-semibold text-brass">✓ Claimed</span>
+                ) : ready ? (
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-full bg-rose-500 px-3 py-1 text-[11px] font-bold text-ink"
+                    onClick={() => { playSfx("ui"); commit(claimCorruptionIndexTier(getGame(), t.id)); }}
+                  >
+                    Claim
+                  </button>
+                ) : (
+                  <span className="shrink-0 tabular-nums text-mute">{Math.min(count, t.goal)}/{t.goal}</span>
+                )}
+              </div>
+              {!done && !ready && !compact && (
+                <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink">
+                  <div className="h-full bg-rose-500" style={{ width: `${pct}%` }} />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
 function CorruptionIndexPanel({ game }: { game: GameState }) {
   const c = game.eventData?.corruption;
   const seenSet = new Set(c?.seen ?? []);
@@ -4536,6 +4615,8 @@ function CorruptionIndexPanel({ game }: { game: GameState }) {
           </button>
         )}
       </Card>
+
+      <CorruptionIndexTiersCard game={game} />
 
       <Card title="Corruption Milestones">
         <div className="flex flex-col gap-1.5">
@@ -4672,11 +4753,20 @@ function WeeklyEventCard({ game, compactHeader = false }: { game: GameState; com
           <span className="text-[11px] tabular-nums text-mute">Resets in {formatCountdownLong(rem)}</span>
         </div>
         <p className="mt-1 text-xs text-paper/90">{ev.description}</p>
-        <p className="mt-1 text-[11px] text-mute">
-          Points: <span className="font-semibold text-paper tabular-nums">{points}</span> · Earn by building, missions, fusions, pulls, upgrades &amp; taps · Resets {WEEKLY_RESET_LABEL}
-        </p>
+        {ev.id === "corruption" ? (
+          <p className="mt-1 text-[11px] text-mute">
+            Corruption rewards come from <span className="font-semibold text-paper">Corruption Index completion</span> (25% / 50% / 75% / 100%). Activities this week do not earn event points.
+          </p>
+        ) : (
+          <p className="mt-1 text-[11px] text-mute">
+            Points: <span className="font-semibold text-paper tabular-nums">{points}</span> · Earn by building, missions, fusions, pulls, upgrades &amp; taps · Resets {WEEKLY_RESET_LABEL}
+          </p>
+        )}
       </div>
       <WeeklyEventPanelSlot game={game} ev={ev} />
+      {ev.id === "corruption" ? (
+        <CorruptionIndexTiersCard game={game} />
+      ) : (
       <div className="flex flex-col gap-1.5">
         {WEEKLY_EVENT_TIERS.map((t) => {
           const isClaimed = claimed.includes(t.id);
@@ -4717,6 +4807,7 @@ function WeeklyEventCard({ game, compactHeader = false }: { game: GameState; com
           );
         })}
       </div>
+      )}
     </div>
   );
 

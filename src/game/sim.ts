@@ -713,11 +713,14 @@ export function syncWeeklyEvent(s: GameState, nowMs = Date.now()) {
 function addWeeklyEventPoints(s: GameState, pts: number, nowMs = Date.now()) {
   if (!Number.isFinite(pts) || pts <= 0) return;
   syncWeeklyEvent(s, nowMs);
+  // v1.5.1: Corruption rewards come from Corruption Index completion, so no activity feeds points that week.
+  if (getWeeklyEventForWeek(s.weeklyEvent!.weekIndex).id === "corruption") return;
   s.weeklyEvent!.points = Math.floor((s.weeklyEvent!.points ?? 0) + pts);
 }
 
 function noteWeeklyEventTap(s: GameState, nowMs = Date.now()) {
   syncWeeklyEvent(s, nowMs);
+  if (getWeeklyEventForWeek(s.weeklyEvent!.weekIndex).id === "corruption") return;
   const next = (s.weeklyEvent!.tapProgress ?? 0) + 1;
   if (next >= EVENT_POINT_VALUES.tapsPerPoint) {
     s.weeklyEvent!.tapProgress = next - EVENT_POINT_VALUES.tapsPerPoint;
@@ -766,6 +769,8 @@ export function claimWeeklyEventTier(prev: GameState, tierId: string, nowMs = Da
   syncWeeklyEvent(s, nowMs);
   const tier = WEEKLY_EVENT_TIERS.find((t) => t.id === tierId);
   if (!tier) return prev;
+  // v1.5.1: Corruption weeks use Corruption Index completion tiers instead of the points track.
+  if (getWeeklyEventForWeek(s.weeklyEvent!.weekIndex).id === "corruption") return prev;
   const evState = s.weeklyEvent!;
   if (evState.points < tier.goal || evState.claimedTiers.includes(tierId)) return prev;
   evState.claimedTiers = [...evState.claimedTiers, tierId];
@@ -786,6 +791,7 @@ export function claimPendingWeeklyEventRewards(prev: GameState): GameState {
     const msg = payEventTierReward(s, tierId, p.cosmeticId);
     if (msg) summaries.push(msg);
   }
+  if (p.eventId === "corruption") markMappedCorruptionIndexTiers(s, p.tierIds);
   s.weeklyEvent!.pendingClaim = null;
   if (!Array.isArray(s.feedback)) s.feedback = [];
   s.feedback.push({ text: `Last Event Claimed · ${summaries.join(", ")}`, amount: 0, at: Date.now(), crit: true });
@@ -872,10 +878,209 @@ export function normalizeEventData(s: GameState): CorruptionEventState {
     claimedMilestones,
     pulls,
   };
+  if (raw && typeof raw === "object") {
+    const validTierIds = new Set(CORRUPTION_INDEX_TIERS.map((t) => t.id));
+    if (Array.isArray(raw.claimedIndexTiers)) {
+      normalized.claimedIndexTiers = Array.from(
+        new Set(raw.claimedIndexTiers.filter((id): id is string => typeof id === "string" && validTierIds.has(id)))
+      );
+    }
+    if (raw.indexTiersMigrated === true) normalized.indexTiersMigrated = true;
+    if (Array.isArray(raw.legacyTrackPending)) {
+      const oldIds = new Set(WEEKLY_EVENT_TIERS.map((t) => t.id));
+      const legacy = Array.from(new Set(raw.legacyTrackPending.filter((id): id is string => typeof id === "string" && oldIds.has(id))));
+      if (legacy.length) normalized.legacyTrackPending = legacy;
+    }
+  }
   s.eventData.corruption = normalized;
   normalizeExpeditionData(s);
   normalizeArenaData(s);
   return normalized;
+}
+
+
+// =========================================================
+// v1.5.1 Corruption Index Completion Tiers (replace the points track for Corruption)
+// =========================================================
+
+export type CorruptionIndexTierDef = {
+  id: string;
+  label: string;
+  pct: number;
+  goal: number;
+  shards: number;
+  prisms: number;
+  cosmeticReward?: boolean;
+  fallbackShards?: number;
+  fallbackPrisms?: number;
+};
+
+export const CORRUPTION_INDEX_TOTAL = CORRUPTION_INDEX_DROIDS.length;
+
+export const CORRUPTION_INDEX_TIERS: readonly CorruptionIndexTierDef[] = [
+  { id: "ci_25", label: "Tier 1", pct: 25, goal: Math.ceil(CORRUPTION_INDEX_TOTAL * 0.25), shards: 10, prisms: 0 },
+  { id: "ci_50", label: "Tier 2", pct: 50, goal: Math.ceil(CORRUPTION_INDEX_TOTAL * 0.5), shards: 0, prisms: 2 },
+  { id: "ci_75", label: "Tier 3", pct: 75, goal: Math.ceil(CORRUPTION_INDEX_TOTAL * 0.75), shards: 20, prisms: 2 },
+  {
+    id: "ci_100",
+    label: "Tier 4",
+    pct: 100,
+    goal: CORRUPTION_INDEX_TOTAL,
+    shards: 0,
+    prisms: 0,
+    cosmeticReward: true,
+    fallbackShards: 15,
+    fallbackPrisms: 3,
+  },
+];
+
+export const CORRUPTION_VOID_THEME_ID = "theme-corrupted-void";
+
+/** Old points-track tier -> equivalent Corruption Index tier (T4 is handled by theme ownership + fallback). */
+const OLD_TRACK_TO_INDEX_TIER: Record<string, string> = { t1: "ci_25", t2: "ci_50", t3: "ci_75" };
+
+function corruptionIndexCount(c: CorruptionEventState): number {
+  const valid = new Set(CORRUPTION_INDEX_DROIDS.map((d) => d.name));
+  return c.seen.filter((n) => valid.has(n)).length;
+}
+
+export function corruptionIndexProgress(s: GameState): number {
+  const c = s.eventData?.corruption;
+  if (!c) return 0;
+  return corruptionIndexCount(c);
+}
+
+function markMappedCorruptionIndexTiers(s: GameState, oldTierIds: string[]) {
+  const c = normalizeEventData(s);
+  const claimed = new Set(c.claimedIndexTiers ?? []);
+  for (const old of oldTierIds) {
+    const mapped = OLD_TRACK_TO_INDEX_TIER[old];
+    if (mapped) claimed.add(mapped);
+  }
+  c.claimedIndexTiers = Array.from(claimed);
+}
+
+/** Claim a Corruption Index completion tier. Allowed any week; once only; never resets. */
+export function claimCorruptionIndexTier(prev: GameState, tierId: string): GameState {
+  const tier = CORRUPTION_INDEX_TIERS.find((t) => t.id === tierId);
+  if (!tier) return prev;
+  const prevC = prev.eventData?.corruption;
+  if (prevC && (prevC.claimedIndexTiers ?? []).includes(tier.id)) return prev;
+  if (corruptionIndexProgress(prev) < tier.goal && !(prevC && corruptionIndexCount(prevC) >= tier.goal)) {
+    // seen may include names not yet synced from floor; normalize below re-checks.
+  }
+  const s = structuredClone(prev);
+  const c = normalizeEventData(s);
+  if ((c.claimedIndexTiers ?? []).includes(tier.id)) return prev;
+  if (corruptionIndexCount(c) < tier.goal) return prev;
+  c.claimedIndexTiers = [...(c.claimedIndexTiers ?? []), tier.id];
+
+  const parts: string[] = [];
+  if (tier.shards > 0) {
+    s.shards = Math.max(0, (s.shards ?? 0) + tier.shards);
+    bumpStat(s, "totalShardsEarned", tier.shards);
+    parts.push(`+${tier.shards} shards`);
+  }
+  if (tier.prisms > 0) {
+    s.prisms = Math.max(0, (s.prisms ?? 0) + tier.prisms);
+    bumpStat(s, "totalPrismsEarned", tier.prisms);
+    parts.push(`+${tier.prisms} Prisms`);
+  }
+  if (tier.cosmeticReward) {
+    normalizeCosmetics(s);
+    const owned = s.unlockedCosmetics ?? [];
+    if (!owned.includes(CORRUPTION_VOID_THEME_ID) && findCosmetic(CORRUPTION_VOID_THEME_ID)) {
+      s.unlockedCosmetics = [...owned, CORRUPTION_VOID_THEME_ID];
+      parts.push(`Unlocked ${findCosmetic(CORRUPTION_VOID_THEME_ID)?.name ?? CORRUPTION_VOID_THEME_ID}`);
+    } else {
+      const fs = tier.fallbackShards ?? 15;
+      const fp = tier.fallbackPrisms ?? 3;
+      s.shards = Math.max(0, (s.shards ?? 0) + fs);
+      s.prisms = Math.max(0, (s.prisms ?? 0) + fp);
+      bumpStat(s, "totalShardsEarned", fs);
+      bumpStat(s, "totalPrismsEarned", fp);
+      parts.push(`+${fs} shards & +${fp} Prisms`);
+    }
+  }
+
+  // Same for legacy mid-week old-track rewards carried over by the v1.5.1 migration.
+  const legacy = c.legacyTrackPending;
+  if (legacy && legacy.length) {
+    const oldLegacy = Object.keys(OLD_TRACK_TO_INDEX_TIER).find((k) => OLD_TRACK_TO_INDEX_TIER[k] === tier.id);
+    if (oldLegacy && legacy.includes(oldLegacy)) {
+      const rest = legacy.filter((x) => x !== oldLegacy);
+      if (rest.length) c.legacyTrackPending = rest;
+      else delete c.legacyTrackPending;
+    }
+  }
+
+  // If a last-chance pending claim from an ended Corruption week still holds the equivalent old tier, retire it.
+  const pending = s.weeklyEvent?.pendingClaim;
+  if (pending && pending.eventId === "corruption") {
+    const oldId = Object.keys(OLD_TRACK_TO_INDEX_TIER).find((k) => OLD_TRACK_TO_INDEX_TIER[k] === tier.id);
+    if (oldId && pending.tierIds.includes(oldId)) {
+      pending.tierIds = pending.tierIds.filter((x) => x !== oldId);
+      if (pending.tierIds.length === 0) s.weeklyEvent!.pendingClaim = null;
+    }
+  }
+
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({ text: `◈ Corruption Index ${tier.pct}% · ${parts.join(" · ")}`, amount: tier.shards, at: Date.now(), crit: true });
+  return s;
+}
+
+/**
+ * One-time v1.5.1 migration. Must run BEFORE syncWeeklyEvent so the saved week's claimed tiers are still visible.
+ * - Saved week is a Corruption week: old claimed t1/t2/t3 -> ci_25/ci_50/ci_75 marked claimed.
+ *   Old t4 is not mapped; if it granted the theme, the new 100% tier pays the fallback.
+ * - Still inside that Corruption week: old tiers earned by points but not claimed are paid out now
+ *   (same rewards as the old track) and their mapped index tiers are marked claimed.
+ * - Corruption week already rolled over: unclaimed earned old tiers flow through the existing pendingClaim
+ *   last-chance prompt; claiming them marks the mapped index tiers.
+ */
+export function migrateCorruptionIndexTiers(s: GameState, nowMs = Date.now()): void {
+  const rawC = s.eventData?.corruption;
+  if (rawC && rawC.indexTiersMigrated === true) return;
+  const c = normalizeEventData(s);
+  if (c.indexTiersMigrated === true) return;
+  const we = s.weeklyEvent;
+  if (we && typeof we === "object" && typeof we.weekIndex === "number" && Number.isFinite(we.weekIndex)) {
+    if (getWeeklyEventForWeek(we.weekIndex).id === "corruption") {
+      const claimedOld = Array.isArray(we.claimedTiers) ? we.claimedTiers : [];
+      markMappedCorruptionIndexTiers(s, claimedOld);
+      const stillSameWeek = getWeekIndex(nowMs) === we.weekIndex;
+      if (stillSameWeek) {
+        const pts = Number.isFinite(we.points) ? we.points : 0;
+        const earnedUnclaimed = WEEKLY_EVENT_TIERS
+          .filter((t) => pts >= t.goal && !claimedOld.includes(t.id))
+          .map((t) => t.id);
+        if (earnedUnclaimed.length) normalizeEventData(s).legacyTrackPending = earnedUnclaimed;
+      }
+    }
+  }
+  normalizeEventData(s).indexTiersMigrated = true;
+}
+
+
+/** Claim old points-track rewards earned but unclaimed mid-Corruption-week before v1.5.1. Pays old rewards once; maps t1-t3. */
+export function claimLegacyCorruptionTrack(prev: GameState): GameState {
+  const pendingIds = prev.eventData?.corruption?.legacyTrackPending ?? [];
+  if (!pendingIds.length) return prev;
+  const s = structuredClone(prev);
+  const c = normalizeEventData(s);
+  const ids = [...(c.legacyTrackPending ?? [])];
+  if (!ids.length) return prev;
+  const summaries: string[] = [];
+  for (const tierId of ids) {
+    const msg = payEventTierReward(s, tierId, CORRUPTION_VOID_THEME_ID);
+    if (msg) summaries.push(msg);
+  }
+  c.legacyTrackPending = undefined;
+  delete c.legacyTrackPending;
+  markMappedCorruptionIndexTiers(s, ids);
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({ text: `◈ Previous Corruption track · ${summaries.join(", ")}`, amount: 0, at: Date.now(), crit: true });
+  return s;
 }
 
 export function markCorruptionSeen(s: GameState, name: string) {
