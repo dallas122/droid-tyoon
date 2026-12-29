@@ -319,6 +319,20 @@ export function GameApp() {
     document.documentElement.dataset.theme = equippedCosmetics.theme;
   }, [equippedCosmetics.theme]);
 
+  // Surge popup: track each distinct surge so its floating notice can be dismissed for that surge only.
+  // A new surge session begins when a surge starts after none was active, or when the active surge target changes.
+  const activeSurgeTarget =
+    game?.variantBoost && game.variantBoost.left > 0 ? String(game.variantBoost.target) : null;
+  const [surgeTrack, setSurgeTrack] = useState<{ target: string | null; session: number }>({ target: null, session: 0 });
+  const [dismissedSurgeSession, setDismissedSurgeSession] = useState<number | null>(null);
+  if (activeSurgeTarget !== surgeTrack.target) {
+    setSurgeTrack({
+      target: activeSurgeTarget,
+      session: activeSurgeTarget === null ? surgeTrack.session : surgeTrack.session + 1,
+    });
+  }
+  const surgeNoticeDismissed = dismissedSurgeSession !== null && dismissedSurgeSession === surgeTrack.session;
+
   if (!game) return <div className="flex h-dvh items-center justify-center bg-ink text-paper">Loading...</div>;
 
   return (
@@ -574,16 +588,26 @@ export function GameApp() {
           {eventBonusText(game.event)} · {formatTime(game.event.left)} left
         </div>
       )}
-      {game.variantBoost && game.variantBoost.left > 0 && (
+      {game.variantBoost && game.variantBoost.left > 0 && !surgeNoticeDismissed && (
         <div
-          className="pointer-events-auto rounded-md border px-4 py-2 text-center text-sm font-semibold shadow-lg"
+          className="pointer-events-auto flex items-stretch gap-1 overflow-hidden rounded-md border text-sm font-semibold shadow-lg"
           style={{
             borderColor: game.variantBoost.target === "prism" ? "#67e8f9" : (VARIANT_COLORS[game.variantBoost.target] ?? "#fbbf24"),
             background: game.variantBoost.target === "prism" ? "rgba(15, 23, 42, 0.94)" : "rgba(24, 24, 27, 0.94)",
             color: game.variantBoost.target === "prism" ? "#a5f3fc" : (VARIANT_COLORS[game.variantBoost.target] === "#18181b" ? "#f5f5f5" : (VARIANT_COLORS[game.variantBoost.target] ?? "#fde68a")),
           }}
         >
-          {variantBoostText(game.variantBoost)} · {formatTime(game.variantBoost.left)} left
+          <div className="min-w-0 flex-1 px-4 py-2 text-center">
+            {variantBoostText(game.variantBoost)} · {formatTime(game.variantBoost.left)} left
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss surge notice"
+            className="pointer-events-auto shrink-0 px-3 text-lg font-bold leading-none"
+            onClick={() => setDismissedSurgeSession(surgeTrack.session)}
+          >
+            ×
+          </button>
         </div>
       )}
       {toast && !(rebirthBanner.current.visible && Date.now() - rebirthBanner.current.shownAt >= REBIRTH_BANNER_MS + 500) && (

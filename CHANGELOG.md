@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.77 — 2026-12-28
+
+- **Dismissible Surge popup:** The floating Variant Boost / Surge notice in the top notice stack now includes an easy-to-tap close (×) button (`aria-label="Dismiss surge notice"`). The popup and its button accept pointer events even though the notice stack itself is `pointer-events-none`.
+- Dismissing hides only the floating popup for the rest of that surge. The surge boost is unaffected, and the surge banner above the Shop stays visible while the surge is active.
+- The popup returns automatically when a new surge starts after the previous one ends, or when a different surge is bought in the Shard Shop. Buying more time on the same active surge keeps the popup dismissed.
+- Saves remain fully compatible.
+
 ## 1.0.76 — 2026-12-28
 
 - **Shop belt spacing fix:** Equipping a non-standard Droid Card Frame (Riveted Alloy, Neon Edge, Gilded Crest) set `position: relative` on every `.droid-card`, which overrode the Shop belt cards' `absolute` positioning. Belt cards fell into normal flow, shrank to their content width, and were spaced about 72px apart instead of 6px, leaving large empty gaps. Belt cards are now pinned to `position: absolute`, so frames no longer change belt layout.

@@ -4,9 +4,18 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.0.76";
+export const CURRENT_VERSION = "1.0.77";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.0.77",
+    date: "2026-12-28",
+    highlights: [
+      "The floating Variant Boost Surge notice at the top of the screen now has a close (×) button, so you can dismiss it while a surge is running.",
+      "Dismissing the notice only hides the floating popup. The surge itself keeps running, and the surge banner above the Shop stays visible with its countdown.",
+      "When the surge ends and a new one starts, or when you buy a different surge in the Shard Shop, the popup shows up again automatically. Extending the same surge keeps it dismissed.",
+    ],
+  },
   {
     version: "1.0.76",
     date: "2026-12-28",
