@@ -97,7 +97,7 @@ describe("v1.4.0 Expedition Event Activation & Rotation", () => {
     assert.equal(getWeeklyEventForWeek(1).implemented, true);
     assert.equal(getWeeklyEventForWeek(1).exclusiveCosmeticId, "theme-frontier-chart");
     assert.equal(getWeeklyEventForWeek(2).id, "arena");
-    assert.equal(getWeeklyEventForWeek(2).implemented, false);
+    assert.equal(getWeeklyEventForWeek(2).implemented, true);
     assert.equal(isWeeklyEventActive("expedition", EXP_MS), true);
     assert.equal(isWeeklyEventActive("expedition", CORRUPT_MS), false);
     assert.equal(isWeeklyEventActive("expedition", ARENA_MS), false);

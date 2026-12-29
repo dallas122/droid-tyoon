@@ -7,8 +7,8 @@ import type { Variant, WeeklyEventId } from "./types";
  *
  * v1.3.0+ Rotation (3 big events in fixed order):
  *   weekIndex % 3 === 0 -> Corruption (implemented in v1.3.0)
- *   weekIndex % 3 === 1 -> Expedition (coming in v1.4.0)
- *   weekIndex % 3 === 2 -> Arena      (coming in v1.5.0)
+ *   weekIndex % 3 === 1 -> Expedition (implemented in v1.4.0)
+ *   weekIndex % 3 === 2 -> Arena      (implemented in v1.5.0)
  */
 export const WEEKLY_RESET_LABEL = "Monday 00:00 UTC";
 export const WEEK_EPOCH_MS = Date.UTC(2026, 0, 5, 0, 0, 0);
@@ -113,14 +113,13 @@ export const WEEKLY_EVENTS: readonly WeeklyEventDef[] = [
   {
     id: "arena",
     name: "Arena",
-    shortTag: "Coming Soon (v1.5.0)",
+    shortTag: "Battle Droid Combat · 5-Boss Ladder · Shards & Prisms",
     description:
-      "Turn-based battle droid combat against an escalating boss ladder arrives in v1.5.0. Standard event track points & shard rewards are still active this week.",
+      "Field up to 3 battle droids in turn-based combat against a 5-boss ladder. Earn escalating shards, Prisms, event points, and the exclusive Colosseum Gold theme.",
     accentColor: "#f59e0b",
-    implemented: false,
-    comingInVersion: "v1.5.0",
+    implemented: true,
     panelKind: "arena",
-    exclusiveCosmeticId: null,
+    exclusiveCosmeticId: "theme-colosseum-gold",
     modifiers: { ...NEUTRAL_EVENT_MODIFIERS },
   },
 ];

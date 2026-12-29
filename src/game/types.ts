@@ -296,9 +296,76 @@ export type ExpeditionEventState = {
   lastResult?: ExpeditionResult | null;
 };
 
+export type ArenaAction = "attack" | "guard" | "special";
+
+export type ArenaBossDef = {
+  id: string;
+  tier: number;
+  name: string;
+  title: string;
+  signatureName: string;
+  accentColor: string;
+  maxHp: number;
+  atk: number;
+  def: number;
+  spd: number;
+  rewardShards: number;
+  rewardPrisms: number;
+  rewardPoints: number;
+};
+
+export type ArenaUnit = {
+  id: string;
+  name: string;
+  rarity: Rarity;
+  variant: Variant;
+  hp: number;
+  maxHp: number;
+  atk: number;
+  def: number;
+  spd: number;
+  guarding: boolean;
+  specialCd: number;
+  mutated?: boolean;
+  relic?: boolean;
+  corrupted?: boolean;
+};
+
+export type ArenaBattleState = {
+  bossId: string;
+  bossName: string;
+  bossHp: number;
+  bossMaxHp: number;
+  bossAtk: number;
+  bossDef: number;
+  bossSpd: number;
+  bossStaggered: boolean;
+  bossTurnCount: number;
+  squad: ArenaUnit[];
+  activeSquadIndex: number;
+  round: number;
+  rngState: number;
+  status: "ongoing" | "win" | "loss";
+  rewardClaimed: boolean;
+  log: string[];
+};
+
+export type ArenaEventState = {
+  /** Week index this ladder progress belongs to; resets on new Arena week. */
+  weekIndex: number;
+  clearedBossIds: string[];
+  claimedBossIds: string[];
+  attempts: number;
+  regenLeft: number;
+  activeBattle: ArenaBattleState | null;
+  totalWins: number;
+  highestBossCleared: number;
+};
+
 export type EventSlicesState = {
   corruption?: CorruptionEventState;
   expedition?: ExpeditionEventState;
+  arena?: ArenaEventState;
 };
 
 export type PendingEventClaim = {

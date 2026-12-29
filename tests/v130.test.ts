@@ -92,7 +92,7 @@ describe("v1.3.0 3-Event Weekly Rotation (Corruption -> Expedition -> Arena)", (
       assert.equal(getWeeklyEventForWeek(w0 + 1).id, "expedition");
       assert.equal(getWeeklyEventForWeek(w0 + 1).implemented, true);
       assert.equal(getWeeklyEventForWeek(w0 + 2).id, "arena");
-      assert.equal(getWeeklyEventForWeek(w0 + 2).implemented, false);
+      assert.equal(getWeeklyEventForWeek(w0 + 2).implemented, true);
     }
     const corruptionMs = WEEK_EPOCH_MS + 3600_000; // Week 0
     const expeditionMs = WEEK_EPOCH_MS + WEEK_MS + 3600_000; // Week 1
@@ -104,16 +104,22 @@ describe("v1.3.0 3-Event Weekly Rotation (Corruption -> Expedition -> Arena)", (
     assert.equal(getCurrentWeeklyEvent(arenaMs).modifiers.corruptedBuildChance, 0);
   });
 
-  it("grants fallback shards & Prisms on Tier 4 during unbuilt Arena weeks", () => {
-    const arenaMs = WEEK_EPOCH_MS + 2 * WEEK_MS + 3600_000; // Week 2 (Arena, unbuilt)
-    let s = createGame(1300);
+  it("Arena week grants Colosseum Gold at Tier 4 once, then pays fallback shards+Prisms if already owned", () => {
+    const arenaMs = WEEK_EPOCH_MS + 2 * WEEK_MS + 3600_000; // Week 2 (Arena)
+    let s = createGame(42, "TestCo");
     syncWeeklyEvent(s, arenaMs);
-    s.weeklyEvent!.points = 140;
+    s.weeklyEvent!.points = 130;
+    s = claimWeeklyEventTier(s, "t4", arenaMs);
+    assert.ok((s.unlockedCosmetics ?? []).includes("theme-colosseum-gold"));
+    // If already owned on a later Arena week, Tier 4 pays fallback 15 shards + 3 Prisms
+    const nextArenaMs = arenaMs + 3 * WEEK_MS;
+    syncWeeklyEvent(s, nextArenaMs);
+    s.weeklyEvent!.points = 130;
     const shardsBefore = s.shards;
     const prismsBefore = s.prisms ?? 0;
-    s = claimWeeklyEventTier(s, "t4", arenaMs);
-    assert.equal(s.shards, shardsBefore + (WEEKLY_EVENT_TIERS[3]!.fallbackShards ?? 15));
-    assert.equal(s.prisms, prismsBefore + (WEEKLY_EVENT_TIERS[3]!.fallbackPrisms ?? 3));
+    s = claimWeeklyEventTier(s, "t4", nextArenaMs);
+    assert.equal(s.shards, shardsBefore + 15);
+    assert.equal(s.prisms, prismsBefore + 3);
   });
 });
 

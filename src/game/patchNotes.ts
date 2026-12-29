@@ -4,9 +4,20 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.4.0";
+export const CURRENT_VERSION = "1.5.0";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.5.0",
+    date: "2026-12-29",
+    highlights: [
+      "Arena Weekly Event (3rd event in the Corruption → Expedition → Arena rotation): Field 1–3 battle droids in turn-based combat against a 5-boss ladder.",
+      "Qualifying Battle Droids & No Floor Lock: All floor Battle droids (standard, Iconic, Corrupted, Prism, Shiny, Relic, pull-only, and expedition-only) qualify without locking off the floor. Stats scale from rarity, variant, traits, and factory upgrades.",
+      "Tactical Actions & 5 Escalating Bosses: Choose Attack (1.0× ATK, 10% crit), Guard (-50% dmg & +12% HP), or Special (1.75× ATK + Boss Stagger, 3-turn CD) against SCRAP-WARDEN MK-I through APEX-TITAN OMEGA for up to +92 shards, +7 Prisms, and +130 event pts.",
+      "Attempts & Weekly Reset: 5 attempts per Arena week regenerating 1 every 2 hours (online & offline); boss ladder and rewards reset each Arena week while lifetime wins persist.",
+      "Exclusive Colosseum Gold Theme: Unlock the non-pullable Colosseum Gold theme at Tier 4 (130 pts) during Arena week.",
+    ],
+  },
   {
     version: "1.4.0",
     date: "2026-12-28",

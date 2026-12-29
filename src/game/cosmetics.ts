@@ -227,6 +227,15 @@ export const COSMETICS: CosmeticDef[] = [
     description: "Expedition Event Exclusive: Deep star-chart navy accented with survey cyan and compass gold.",
     swatches: ["#071521", "#38bdf8", "#f59e0b"],
   },
+  {
+    id: "theme-colosseum-gold",
+    name: "Colosseum Gold",
+    slot: "theme",
+    rarity: "legendary",
+    description: "Forged bronze, molten gold, and arena crimson. Exclusive to the Arena Weekly Event.",
+    swatches: ["#1a1008", "#f59e0b", "#ef4444"],
+    exclusive: "weekly_event",
+  },
 ];
 
 export const COSMETIC_BY_ID: Record<string, CosmeticDef> = Object.fromEntries(
@@ -287,3 +296,4 @@ export function normalizeEquippedCosmetics(
     tap: pick("tap", raw?.tap),
   };
 }
+

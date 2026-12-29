@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0 — 2026-12-29
+
+- **Arena Weekly Event:** Activated `arena` in the 3-event weekly rotation (Corruption → Expedition → Arena), completing the full weekly event cycle in `eventData.arena` and `WeeklyEventPanelSlot`.
+- **Turn-Based Battle Droid Combat:** Added deterministic seeded turn-based combat (`src/game/arena.ts`) for squads of 1–3 qualifying floor `type: "battle"` droids (including Iconics, Corrupted, Prism, Shiny, Relic, pull-only, and expedition-only battle droids; no floor lock). Stats (HP/ATK/DEF/SPD) derive from rarity, variant, traits, and factory upgrades. Actions: **Attack** (1.0× ATK, 10% crit), **Guard** (-50% dmg taken + 12% HP heal), and **Special** (1.75× ATK + 1-turn Boss Stagger, 3-turn cooldown).
+- **5-Boss Escalating Ladder & Attempt Limits:** Added 5 original bosses (**SCRAP-WARDEN MK-I**, **VOLT-SERPENT X4**, **AEGIS-COLOSSUS**, **CHRONO-MANTIS**, **APEX-TITAN OMEGA**) with escalating HP/ATK/DEF and one-time weekly rewards totaling +92 shards, +7 Prisms, and +130 event pts. Attempts cap at 5 (regenerating 1 every 2 hours online/offline); ladder resets on weekly rollover while lifetime wins and highest boss cleared persist.
+- **Exclusive Theme & Tests:** Added the non-pullable **Colosseum Gold** (`theme-colosseum-gold`) theme at Tier 4 (130 pts). Preserved full save compatibility for v1.0.77–v1.4.0 saves and added `tests/v150.test.ts`.
+
 ## 1.4.0 — 2026-12-28
 
 - **Expedition Weekly Event:** Activated `expedition` in the 3-event weekly rotation (Corruption → Expedition → Arena; Arena remains Coming Soon for v1.5.0), plugging into `eventData.expedition` and `WeeklyEventPanelSlot`.

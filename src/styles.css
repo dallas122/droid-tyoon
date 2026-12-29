@@ -1091,3 +1091,24 @@ button:not(:disabled) {
   --bg-glow-2: #2f2510;
   --bg-grad-end: #0a1b2c;
 }
+
+/* =========================================================
+   v1.5.0 Arena Weekly Event — Colosseum Gold Theme
+   ========================================================= */
+:root[data-theme="theme-colosseum-gold"],
+.app-root[data-theme="theme-colosseum-gold"] {
+  --color-ink: #1a1008;
+  --color-panel: #27180d;
+  --color-raised: #382213;
+  --color-line: #663d1e;
+  --color-paper: #fff7eb;
+  --color-mute: #d8b58a;
+  --color-faint: #9e774c;
+  --color-steel: #fbbf24;
+  --color-brass: #f59e0b;
+  --color-rust: #ef4444;
+  --color-violet: #f97316;
+  --bg-glow-1: #54280b;
+  --bg-glow-2: #4a1212;
+  --bg-grad-end: #1c0f07;
+}
