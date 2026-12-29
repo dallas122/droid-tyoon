@@ -704,13 +704,9 @@ button:not(:disabled) {
    were thin inset outlines drawn only on Droids-floor cards.
    ========================================================= */
 
-/* Belt cards leave room for the side rails of each skin. */
-.app-root[data-belt-skin="belt-hazard"] .belt-track > button,
-.app-root[data-belt-skin="belt-holo-track"] .belt-track > button,
-.app-root[data-belt-skin="belt-prism-rail"] .belt-track > button {
-  margin-left: 16px;
-  margin-right: 16px;
-}
+/* v1.0.76: belt cards keep the classic 4px (mx-1) side inset on every belt skin, so
+   switching skins never changes card width or position. Side rails are slim (6px) and
+   painted over the card edges instead (see the v1.0.76 block at the end). */
 
 /* Shared rail overlays: painted above the scrolling cards, never intercept taps. */
 .app-root[data-belt-skin="belt-hazard"] .belt-track::before,
@@ -736,7 +732,7 @@ button:not(:disabled) {
 
 /* Hazard Rails (Rare): amber/black caution chevrons on every edge, riveted steel tread. */
 .app-root[data-belt-skin="belt-hazard"] .belt-track {
-  border: 3px solid #0b0b0d !important;
+  border: 1px solid #0b0b0d !important;
   background-color: #1b1a1c !important;
   background-image:
     repeating-linear-gradient(-45deg, #fbbf24 0 9px, #111113 9px 18px),
@@ -764,7 +760,7 @@ button:not(:disabled) {
 
 /* Holo-Track (Epic): luminous cyan holo grid, neon energy rails, slow scan sheen. */
 .app-root[data-belt-skin="belt-holo-track"] .belt-track {
-  border: 2px solid #67e8f9 !important;
+  border: 1px solid #67e8f9 !important;
   background-color: #041a26 !important;
   background-image:
     linear-gradient(90deg, #a5f3fc, #22d3ee 45%, #0891b2),
@@ -794,7 +790,7 @@ button:not(:disabled) {
 
 /* Prism Rail (Legendary): iridescent rails, dark-violet faceted crystal surface, prismatic aura. */
 .app-root[data-belt-skin="belt-prism-rail"] .belt-track {
-  border: 2px solid #e9d5ff !important;
+  border: 1px solid #e9d5ff !important;
   background-color: #170a2e !important;
   background-image:
     linear-gradient(180deg, #67e8f9, #a855f7 35%, #f472b6 65%, #fde047),
@@ -830,10 +826,11 @@ button:not(:disabled) {
 }
 
 /* ---------- Droid Card Frames ---------- */
-.app-root[data-card-frame="frame-riveted"] .droid-card,
-.app-root[data-card-frame="frame-neon-edge"] .droid-card,
-.app-root[data-card-frame="frame-gilded-crest"] .droid-card {
-  position: relative;
+/* v1.0.76: no `position: relative` here. It overrode the Shop belt cards' `absolute`,
+   dropping them into normal flow (huge gaps, content-sized widths). Every .droid-card is
+   already positioned by its own classes (belt: absolute; floor/storage/build: relative). */
+.belt-track > button.droid-card {
+  position: absolute;
 }
 .app-root[data-card-frame="frame-riveted"] .droid-card::before,
 .app-root[data-card-frame="frame-riveted"] .droid-card::after,
@@ -931,4 +928,48 @@ button:not(:disabled) {
 @media (prefers-reduced-motion: reduce) {
   .app-root[data-belt-skin="belt-prism-rail"] .belt-track::before,
   .app-root[data-belt-skin="belt-prism-rail"] .belt-track::after { animation: none; }
+}
+
+/* =========================================================
+   v1.0.76: Slim 6px side rails for Belt Skins, drawn over the card edges.
+   Belt cards keep the classic 4px side inset on every skin, and every skin keeps
+   the classic 1px belt border, so the belt and its cards have identical geometry.
+   The rails are absolutely positioned overlays (pointer-events: none).
+   ========================================================= */
+.belt-side-rail {
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  z-index: 6;
+  pointer-events: none;
+}
+.belt-side-rail-left { left: 0; }
+.belt-side-rail-right { right: 0; }
+
+.app-root[data-belt-skin="belt-hazard"] .belt-side-rail,
+.app-root[data-belt-skin="belt-holo-track"] .belt-side-rail,
+.app-root[data-belt-skin="belt-prism-rail"] .belt-side-rail {
+  display: block;
+}
+
+.app-root[data-belt-skin="belt-hazard"] .belt-side-rail {
+  background-image: repeating-linear-gradient(-45deg, #fbbf24 0 6px, #111113 6px 12px);
+  box-shadow: inset 0 0 0 1px rgba(11, 11, 13, 0.9), 0 0 8px rgba(245, 158, 11, 0.7);
+}
+
+.app-root[data-belt-skin="belt-holo-track"] .belt-side-rail {
+  background-image: linear-gradient(180deg, #a5f3fc, #22d3ee 45%, #0891b2);
+  box-shadow: 0 0 8px 1px rgba(34, 211, 238, 0.9), inset 0 0 0 1px rgba(236, 254, 255, 0.7);
+}
+
+.app-root[data-belt-skin="belt-prism-rail"] .belt-side-rail-left {
+  background-image: linear-gradient(180deg, #67e8f9, #a855f7 35%, #f472b6 65%, #fde047);
+}
+.app-root[data-belt-skin="belt-prism-rail"] .belt-side-rail-right {
+  background-image: linear-gradient(180deg, #fde047, #f472b6 35%, #a855f7 65%, #67e8f9);
+}
+.app-root[data-belt-skin="belt-prism-rail"] .belt-side-rail {
+  box-shadow: 0 0 8px 1px rgba(192, 132, 252, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.55);
 }

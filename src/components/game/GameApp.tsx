@@ -2414,6 +2414,9 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
             </button>
           );
         })}
+        {/* v1.0.76: slim side rails for belt skins, painted over the card edges (no layout impact). */}
+        <span aria-hidden="true" className="belt-side-rail belt-side-rail-left" />
+        <span aria-hidden="true" className="belt-side-rail belt-side-rail-right" />
       </div>
     </div>
   );

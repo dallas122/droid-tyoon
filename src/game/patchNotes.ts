@@ -4,9 +4,19 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.0.75";
+export const CURRENT_VERSION = "1.0.76";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.0.76",
+    date: "2026-12-28",
+    highlights: [
+      "Fixed the Shop belt jumping and spreading out when cosmetics changed. Equipping Riveted Alloy, Neon Edge, or Gilded Crest card frames switched the belt cards from absolute to relative positioning, so each card dropped into normal flow: cards shrank to their text width and sat about 72px apart instead of 6px.",
+      "Belt cards now stay absolutely positioned on every card frame, so they keep their full width and tight 6px spacing.",
+      "Belt Skins no longer change the belt layout. Hazard Rails, Holo-Track, and Prism Rail used to inset belt cards by 16px per side and used 2-3px belt borders. Every skin now keeps the classic 4px card inset and 1px belt border, and the side rails are slim 6px overlays drawn over the card edges.",
+      "Belt Skins and Droid Card Frames stay bold and clearly visible, and saves are unchanged.",
+    ],
+  },
   {
     version: "1.0.75",
     date: "2026-12-27",

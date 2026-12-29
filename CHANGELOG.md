@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.76 — 2026-12-28
+
+- **Shop belt spacing fix:** Equipping a non-standard Droid Card Frame (Riveted Alloy, Neon Edge, Gilded Crest) set `position: relative` on every `.droid-card`, which overrode the Shop belt cards' `absolute` positioning. Belt cards fell into normal flow, shrank to their content width, and were spaced about 72px apart instead of 6px, leaving large empty gaps. Belt cards are now pinned to `position: absolute`, so frames no longer change belt layout.
+- **Belt Skin layout fix:** Unlockable Belt Skins inset belt cards by 16px on each side and used thicker belt borders (3px Hazard, 2px Holo/Prism) than the classic 1px border, so the belt cards changed width and position when switching skins. All skins now keep the classic 4px inset and 1px border.
+- **Slim side rails:** Hazard Rails, Holo-Track, and Prism Rail draw 6px side rails as absolutely positioned overlays on top of the card edges, so the skins stay clearly visible without affecting layout.
+- Saves remain fully compatible.
+
 ## 1.0.75 — 2026-12-27
 
 - Iconic droid missions now pay credits based on the Iconic's floor income. Mission payouts read each Iconic's catalog output (2), so an Iconic mission always paid about 120 credits (Easy) no matter how strong the floor was.
