@@ -4,6 +4,11 @@ import type { Variant, WeeklyEventId } from "./types";
  * Fixed weekly reset: Monday 00:00:00 UTC.
  * Anchor epoch: Monday, Jan 5, 2026 00:00:00 UTC.
  * Every save computes the same weekIndex and event deterministically offline.
+ *
+ * v1.3.0+ Rotation (3 big events in fixed order):
+ *   weekIndex % 3 === 0 -> Corruption (implemented in v1.3.0)
+ *   weekIndex % 3 === 1 -> Expedition (coming in v1.4.0)
+ *   weekIndex % 3 === 2 -> Arena      (coming in v1.5.0)
  */
 export const WEEKLY_RESET_LABEL = "Monday 00:00 UTC";
 export const WEEK_EPOCH_MS = Date.UTC(2026, 0, 5, 0, 0, 0);
@@ -19,6 +24,25 @@ export type WeeklyEventModifiers = {
   pullShardBonus: number;
   beltVariantBoost: Variant | null;
   beltVariantChance: number;
+  /** v1.3.0 Corruption event spawn odds (0 outside Corruption week). */
+  corruptedBeltChance: number;
+  corruptedPullChance: number;
+  corruptedBuildChance: number;
+};
+
+export const NEUTRAL_EVENT_MODIFIERS: WeeklyEventModifiers = {
+  incomeMult: 1,
+  buildSpeedMult: 1,
+  missionSpeedMult: 1,
+  missionRewardMult: 1,
+  missionPrismMult: 1,
+  mutationMult: 1,
+  pullShardBonus: 0,
+  beltVariantBoost: null,
+  beltVariantChance: 0,
+  corruptedBeltChance: 0,
+  corruptedPullChance: 0,
+  corruptedBuildChance: 0,
 };
 
 export type WeeklyEventDef = {
@@ -27,15 +51,21 @@ export type WeeklyEventDef = {
   shortTag: string;
   description: string;
   accentColor: string;
-  modifiers: Omit<WeeklyEventModifiers, "beltVariantBoost">;
+  /** Whether this event's custom mechanics are implemented in this release. */
+  implemented: boolean;
+  /** Release version tag shown on unbuilt placeholder weeks. */
+  comingInVersion?: string;
+  /** UI panel slot kind rendered inside WeeklyEventCard when active. */
+  panelKind: WeeklyEventId;
+  /** Exclusive completion theme unlocked at Tier 4 (null while unbuilt). */
+  exclusiveCosmeticId: string | null;
+  modifiers: WeeklyEventModifiers;
 };
 
 export type ActiveWeeklyEvent = WeeklyEventDef & {
   weekIndex: number;
   startMs: number;
   endMs: number;
-  modifiers: WeeklyEventModifiers;
-  exclusiveCosmeticId: string;
 };
 
 export type WeeklyEventTier = {
@@ -49,121 +79,58 @@ export type WeeklyEventTier = {
   fallbackPrisms?: number;
 };
 
-const FEATURED_BELT_VARIANTS: readonly Variant[] = [2, 3, 4, 5, 6, 7];
-
-const VARIANT_LABELS: Record<number, string> = {
-  2: "Quartz",
-  3: "Gold",
-  4: "Sapphire",
-  5: "Diamond",
-  6: "Rainbow",
-  7: "Obsidian",
-};
-
 export const WEEKLY_EVENTS: readonly WeeklyEventDef[] = [
   {
-    id: "prism_harvest",
-    name: "Prism Harvest",
-    shortTag: "2× Mission Prisms",
-    description: "All successful missions drop double Prisms all week.",
-    accentColor: "#67e8f9",
+    id: "corruption",
+    name: "Corruption",
+    shortTag: "Corrupted Droids · Event Pull · +10% Credits",
+    description:
+      "Void anomalies distort the factory: Corrupted droids (9th variant) appear on the belt (8%), in Capsule pulls (8%), and on completed builds (5%), plus +10% floor credits and the exclusive Corruption Pull.",
+    accentColor: "#f43f5e",
+    implemented: true,
+    panelKind: "corruption",
+    exclusiveCosmeticId: "theme-corrupted-void",
     modifiers: {
-      incomeMult: 1,
-      buildSpeedMult: 1,
-      missionSpeedMult: 1,
-      missionRewardMult: 1,
-      missionPrismMult: 2,
-      mutationMult: 1,
-      pullShardBonus: 0,
-      beltVariantChance: 0,
-    },
-  },
-  {
-    id: "crystal_conveyor",
-    name: "Crystal Conveyor",
-    shortTag: "Boosted Belt Variant + 10% Credits",
-    description: "Featured variant appears +20% more often on the Shop belt, plus +10% floor credits.",
-    accentColor: "#fbbf24",
-    modifiers: {
+      ...NEUTRAL_EVENT_MODIFIERS,
       incomeMult: 1.1,
-      buildSpeedMult: 1,
-      missionSpeedMult: 1,
-      missionRewardMult: 1,
-      missionPrismMult: 1,
-      mutationMult: 1,
-      pullShardBonus: 0,
-      beltVariantChance: 0.2,
+      corruptedBeltChance: 0.08,
+      corruptedPullChance: 0.08,
+      corruptedBuildChance: 0.05,
     },
   },
   {
-    id: "turbo_assembly",
-    name: "Turbo Assembly",
-    shortTag: "1.5× Build & Fusion Speed",
-    description: "All build stations and fusion chambers run 50% faster live and offline.",
+    id: "expedition",
+    name: "Expedition",
+    shortTag: "Coming Soon (v1.4.0)",
+    description:
+      "Timed droid expeditions with event mutations, rare droids, and a speedup minigame arrive in v1.4.0. Standard event track points & shard rewards are still active this week.",
     accentColor: "#38bdf8",
-    modifiers: {
-      incomeMult: 1,
-      buildSpeedMult: 1.5,
-      missionSpeedMult: 1,
-      missionRewardMult: 1,
-      missionPrismMult: 1,
-      mutationMult: 1,
-      pullShardBonus: 0,
-      beltVariantChance: 0,
-    },
+    implemented: false,
+    comingInVersion: "v1.4.0",
+    panelKind: "expedition",
+    exclusiveCosmeticId: null,
+    modifiers: { ...NEUTRAL_EVENT_MODIFIERS },
   },
   {
-    id: "alloy_anomaly",
-    name: "Alloy Anomaly",
-    shortTag: "5× Mutated Odds + 15% Credits",
-    description: "Built droids have 5× Mutated (Shiny) chance (0.25%), plus +15% floor credits.",
-    accentColor: "#f472b6",
-    modifiers: {
-      incomeMult: 1.15,
-      buildSpeedMult: 1,
-      missionSpeedMult: 1,
-      missionRewardMult: 1,
-      missionPrismMult: 1,
-      mutationMult: 5,
-      pullShardBonus: 0,
-      beltVariantChance: 0,
-    },
-  },
-  {
-    id: "shard_salvage",
-    name: "Shard Salvage",
-    shortTag: "+1 Shard per Capsule Pull",
-    description: "Every Capsule pull salvages +1 bonus Shard (+5 on a 5× pull).",
-    accentColor: "#a78bfa",
-    modifiers: {
-      incomeMult: 1,
-      buildSpeedMult: 1,
-      missionSpeedMult: 1,
-      missionRewardMult: 1,
-      missionPrismMult: 1,
-      mutationMult: 1,
-      pullShardBonus: 1,
-      beltVariantChance: 0,
-    },
-  },
-  {
-    id: "mission_rush",
-    name: "Mission Rush",
-    shortTag: "1.35× Mission Speed & +25% Pay",
-    description: "Missions complete 35% faster and pay 25% more credits all week.",
-    accentColor: "#34d399",
-    modifiers: {
-      incomeMult: 1,
-      buildSpeedMult: 1,
-      missionSpeedMult: 1.35,
-      missionRewardMult: 1.25,
-      missionPrismMult: 1,
-      mutationMult: 1,
-      pullShardBonus: 0,
-      beltVariantChance: 0,
-    },
+    id: "arena",
+    name: "Arena",
+    shortTag: "Coming Soon (v1.5.0)",
+    description:
+      "Turn-based battle droid combat against an escalating boss ladder arrives in v1.5.0. Standard event track points & shard rewards are still active this week.",
+    accentColor: "#f59e0b",
+    implemented: false,
+    comingInVersion: "v1.5.0",
+    panelKind: "arena",
+    exclusiveCosmeticId: null,
+    modifiers: { ...NEUTRAL_EVENT_MODIFIERS },
   },
 ];
+
+export const WEEKLY_EVENT_BY_ID: Record<WeeklyEventId, WeeklyEventDef> = {
+  corruption: WEEKLY_EVENTS[0]!,
+  expedition: WEEKLY_EVENTS[1]!,
+  arena: WEEKLY_EVENTS[2]!,
+};
 
 export const WEEKLY_EVENT_TIERS: readonly WeeklyEventTier[] = [
   { id: "t1", label: "Tier 1", goal: 15, shards: 10, prisms: 0 },
@@ -186,6 +153,7 @@ export const EVENT_POINT_VALUES = {
   mission: 5,
   fuse: 6,
   pull: 2,
+  corruptionPull: 4,
   upgrade: 2,
   tapsPerPoint: 10,
 } as const;
@@ -205,44 +173,27 @@ export function getWeekRemainingSec(nowMs = Date.now()): number {
   return Math.max(0, Math.ceil((endMs - nowMs) / 1000));
 }
 
-export function exclusiveCosmeticForWeek(weekIndex: number): string {
-  const mod = ((weekIndex % 2) + 2) % 2;
-  return mod === 0 ? "frame-chrono-circuit" : "theme-aurora-foundry";
-}
-
 export function getWeeklyEventForWeek(weekIndex: number): ActiveWeeklyEvent {
   const n = WEEKLY_EVENTS.length;
   const idx = ((weekIndex % n) + n) % n;
   const base = WEEKLY_EVENTS[idx]!;
   const { startMs, endMs } = getWeekBounds(weekIndex);
-  let beltVariantBoost: Variant | null = null;
-  let description = base.description;
-  let shortTag = base.shortTag;
-  if (base.id === "crystal_conveyor") {
-    const cycle = Math.floor(weekIndex / n);
-    const vIdx = ((cycle % FEATURED_BELT_VARIANTS.length) + FEATURED_BELT_VARIANTS.length) % FEATURED_BELT_VARIANTS.length;
-    beltVariantBoost = FEATURED_BELT_VARIANTS[vIdx]!;
-    const vName = VARIANT_LABELS[beltVariantBoost] ?? "Quartz";
-    shortTag = `+20% ${vName} Belt + 10% Credits`;
-    description = `${vName} droids appear +20% more often on the Shop belt, plus +10% floor credits.`;
-  }
   return {
     ...base,
-    shortTag,
-    description,
     weekIndex,
     startMs,
     endMs,
-    exclusiveCosmeticId: exclusiveCosmeticForWeek(weekIndex),
-    modifiers: {
-      ...base.modifiers,
-      beltVariantBoost,
-    },
+    modifiers: { ...base.modifiers },
   };
 }
 
 export function getCurrentWeeklyEvent(nowMs = Date.now()): ActiveWeeklyEvent {
   return getWeeklyEventForWeek(getWeekIndex(nowMs));
+}
+
+export function isWeeklyEventActive(id: WeeklyEventId, nowMs = Date.now()): boolean {
+  const ev = getCurrentWeeklyEvent(nowMs);
+  return ev.id === id && ev.implemented;
 }
 
 export type OfflineWeekSegment = {
@@ -253,7 +204,8 @@ export type OfflineWeekSegment = {
 
 /**
  * Split an offline window [startMs, endMs] at Monday 00:00 UTC week boundaries so
- * each weekly event's modifiers apply strictly to the seconds that event was active.
+ * each weekly event's modifiers (and Corrupted build procs) apply strictly to the
+ * seconds that event was active.
  */
 export function splitOfflineByWeek(startMs: number, endMs: number): OfflineWeekSegment[] {
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return [];

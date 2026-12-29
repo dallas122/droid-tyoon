@@ -4,9 +4,20 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.2.0";
+export const CURRENT_VERSION = "1.3.0";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.3.0",
+    date: "2026-12-28",
+    highlights: [
+      "New 3-Event Weekly Rotation: Replaced the 6 starter events with three major weekly events rotating every Monday 00:00 UTC — Corruption (live now), Expedition (coming in v1.4.0), and Arena (coming in v1.5.0). Any v1.2.0 event cosmetics you already unlocked (Chrono Circuit frame, Aurora Foundry theme) stay in your Wardrobe.",
+      "Corruption Event & 9th Variant (Corrupted): While Corruption week is active, Corrupted droids (dark void/glitch styling, 6,500× variant income, +10% Void Surge floor credits) can appear on the Shop belt (8%), in Capsule pulls (8%), and on completed builds (5%).",
+      "Corruption Pull & 6 Event-Only Droids: Added the Corruption Pull in the Pull tab (15 shards for 1×, 65 shards for 5×, active only during Corruption week) with a 35% chance to drop one of 6 original pull-only Corrupted droids (VEX-NULL, GLITCH-MK4, HEX-SHARD, RIFT-WALKER, VOID-WEAVER, OBELISK-9) and 65% for a Corrupted catalog droid.",
+      "Separate Corruption Index: Added a dedicated Corruption sub-tab in Index tracking every Corrupted droid you discover, with one-time shard rewards per droid (2–12 shards by rarity) and milestone payouts at 5 / 10 / 25 / 50 / All Corrupted droids. Corrupted droids and Index progress persist permanently after the week ends.",
+      "Exclusive Corruption Void Theme: Completing Tier 4 (130 pts) of the Corruption Event Track unlocks the non-pullable Corruption Void theme.",
+    ],
+  },
   {
     version: "1.2.0",
     date: "2026-12-28",

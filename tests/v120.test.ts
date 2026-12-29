@@ -239,7 +239,7 @@ describe("v1.2.0 7-Day Login Calendar", () => {
 });
 
 describe("v1.2.0 Weekly Events, Track, Rollover, and Offline Boundary Splitting", () => {
-  it("selects events deterministically per week and rotates all 6 event types", () => {
+  it("selects events deterministically per week and rotates all event types", () => {
     const ids = new Set<string>();
     for (let w = 0; w < WEEKLY_EVENTS.length; w += 1) {
       const evA = getWeeklyEventForWeek(w);
@@ -276,9 +276,9 @@ describe("v1.2.0 Weekly Events, Track, Rollover, and Offline Boundary Splitting"
     const again = claimWeeklyEventTier(s, "t1", week0Ms);
     assert.strictEqual(again, s);
 
-    // Claim Tier 4 -> unlocks exclusive cosmetic for week 0 (frame-chrono-circuit)
+    // Claim Tier 4 -> unlocks exclusive cosmetic for week 0 (Corruption -> theme-corrupted-void)
     s = claimWeeklyEventTier(s, "t4", week0Ms);
-    assert.ok(s.unlockedCosmetics?.includes("frame-chrono-circuit"));
+    assert.ok(s.unlockedCosmetics?.includes("theme-corrupted-void"));
     const dupT4 = claimWeeklyEventTier(s, "t4", week0Ms);
     assert.strictEqual(dupT4, s);
   });
@@ -313,10 +313,10 @@ describe("v1.2.0 Weekly Events, Track, Rollover, and Offline Boundary Splitting"
   });
 
   it("applies weekly event modifiers offline strictly to the portion of time the event was active", () => {
-    // Week 3 is alloy_anomaly (incomeMult: 1.15); Week 4 is shard_salvage (incomeMult: 1.0)
-    assert.equal(getWeeklyEventForWeek(3).id, "alloy_anomaly");
-    assert.equal(getWeeklyEventForWeek(3).modifiers.incomeMult, 1.15);
-    assert.equal(getWeeklyEventForWeek(4).id, "shard_salvage");
+    // Week 3 is corruption (incomeMult: 1.10); Week 4 is expedition (incomeMult: 1.0)
+    assert.equal(getWeeklyEventForWeek(3).id, "corruption");
+    assert.equal(getWeeklyEventForWeek(3).modifiers.incomeMult, 1.1);
+    assert.equal(getWeeklyEventForWeek(4).id, "expedition");
     assert.equal(getWeeklyEventForWeek(4).modifiers.incomeMult, 1.0);
 
     const boundaryMs = WEEK_EPOCH_MS + 4 * WEEK_MS; // Monday 00:00 UTC between week 3 and week 4
@@ -340,13 +340,13 @@ describe("v1.2.0 Weekly Events, Track, Rollover, and Offline Boundary Splitting"
     const offRate = offlineEarningsRate(base); // 0.25
 
     const after = applyOffline(base, totalSec, endMs);
-    const expected = Math.floor(baseRate * offRate * (twoHoursSec * 1.15 + twoHoursSec * 1.0));
+    const expected = Math.floor(baseRate * offRate * (twoHoursSec * 1.1 + twoHoursSec * 1.0));
     const allNormal = Math.floor(baseRate * offRate * totalSec * 1.0);
-    const allBoosted = Math.floor(baseRate * offRate * totalSec * 1.15);
+    const allBoosted = Math.floor(baseRate * offRate * totalSec * 1.1);
 
     assert.ok(Math.abs(after.offlineEarned - expected) <= 1, `Expected ~${expected}, got ${after.offlineEarned}`);
-    assert.ok(after.offlineEarned > allNormal, "Must include 2h of 1.15x bonus");
-    assert.ok(after.offlineEarned < allBoosted, "Must not apply 1.15x to the 2h in week 4");
+    assert.ok(after.offlineEarned > allNormal, "Must include 2h of 1.10x bonus");
+    assert.ok(after.offlineEarned < allBoosted, "Must not apply 1.10x to the 2h in week 4");
   });
 
   it("populates expanded welcome-back summary and clears it cleanly", () => {

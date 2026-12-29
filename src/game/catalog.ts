@@ -11,6 +11,7 @@ export type DroidDef = {
   boost?: string;
   fusionOnly?: boolean;
   gachaOnly?: boolean;
+  corruptionOnly?: boolean;
   shardPrice?: number;
   passive?: string;
   overdrive?: string;
@@ -22,7 +23,7 @@ export const TYPES: Record<TypeId, { name: string }> = {
   building: { name: "Worker" },
 };
 
-export const VARIANT_LABELS = ["", "Default", "Quartz", "Gold", "Sapphire", "Diamond", "Rainbow", "Obsidian", "Solar Prism", "Nova Prism", "Radiant Prism"];
+export const VARIANT_LABELS = ["", "Default", "Quartz", "Gold", "Sapphire", "Diamond", "Rainbow", "Obsidian", "Solar Prism", "Nova Prism", "Radiant Prism", "Corrupted"];
 
 export const VARIANT_MULTIPLIER: Record<number, number> = {
   1: 1.0,
@@ -35,6 +36,7 @@ export const VARIANT_MULTIPLIER: Record<number, number> = {
   8: 26.0,
   9: 42.0,
   10: 68.0,
+  11: 110.0,
 };
 
 export const VARIANT_INCOME: Record<number, number> = {
@@ -48,6 +50,7 @@ export const VARIANT_INCOME: Record<number, number> = {
   8: 750,
   9: 1850,
   10: 4500,
+  11: 6500,
 };
 
 export function variantMult(v: number): number {
@@ -237,6 +240,23 @@ export const GACHA_DROIDS: DroidDef[] = [
   { name: "PRIME-L", type: "building", variant: 1, rarity: "legendary", price: 780000, output: 1600, gachaOnly: true },
 ];
 
+
+/** v1.3.0 Corruption Event pull-only droids (cannot be obtained anywhere else; original non-IP designs). */
+export const CORRUPTION_DROIDS: DroidDef[] = [
+  { name: "VEX-NULL", type: "battle", variant: 11, rarity: "rare", price: 0, output: 195, corruptionOnly: true },
+  { name: "GLITCH-MK4", type: "building", variant: 11, rarity: "rare", price: 0, output: 205, corruptionOnly: true },
+  { name: "HEX-SHARD", type: "astro", variant: 11, rarity: "epic", price: 0, output: 540, corruptionOnly: true },
+  { name: "RIFT-WALKER", type: "battle", variant: 11, rarity: "epic", price: 0, output: 560, corruptionOnly: true },
+  { name: "VOID-WEAVER", type: "astro", variant: 11, rarity: "legendary", price: 0, output: 1750, corruptionOnly: true },
+  { name: "OBELISK-9", type: "building", variant: 11, rarity: "legendary", price: 0, output: 1820, corruptionOnly: true },
+];
+
+export const CORRUPTION_INDEX_DROIDS: DroidDef[] = [
+  ...ALL_DROIDS,
+  ...FUSION_ONLY,
+  ...CORRUPTION_DROIDS,
+];
+
 export const ICONIC_DROIDS: DroidDef[] = [
   { name: "R2-D2", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_job_rewards", shardPrice: 200, passive: "+50% mission credits & chips", overdrive: "×2.5 mission rewards & +1 active mission slot" },
   { name: "BB-8", type: "astro", variant: 1, rarity: "iconic", price: 0, output: 2, iconic: true, boost: "double_building_speed", shardPrice: 200, passive: "+40% build speed on all stations", overdrive: "×2.5 build speed & auto-starts next Storage droid" },
@@ -271,6 +291,7 @@ export function findByName(name: string): DroidDef | undefined {
   const match = (d: DroidDef) => d.name.trim().toLowerCase() === key;
   return ALL_DROIDS.find(match)
     || GACHA_DROIDS.find(match)
+    || CORRUPTION_DROIDS.find(match)
     || ICONIC_DROIDS.find(match)
     || FUSION_ONLY.find(match);
 }

@@ -1021,3 +1021,48 @@ button:not(:disabled) {
     0 0 22px 6px rgba(251, 191, 36, 0.3),
     inset 0 0 10px rgba(45, 212, 191, 0.45);
 }
+
+/* =========================================================
+   v1.3.0 Corruption Weekly Event — Corrupted Variant & Theme
+   ========================================================= */
+.corrupted-card {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(244, 63, 94, 0.08) 0px,
+      rgba(244, 63, 94, 0.08) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    linear-gradient(135deg, rgba(16, 4, 28, 0.94) 0%, rgba(42, 9, 54, 0.92) 52%, rgba(28, 5, 24, 0.95) 100%) !important;
+  animation: corruptedPulse 3.2s ease-in-out infinite;
+}
+@keyframes corruptedPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 1px #000, 0 0 14px rgba(244, 63, 94, 0.72), 0 0 24px rgba(168, 85, 247, 0.52);
+  }
+  50% {
+    box-shadow: 0 0 0 1px #000, 0 0 20px rgba(244, 63, 94, 0.95), 0 0 32px rgba(192, 132, 252, 0.8);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .corrupted-card { animation: none; }
+}
+
+:root[data-theme="theme-corrupted-void"],
+.app-root[data-theme="theme-corrupted-void"] {
+  --color-ink: #0a0412;
+  --color-panel: #140822;
+  --color-raised: #1f0e34;
+  --color-line: #521f63;
+  --color-paper: #f8ebff;
+  --color-mute: #c4a0d8;
+  --color-faint: #8a64a3;
+  --color-steel: #c084fc;
+  --color-brass: #f43f5e;
+  --color-rust: #fb7185;
+  --color-violet: #e879f9;
+  --bg-glow-1: #3b0a35;
+  --bg-glow-2: #240942;
+  --bg-grad-end: #120620;
+}

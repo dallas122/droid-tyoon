@@ -8,6 +8,8 @@ export type CosmeticDef = {
   description: string;
   swatches: [string, string, string];
   exclusive?: "weekly_event";
+  /** Retired from active rotation (still owned & equippable for players who unlocked it). */
+  retired?: boolean;
 };
 
 export const COSMETIC_SLOTS: { id: CosmeticSlot; label: string }[] = [
@@ -203,8 +205,18 @@ export const COSMETICS: CosmeticDef[] = [
     slot: "theme",
     rarity: "legendary",
     exclusive: "weekly_event",
-    description: "Weekly Event Exclusive: Deep arctic indigo foundry lit by emerald and violet aurora accents.",
+    retired: true,
+    description: "Legacy Event Exclusive: Deep arctic indigo foundry lit by emerald and violet aurora accents.",
     swatches: ["#091326", "#34d399", "#a78bfa"],
+  },
+  {
+    id: "theme-corrupted-void",
+    name: "Corruption Void",
+    slot: "theme",
+    rarity: "legendary",
+    exclusive: "weekly_event",
+    description: "Corruption Event Exclusive: Abyssal void-black chassis veined with glitch crimson and neon violet.",
+    swatches: ["#0c0614", "#f43f5e", "#a855f7"],
   },
 ];
 

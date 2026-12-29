@@ -13,6 +13,7 @@ import {
   normalizeCosmetics,
   syncWeeklyEvent,
   syncWeeklyGoals,
+  normalizeEventData,
 } from "./sim";
 import { registerPlugin } from "@capacitor/core";
 import type { GameState } from "./types";
@@ -198,6 +199,7 @@ export function hydrateSave(parsed: unknown): GameState | null {
     if (hydrated.offlineSummary === undefined) hydrated.offlineSummary = null;
     syncWeeklyGoals(hydrated);
     syncWeeklyEvent(hydrated);
+    normalizeEventData(hydrated);
 
     hydrated = repairIds(hydrated);
     hydrated = freeStuckDroids(hydrated);

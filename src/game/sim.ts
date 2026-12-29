@@ -1,13 +1,14 @@
-import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid, MiniGame, MissionNotice, DailyQuest, VariantBoostTarget, OfflineSummary, QuestKind, WeeklyGoal, WeeklyGoalKind } from "./types";
+import type { GameState, TypeId, Variant, Rarity, Droid, StoredDroid, MiniGame, MissionNotice, DailyQuest, VariantBoostTarget, OfflineSummary, QuestKind, WeeklyGoal, WeeklyGoalKind, CorruptionEventState } from "./types";
 import {
   EVENT_POINT_VALUES,
   WEEKLY_EVENT_TIERS,
   getCurrentWeeklyEvent,
   getWeekIndex,
   getWeeklyEventForWeek,
+  isWeeklyEventActive,
   splitOfflineByWeek,
 } from "./weeklyEvents";
-import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, rarityBuildTime, variantMult, variantIncome, rarityIncome, VARIANT_LABELS, VARIANT_INCOME, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
+import { ALL_DROIDS, ICONIC_DROIDS, GACHA_DROIDS, CORRUPTION_DROIDS, CORRUPTION_INDEX_DROIDS, findDroidDef, findByName, findRecipe, nextRarity, SHOP_ODDS, rarityBuildTime, variantMult, variantIncome, rarityIncome, VARIANT_LABELS, VARIANT_INCOME, FUSION_RECIPES, FUSION_ONLY } from "./catalog";
 import { CURRENT_VERSION } from "./patchNotes";
 import {
   PULLABLE_COSMETICS,
@@ -90,6 +91,7 @@ export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company 
     gachaPity: 0,
     upgradePity: 0,
     missionNotices: [],
+    eventData: { corruption: { seen: [], claimedEntries: [], claimedMilestones: [], pulls: 0 } },
   };
   rollRebirthNeed(s);
   fillShop(s);
@@ -692,7 +694,7 @@ function noteWeeklyEventTap(s: GameState, nowMs = Date.now()) {
   }
 }
 
-function payEventTierReward(s: GameState, tierId: string, cosmeticId: string): string {
+function payEventTierReward(s: GameState, tierId: string, cosmeticId: string | null): string {
   const tier = WEEKLY_EVENT_TIERS.find((t) => t.id === tierId);
   if (!tier) return "";
   const parts: string[] = [];
@@ -709,7 +711,7 @@ function payEventTierReward(s: GameState, tierId: string, cosmeticId: string): s
   if (tier.cosmeticReward) {
     normalizeCosmetics(s);
     const owned = s.unlockedCosmetics ?? [];
-    if (!owned.includes(cosmeticId)) {
+    if (cosmeticId && findCosmetic(cosmeticId) && !owned.includes(cosmeticId)) {
       s.unlockedCosmetics = [...owned, cosmeticId];
       const def = findCosmetic(cosmeticId);
       parts.push(`Unlocked ${def?.name ?? cosmeticId}`);
@@ -763,6 +765,246 @@ export function dismissPendingWeeklyEventRewards(prev: GameState): GameState {
   s.weeklyEvent!.pendingClaim = null;
   return s;
 }
+
+// =========================================================
+// v1.3.0 Corruption Weekly Event (9th Variant, Separate Index, Event Pull)
+// =========================================================
+
+export const CORRUPTED_VARIANT: Variant = 11;
+export const CORRUPTION_PULL_COST = 15; // Shards for 1× Corruption Pull
+export const CORRUPTION_PULL_FIVE = 65; // Shards for 5× Corruption Pull
+export const CORRUPTION_EXCLUSIVE_CHANCE = 0.35; // 35% pull-only Corrupted droid, 65% Corrupted catalog droid
+
+export const CORRUPTION_INDEX_ENTRY_REWARDS: Record<Exclude<Rarity, "iconic">, number> = {
+  common: 2,
+  uncommon: 3,
+  rare: 5,
+  epic: 8,
+  legendary: 12,
+};
+
+export type CorruptionMilestoneDef = {
+  id: string;
+  label: string;
+  goal: number;
+  shards: number;
+  prisms: number;
+};
+
+export const CORRUPTION_INDEX_MILESTONES: readonly CorruptionMilestoneDef[] = [
+  { id: "c_5", label: "5 Corrupted Droids", goal: 5, shards: 10, prisms: 0 },
+  { id: "c_10", label: "10 Corrupted Droids", goal: 10, shards: 20, prisms: 2 },
+  { id: "c_25", label: "25 Corrupted Droids", goal: 25, shards: 40, prisms: 4 },
+  { id: "c_50", label: "50 Corrupted Droids", goal: 50, shards: 75, prisms: 6 },
+  { id: "c_all", label: "Full Corruption Index", goal: CORRUPTION_INDEX_DROIDS.length, shards: 150, prisms: 12 },
+];
+
+export function isCorruptedVariant(v: number): boolean {
+  return v === CORRUPTED_VARIANT;
+}
+
+export function normalizeEventData(s: GameState): CorruptionEventState {
+  if (!s.eventData || typeof s.eventData !== "object") {
+    s.eventData = {};
+  }
+  const raw = s.eventData.corruption;
+  const seenSet = new Set<string>(
+    Array.isArray(raw?.seen) ? raw!.seen.filter((n): n is string => typeof n === "string" && n.length > 0) : []
+  );
+  // Sync any existing Corrupted droids already on the floor into the Corruption Index.
+  for (const d of s.droids ?? []) {
+    if (d.variant === CORRUPTED_VARIANT && d.name) {
+      seenSet.add(d.name);
+    }
+  }
+  const claimedEntries = Array.from(
+    new Set(
+      Array.isArray(raw?.claimedEntries)
+        ? raw!.claimedEntries.filter((n): n is string => typeof n === "string" && seenSet.has(n))
+        : []
+    )
+  );
+  const validMilestoneIds = new Set(CORRUPTION_INDEX_MILESTONES.map((m) => m.id));
+  const claimedMilestones = Array.from(
+    new Set(
+      Array.isArray(raw?.claimedMilestones)
+        ? raw!.claimedMilestones.filter((id): id is string => typeof id === "string" && validMilestoneIds.has(id))
+        : []
+    )
+  );
+  const pulls = typeof raw?.pulls === "number" && Number.isFinite(raw.pulls) && raw.pulls >= 0 ? Math.floor(raw.pulls) : 0;
+  const normalized: CorruptionEventState = {
+    seen: Array.from(seenSet),
+    claimedEntries,
+    claimedMilestones,
+    pulls,
+  };
+  s.eventData.corruption = normalized;
+  return normalized;
+}
+
+export function markCorruptionSeen(s: GameState, name: string) {
+  if (!name) return;
+  const c = normalizeEventData(s);
+  if (!c.seen.includes(name)) {
+    c.seen.push(name);
+  }
+}
+
+export function corruptionEntryRewardFor(name: string): number {
+  const def = findByName(name);
+  const r = (def?.rarity && def.rarity !== "iconic" ? def.rarity : "common") as Exclude<Rarity, "iconic">;
+  return CORRUPTION_INDEX_ENTRY_REWARDS[r] ?? 2;
+}
+
+export function claimCorruptionIndexEntry(prev: GameState, droidName: string): GameState {
+  const prevC = prev.eventData?.corruption;
+  if (!prevC || !prevC.seen.includes(droidName) || prevC.claimedEntries.includes(droidName)) {
+    return prev;
+  }
+  const s = structuredClone(prev);
+  const c = normalizeEventData(s);
+  if (!c.seen.includes(droidName) || c.claimedEntries.includes(droidName)) return prev;
+  const reward = corruptionEntryRewardFor(droidName);
+  c.claimedEntries.push(droidName);
+  s.shards = (s.shards ?? 0) + reward;
+  bumpStat(s, "totalShardsEarned", reward);
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({ text: `◈ Corruption Index · ${droidName} +${reward} shards`, amount: reward, at: Date.now(), crit: true });
+  return s;
+}
+
+export function claimAllCorruptionIndexEntries(prev: GameState): GameState {
+  const prevC = prev.eventData?.corruption;
+  if (!prevC) return prev;
+  const unclaimed = prevC.seen.filter((n) => !prevC.claimedEntries.includes(n));
+  if (!unclaimed.length) return prev;
+  const s = structuredClone(prev);
+  const c = normalizeEventData(s);
+  let totalShards = 0;
+  let claimedCount = 0;
+  for (const name of c.seen) {
+    if (!c.claimedEntries.includes(name)) {
+      c.claimedEntries.push(name);
+      totalShards += corruptionEntryRewardFor(name);
+      claimedCount += 1;
+    }
+  }
+  if (claimedCount === 0) return prev;
+  s.shards = (s.shards ?? 0) + totalShards;
+  bumpStat(s, "totalShardsEarned", totalShards);
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({ text: `◈ Claimed ${claimedCount} Corruption entries · +${totalShards} shards`, amount: totalShards, at: Date.now(), crit: true });
+  return s;
+}
+
+export function claimCorruptionMilestone(prev: GameState, milestoneId: string): GameState {
+  const m = CORRUPTION_INDEX_MILESTONES.find((x) => x.id === milestoneId);
+  if (!m) return prev;
+  const prevC = prev.eventData?.corruption;
+  if (!prevC || prevC.seen.length < m.goal || prevC.claimedMilestones.includes(m.id)) {
+    return prev;
+  }
+  const s = structuredClone(prev);
+  const c = normalizeEventData(s);
+  if (c.seen.length < m.goal || c.claimedMilestones.includes(m.id)) return prev;
+  c.claimedMilestones.push(m.id);
+  if (m.shards > 0) {
+    s.shards = (s.shards ?? 0) + m.shards;
+    bumpStat(s, "totalShardsEarned", m.shards);
+  }
+  if (m.prisms > 0) {
+    s.prisms = (s.prisms ?? 0) + m.prisms;
+    bumpStat(s, "totalPrismsEarned", m.prisms);
+  }
+  const parts = [m.shards ? `+${m.shards} shards` : "", m.prisms ? `+${m.prisms} Prisms` : ""].filter(Boolean).join(" & ");
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({ text: `◈ Milestone: ${m.label} · ${parts}`, amount: m.shards, at: Date.now(), crit: true });
+  return s;
+}
+
+export function corruptionPull(
+  prev: GameState,
+  count: 1 | 5,
+  nowMs = Date.now()
+): { state: GameState; pulls: StoredDroid[] } {
+  if (!isWeeklyEventActive("corruption", nowMs)) {
+    return { state: prev, pulls: [] };
+  }
+  const cost = count === 5 ? CORRUPTION_PULL_FIVE : CORRUPTION_PULL_COST;
+  if ((prev.shards ?? 0) < cost) {
+    return { state: prev, pulls: [] };
+  }
+  if (prev.storage.length + count > STORAGE_MAX) {
+    const s = structuredClone(prev);
+    s.feedback.push({ text: "Storage full. Build or scrap first.", amount: 0, at: Date.now() });
+    return { state: s, pulls: [] };
+  }
+  const s = structuredClone(prev);
+  s.shards = Math.max(0, (s.shards ?? 0) - cost);
+  const c = normalizeEventData(s);
+  const pulls: StoredDroid[] = [];
+
+  const exclusiveOdds: [Rarity, number][] = [
+    ["legendary", 0.10],
+    ["epic", 0.30],
+    ["rare", 1.0],
+  ];
+  const regularOdds: [Rarity, number][] = [
+    ["legendary", 0.03],
+    ["epic", 0.09],
+    ["rare", 0.18],
+    ["uncommon", 0.30],
+    ["common", 1.0],
+  ];
+
+  for (let i = 0; i < count; i += 1) {
+    const isExclusive = rand(s) < CORRUPTION_EXCLUSIVE_CHANCE;
+    let def;
+    if (isExclusive) {
+      const r = rand(s);
+      let acc = 0;
+      let rarity: Rarity = "rare";
+      for (const [rar, w] of exclusiveOdds) {
+        acc += w;
+        if (r <= acc) { rarity = rar; break; }
+      }
+      const pool = CORRUPTION_DROIDS.filter((d) => d.rarity === rarity);
+      def = pool[Math.floor(rand(s) * pool.length)] ?? CORRUPTION_DROIDS[0]!;
+    } else {
+      const r = rand(s);
+      let acc = 0;
+      let rarity: Rarity = "common";
+      for (const [rar, w] of regularOdds) {
+        acc += w;
+        if (r <= acc) { rarity = rar; break; }
+      }
+      const pool = ALL_DROIDS.filter((d) => d.rarity === rarity);
+      def = pool[Math.floor(rand(s) * pool.length)] ?? ALL_DROIDS[0]!;
+    }
+    const item: StoredDroid = {
+      id: `cp${s.serial++}`,
+      type: def.type,
+      variant: CORRUPTED_VARIANT,
+      rarity: def.rarity,
+      price: 0,
+      name: def.name,
+      boughtAt: nowMs,
+    };
+    s.storage.push(item);
+    pulls.push(item);
+  }
+
+  c.pulls += pulls.length;
+  bumpStat(s, "pulls", pulls.length);
+  if (pulls.length > 0) {
+    bumpQuest(s, "pull", pulls.length);
+    bumpWeeklyGoal(s, "pull", pulls.length);
+    addWeeklyEventPoints(s, pulls.length * EVENT_POINT_VALUES.corruptionPull, nowMs);
+  }
+  return { state: s, pulls };
+}
+
 
 export function superRebirthPreview(s: GameState) {
   const rebirth = s.rebirth ?? 0;
@@ -935,17 +1177,26 @@ function addDroid(
   boost?: string,
   rarity?: Rarity,
   rollMutation = false,
-  prismInactive = false
+  prismInactive = false,
+  corruptedBuildChanceOverride?: number
 ) {
   const named = name ? findByName(name) : undefined;
   const def = named ?? findDroidDef(type, variant);
-  const mutationChance = SHINY_MUTATION_CHANCE * getCurrentWeeklyEvent().modifiers.mutationMult;
+  const curEv = getCurrentWeeklyEvent();
+  const mutationChance = SHINY_MUTATION_CHANCE * curEv.modifiers.mutationMult;
   const mutated = rollMutation && rand(s) < mutationChance;
+  let finalVariant: Variant = variant;
+  let corruptedProc = false;
+  const cChance = corruptedBuildChanceOverride ?? curEv.modifiers.corruptedBuildChance;
+  if (rollMutation && !iconic && !prismInactive && finalVariant < 8 && cChance > 0 && rand(s) < cChance) {
+    finalVariant = CORRUPTED_VARIANT;
+    corruptedProc = true;
+  }
   const d: Droid = {
     id: `d${s.serial++}`,
     name: name ?? def?.name ?? "Frame",
     type,
-    variant,
+    variant: finalVariant,
     rarity: rarity ?? named?.rarity ?? def?.rarity ?? "common",
     condition: 100,
     duty: "floor",
@@ -956,7 +1207,15 @@ function addDroid(
     ...(prismInactive ? { prismInactive: true } : {}),
   };
   s.droids.push(d);
-  markSeen(s, type, d.name, variant);
+  if (d.variant === CORRUPTED_VARIANT) {
+    markCorruptionSeen(s, d.name);
+  } else {
+    markSeen(s, type, d.name, d.variant);
+  }
+  if (corruptedProc) {
+    if (!Array.isArray(s.feedback)) s.feedback = [];
+    s.feedback.push({ text: `◈ CORRUPTED! Void anomaly altered ${d.name}!`, amount: 0, at: Date.now(), crit: true });
+  }
   bumpStat(s, "droidsBuilt");
   noteHighestVariant(s, d.variant);
   if (rollMutation) {
@@ -1154,6 +1413,7 @@ export function droidBaseIncome(d: { name: string; type: TypeId; variant: number
   const rarity = d.rarity || named?.rarity || def?.rarity || "common";
   let out = (named ? named.output * variantIncome(d.variant) : def?.output ?? 2) * rarityIncome(rarity) * 0.22;
   if (named?.gachaOnly) out *= 1.75;
+  if (named?.corruptionOnly) out *= 1.5;
   if (d.boost === "credits") out *= 2;
   return out * shinyMult;
 }
@@ -1370,7 +1630,7 @@ export function offerPriceFor(
   return Math.max(minPrice, Math.min(maxPrice, rounded));
 }
 
-function addShopOffer(s: GameState) {
+function addShopOffer(s: GameState, nowMs = Date.now()) {
   const tutorial = s.tutorialDone === false;
   let rarity: Rarity = "common";
   if (!tutorial) {
@@ -1419,7 +1679,7 @@ function addShopOffer(s: GameState) {
   let variant: Variant = 1;
   if (!tutorial) {
     const activeBoost = s.variantBoost && s.variantBoost.left > 0 ? s.variantBoost.target : null;
-    const weeklyEv = getCurrentWeeklyEvent();
+    const weeklyEv = getCurrentWeeklyEvent(nowMs);
     if (activeBoost && activeBoost !== "prism" && rand(s) < VARIANT_BOOST_DIRECT_CHANCE) {
       variant = activeBoost;
     } else if (weeklyEv.modifiers.beltVariantBoost && rand(s) < weeklyEv.modifiers.beltVariantChance) {
@@ -1468,6 +1728,10 @@ function addShopOffer(s: GameState) {
   if (!tutorial && !forcedVariant && rand(s) < prismChance) {
     prismInactive = true;
     variant = 1;
+  }
+  const beltCorruptChance = getCurrentWeeklyEvent(nowMs).modifiers.corruptedBeltChance;
+  if (!tutorial && !forcedVariant && !prismInactive && beltCorruptChance > 0 && rand(s) < beltCorruptChance) {
+    variant = CORRUPTED_VARIANT;
   }
   // Price by the droid actually stocked (a rebirth-help droid can differ from the rolled rarity).
   const priced = prismInactive
@@ -1536,7 +1800,7 @@ function storageFull(s: GameState) {
   return true;
 }
 
-export function gachaPull(prev: GameState, count: 1 | 5): { state: GameState; pulls: StoredDroid[] } {
+export function gachaPull(prev: GameState, count: 1 | 5, nowMs = Date.now()): { state: GameState; pulls: StoredDroid[] } {
   const cost = count === 5 ? GACHA_FIVE : GACHA_COST;
   if (prev.credits < cost) return { state: prev, pulls: [] };
   if (prev.storage.length + count > STORAGE_MAX) {
@@ -1582,6 +1846,10 @@ export function gachaPull(prev: GameState, count: 1 | 5): { state: GameState; pu
       prismInactive = true;
       variant = 1;
     }
+    const corruptPullChance = getCurrentWeeklyEvent(nowMs).modifiers.corruptedPullChance;
+    if (!prismInactive && corruptPullChance > 0 && rand(s) < corruptPullChance) {
+      variant = CORRUPTED_VARIANT;
+    }
     const item: StoredDroid = {
       id: `g${s.serial++}`,
       type: def.type,
@@ -1596,7 +1864,7 @@ export function gachaPull(prev: GameState, count: 1 | 5): { state: GameState; pu
     pulls.push(item);
   }
   bumpStat(s, "pulls", pulls.length);
-  const evBonus = getCurrentWeeklyEvent().modifiers.pullShardBonus * pulls.length;
+  const evBonus = getCurrentWeeklyEvent(nowMs).modifiers.pullShardBonus * pulls.length;
   if (evBonus > 0) {
     s.shards = (s.shards ?? 0) + evBonus;
     bumpStat(s, "totalShardsEarned", evBonus);
@@ -1604,7 +1872,7 @@ export function gachaPull(prev: GameState, count: 1 | 5): { state: GameState; pu
   if (pulls.length > 0) {
     bumpQuest(s, "pull", pulls.length);
     bumpWeeklyGoal(s, "pull", pulls.length);
-    addWeeklyEventPoints(s, pulls.length * EVENT_POINT_VALUES.pull);
+    addWeeklyEventPoints(s, pulls.length * EVENT_POINT_VALUES.pull, nowMs);
   }
   return { state: s, pulls };
 }
@@ -2973,6 +3241,7 @@ export function reforge(prev: GameState): GameState {
   s.offlineEfficiencyLevel = offlineEfficiencyLevelOf(prev);
   if (prev.weeklyGoals) s.weeklyGoals = structuredClone(prev.weeklyGoals);
   if (prev.weeklyEvent) s.weeklyEvent = structuredClone(prev.weeklyEvent);
+  if (prev.eventData) s.eventData = structuredClone(prev.eventData);
   ensureMeta(s);
   s.stats = structuredClone(prev.stats ?? s.stats);
   s.stats!.rebirths = (s.stats!.rebirths ?? 0) + 1;
@@ -3037,6 +3306,7 @@ export function superRebirth(prev: GameState): GameState {
   s.offlineEfficiencyLevel = offlineEfficiencyLevelOf(prev);
   if (prev.weeklyGoals) s.weeklyGoals = structuredClone(prev.weeklyGoals);
   if (prev.weeklyEvent) s.weeklyEvent = structuredClone(prev.weeklyEvent);
+  if (prev.eventData) s.eventData = structuredClone(prev.eventData);
   ensureMeta(s);
   s.stats = structuredClone(prev.stats ?? s.stats);
   s.stats!.superIncome = [...(s.stats!.superIncome ?? []), Math.floor(prev.stats?.periodIncome ?? 0)];
@@ -3328,7 +3598,7 @@ export function applyOffline(prev: GameState, seconds: number, nowMs = Date.now(
     for (const b of s.builds) {
       b.left = Math.max(0, b.left - seg.seconds * buildSpeed);
       if (b.left <= 0) {
-        addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive);
+        addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, seg.event.modifiers.corruptedBuildChance);
         built++;
       }
     }
@@ -3337,7 +3607,7 @@ export function applyOffline(prev: GameState, seconds: number, nowMs = Date.now(
     for (const b of s.fusionBuilds) {
       b.left = Math.max(0, b.left - seg.seconds * fusionBuildSpeed);
       if (b.left <= 0) {
-        addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive);
+        addDroid(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, seg.event.modifiers.corruptedBuildChance);
         built++;
       }
     }
@@ -3757,12 +4027,12 @@ export function buyBackIconic(prev: GameState, name: string): GameState {
   return s;
 }
 
-export function rotateShop(prev: GameState, keep = 9): GameState {
+export function rotateShop(prev: GameState, keep = 9, nowMs = Date.now()): GameState {
   const s = structuredClone(prev);
   if (!s.shop.offers.length) return prev;
   s.shop.offers.shift();
-  addShopOffer(s);
-  while (s.shop.offers.length < keep) addShopOffer(s);
+  addShopOffer(s, nowMs);
+  while (s.shop.offers.length < keep) addShopOffer(s, nowMs);
   return s;
 }
 

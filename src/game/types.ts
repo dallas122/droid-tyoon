@@ -1,5 +1,5 @@
 export type TypeId = "battle" | "astro" | "building";
-export type Variant = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+export type Variant = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "iconic";
 export type VariantBoostTarget = 2 | 3 | 4 | 5 | 6 | 7 | "prism";
 export type VariantBoostEvent = {
@@ -147,6 +147,8 @@ export type GameState = {
   /** v1.2.0 Weekly goals and deterministic Weekly Events + Event Track. */
   weeklyGoals?: WeeklyGoalsState;
   weeklyEvent?: WeeklyEventState;
+  /** v1.3.0+ Per-event persistent state slices (Corruption, and future Expedition / Arena). */
+  eventData?: EventSlicesState;
 };
 
 export type MissionNotice = {
@@ -243,19 +245,30 @@ export type WeeklyGoalsState = {
   goals: WeeklyGoal[];
 };
 
-export type WeeklyEventId =
-  | "prism_harvest"
-  | "crystal_conveyor"
-  | "turbo_assembly"
-  | "alloy_anomaly"
-  | "shard_salvage"
-  | "mission_rush";
+export type WeeklyEventId = "corruption" | "expedition" | "arena";
+
+export type CorruptionEventState = {
+  /** Canonical droid names obtained in Corrupted (v11) form. Persists across weeks & rebirths. */
+  seen: string[];
+  /** Canonical droid names whose per-entry Corruption Index shard reward has been claimed. */
+  claimedEntries: string[];
+  /** Claimed Corruption Index milestone IDs (e.g. "c_5", "c_10", "c_25", "c_50", "c_all"). */
+  claimedMilestones: string[];
+  /** Lifetime Corruption Pulls performed. */
+  pulls: number;
+};
+
+/** Shared per-event persistent state container so Expedition (v1.4.0) and Arena (v1.5.0) slot in cleanly. */
+export type EventSlicesState = {
+  corruption?: CorruptionEventState;
+};
 
 export type PendingEventClaim = {
   weekIndex: number;
-  eventId: WeeklyEventId;
+  /** String so legacy v1.2.0 pending claims still hydrate & pay out cleanly. */
+  eventId: WeeklyEventId | string;
   eventName: string;
-  cosmeticId: string;
+  cosmeticId: string | null;
   tierIds: string[];
 };
 

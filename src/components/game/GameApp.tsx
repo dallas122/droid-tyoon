@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { TYPES, VARIANT_LABELS, findByName, findRecipe, nextRarity, ALL_DROIDS, ICONIC_DROIDS, FUSION_ONLY, FUSION_RECIPES, GACHA_DROIDS, variantIncome, rarityIncome, rarityBuildTime } from "@/game/catalog";
+import { TYPES, VARIANT_LABELS, findByName, findRecipe, nextRarity, ALL_DROIDS, ICONIC_DROIDS, FUSION_ONLY, FUSION_RECIPES, GACHA_DROIDS, CORRUPTION_DROIDS, CORRUPTION_INDEX_DROIDS, variantIncome, rarityIncome, rarityBuildTime } from "@/game/catalog";
 import {
   buyOffer, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
@@ -19,9 +19,12 @@ import {
   offlineEfficiencyLevelOf, offlineEarningsRate, buyOfflineEfficiency,
   DAILY_QUEST_ALL3_BONUS, LOGIN_CALENDAR_REWARDS, nextDailyCalendarState,
   claimWeeklyGoal, claimWeeklyEventTier, claimPendingWeeklyEventRewards, dismissPendingWeeklyEventRewards,
+  CORRUPTION_PULL_COST, CORRUPTION_PULL_FIVE, CORRUPTION_EXCLUSIVE_CHANCE, CORRUPTION_INDEX_MILESTONES,
+  isCorruptedVariant, corruptionEntryRewardFor, claimCorruptionIndexEntry, claimAllCorruptionIndexEntries, claimCorruptionMilestone, corruptionPull,
 } from "@/game/sim";
 import {
-  WEEKLY_EVENT_TIERS, WEEKLY_RESET_LABEL, getCurrentWeeklyEvent, getWeekRemainingSec,
+  WEEKLY_EVENT_TIERS, WEEKLY_RESET_LABEL, getCurrentWeeklyEvent, getWeekRemainingSec, isWeeklyEventActive,
+  type ActiveWeeklyEvent,
 } from "@/game/weeklyEvents";
 import {
   COSMETIC_SLOTS, PULLABLE_COSMETICS,
@@ -46,6 +49,7 @@ const VARIANT_COLORS: Record<number, string> = {
   8: "#fde68a",
   9: "#f472b6",
   10: "#a5f3fc",
+  11: "#f43f5e",
 };
 
 const VARIANT_GLOW: Record<number, string> = {
@@ -59,12 +63,14 @@ const VARIANT_GLOW: Record<number, string> = {
   8: "0 0 18px #fde68a, 0 0 26px rgba(255, 251, 235, 0.7)",
   9: "0 0 18px #f472b6, 0 0 26px rgba(192, 132, 252, 0.7)",
   10: "0 0 18px #a5f3fc, 0 0 28px rgba(244, 114, 182, 0.65)",
+  11: "0 0 18px #f43f5e, 0 0 28px rgba(168, 85, 247, 0.78)",
 };
 
 function prismCardClass(variant: number): string {
   if (variant === 8) return "prism-solar ";
   if (variant === 9) return "prism-nova ";
   if (variant === 10) return "prism-radiant ";
+  if (variant === 11) return "corrupted-card ";
   return "";
 }
 
@@ -573,7 +579,7 @@ export function GameApp() {
               {game.weeklyEvent.pendingClaim.tierIds.map((tid) => {
                 const t = WEEKLY_EVENT_TIERS.find((x) => x.id === tid);
                 if (!t) return null;
-                const cDef = t.cosmeticReward ? findCosmetic(game.weeklyEvent!.pendingClaim!.cosmeticId) : null;
+                const cDef = t.cosmeticReward && game.weeklyEvent!.pendingClaim!.cosmeticId ? findCosmetic(game.weeklyEvent!.pendingClaim!.cosmeticId) : null;
                 const label = t.cosmeticReward
                   ? `Exclusive: ${cDef?.name ?? "Event Cosmetic"}`
                   : [t.shards ? `${t.shards} shards` : "", t.prisms ? `${t.prisms} Prisms` : ""].filter(Boolean).join(" + ");
@@ -1170,6 +1176,7 @@ function CosmeticsModal({ game, onClose }: { game: GameState; onClose: () => voi
 function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: () => void }) {
   const [confirmIconic, setConfirmIconic] = useState(false);
   const [confirmCosmetic, setConfirmCosmetic] = useState(false);
+  const [confirmCorruption, setConfirmCorruption] = useState<1 | 5 | null>(null);
   const [results, setResults] = useState<StoredDroid[]>([]);
   const [reel, setReel] = useState<StoredDroid[]>([]);
   const [spinning, setSpinning] = useState(false);
@@ -1189,7 +1196,7 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
     window.setTimeout(() => startReel(pulls[0], 0), 40);
   };
   const startReel = (hit: StoredDroid, index = 0) => {
-    const pool = hit.iconic ? ICONIC_DROIDS : hit.id.startsWith("b") ? ALL_DROIDS : GACHA_DROIDS;
+    const pool = hit.iconic ? ICONIC_DROIDS : hit.id.startsWith("cp") ? [...CORRUPTION_DROIDS, ...ALL_DROIDS] : hit.id.startsWith("b") ? ALL_DROIDS : GACHA_DROIDS;
     const cards: StoredDroid[] = [];
     for (let i = 0; i < 28; i++) {
       const def = pool[Math.floor(Math.random() * pool.length)] ?? hit;
@@ -1234,6 +1241,11 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
     const { state, pulls } = iconicPull(getGame());
     finish(pulls, state);
   };
+  const pullCorruption = (count: 1 | 5) => {
+    const { state, pulls } = corruptionPull(getGame(), count);
+    finish(pulls, state);
+  };
+  const corruptionActive = isWeeklyEventActive("corruption");
   const ownedIconics = ownedIconicCount(game);
   const current = results[shown];
   return (
@@ -1248,6 +1260,44 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
         <button type="button" disabled={game.credits < GACHA_FIVE || game.storage.length > 95} className="rounded-full bg-steel py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={() => pull(5)}>
           Pull 5 · {compact(GACHA_FIVE)}
         </button>
+      </Card>
+      <Card title="Corruption Pull">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold" style={{ color: "#f43f5e" }}>◈ Event-Only Pull</span>
+          <span className={"rounded-full px-2 py-0.5 text-[10px] font-bold " + (corruptionActive ? "bg-rose-500/25 text-rose-300 border border-rose-500/60" : "bg-raised text-mute")}>
+            {corruptionActive ? "Active Now" : "Corruption Week Only"}
+          </span>
+        </div>
+        <p className="text-xs text-mute">
+          Guaranteed <span className="font-semibold text-rose-300">Corrupted</span> droids (9th variant). {Math.round(CORRUPTION_EXCLUSIVE_CHANCE * 100)}% chance for one of {CORRUPTION_DROIDS.length} pull-only Corrupted droids (Rare 60% · Epic 30% · Legendary 10%), 65% for a Corrupted catalog droid.
+        </p>
+        <p className="text-[11px] text-faint">
+          Exclusives: {CORRUPTION_DROIDS.map((d) => d.name).join(" · ")}
+        </p>
+        {corruptionActive ? (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={game.shards < CORRUPTION_PULL_COST || game.storage.length >= 100}
+              className="flex-1 rounded-full bg-rose-500 py-3 text-sm font-bold text-ink disabled:opacity-40"
+              onClick={() => setConfirmCorruption(1)}
+            >
+              Pull 1 · {CORRUPTION_PULL_COST} Shards
+            </button>
+            <button
+              type="button"
+              disabled={game.shards < CORRUPTION_PULL_FIVE || game.storage.length > 95}
+              className="flex-1 rounded-full bg-gradient-to-r from-rose-500 to-purple-500 py-3 text-sm font-bold text-ink disabled:opacity-40"
+              onClick={() => setConfirmCorruption(5)}
+            >
+              Pull 5 · {CORRUPTION_PULL_FIVE} Shards
+            </button>
+          </div>
+        ) : (
+          <p className="rounded-md bg-raised/80 px-3 py-2 text-xs text-mute">
+            Corruption Pull unlocks during Corruption week. Previously obtained Corrupted droids and your Corruption Index stay permanently.
+          </p>
+        )}
       </Card>
       <Card title="Iconic pull">
         <p className="text-xs text-mute">Spend shards for a random iconic you do not own. One of each. {ownedIconics}/{ICONIC_DROIDS.length} owned.</p>
@@ -1353,6 +1403,32 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
               {!spinning && (
                 <button type="button" className="flex-1 rounded-full bg-brass py-3 font-bold text-ink" onClick={() => setResults([])}>Close</button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+    {confirmCorruption !== null && (
+        <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/70 p-6" role="dialog" aria-modal="true" aria-label="Confirm corruption pull">
+          <div className="w-full max-w-sm rounded-xl bg-panel p-6 text-center">
+            <p className="text-lg font-semibold" style={{ color: "#f43f5e" }}>
+              Spend {confirmCorruption === 5 ? CORRUPTION_PULL_FIVE : CORRUPTION_PULL_COST} shards on {confirmCorruption}× Corruption Pull?
+            </p>
+            <p className="mt-2 text-sm text-mute">
+              Drops {confirmCorruption} guaranteed Corrupted droid{confirmCorruption === 5 ? "s" : ""} (35% pull-only exclusives, 65% Corrupted catalog). You have {game.shards} shards.
+            </p>
+            <div className="mt-5 flex gap-2">
+              <button type="button" className="flex-1 rounded-full bg-raised py-3 text-sm font-semibold" onClick={() => setConfirmCorruption(null)}>Cancel</button>
+              <button
+                type="button"
+                className="flex-1 rounded-full bg-rose-500 py-3 text-sm font-bold text-ink"
+                onClick={() => {
+                  const count = confirmCorruption;
+                  setConfirmCorruption(null);
+                  pullCorruption(count);
+                }}
+              >
+                Pull
+              </button>
             </div>
           </div>
         </div>
@@ -2364,7 +2440,7 @@ function Build({ game }: { game: GameState }) {
                   <BuildArms active pct={pct} name={b.name} station={i + 1} tap={tapPulse} />
                   <div className="px-1.5 py-1">
                     <div className="mb-1 flex items-center justify-between gap-1 text-[10px]">
-                      <span className="truncate font-medium">{b.prismInactive ? "◇ " : ""}{b.name}</span>
+                      <span className="truncate font-medium">{b.prismInactive ? "◇ " : isCorruptedVariant(b.variant) ? "◈ " : ""}{b.name}</span>
                       <span className="shrink-0 text-brass">{formatTime(b.left)}</span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-raised">
@@ -2442,9 +2518,9 @@ function Build({ game }: { game: GameState }) {
             const speed = (1 + (game.rebirth ?? 0) * 0.25) * buildTickSpeed(game);
             const eta = Math.floor(raw / speed);
             return (
-            <div key={item.id} className={`droid-card relative mb-1 flex items-center gap-2 rounded-sm bg-raised px-2 py-2 text-sm ${item.prismInactive ? "prism-inactive border border-slate-300/70 " : ""}${isRebirthNeeded(game, item.name, item.variant) ? "ring-2 ring-brass" : ""}`}>
+            <div key={item.id} className={`droid-card relative mb-1 flex items-center gap-2 rounded-sm bg-raised px-2 py-2 text-sm ${item.prismInactive ? "prism-inactive border border-slate-300/70 " : isCorruptedVariant(item.variant) ? "corrupted-card border border-rose-500/80 " : ""}${isRebirthNeeded(game, item.name, item.variant) ? "ring-2 ring-brass" : ""}`}>
               <img src={droidPhoto(item.name, item.type, item.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover bg-ink" />
-              <span className="min-w-0 flex-1 truncate">{item.name ?? item.type}{item.prismInactive && <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-ink">◇ Inactive Prism</span>}{isRebirthNeeded(game, item.name, item.variant) && <span className="ml-1 rounded-full bg-brass px-1.5 py-0.5 text-[9px] font-bold text-ink">Rebirth</span>}<br /><span className="text-xs text-mute">{item.prismInactive ? <span className="text-slate-200">Inactive Prism</span> : <VariantTag v={item.variant} />} · {formatTime(eta)}</span></span>
+              <span className="min-w-0 flex-1 truncate">{item.name ?? item.type}{item.prismInactive && <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-ink">◇ Inactive Prism</span>}{!item.prismInactive && isCorruptedVariant(item.variant) && <span className="ml-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold text-ink">◈ Corrupted</span>}{isRebirthNeeded(game, item.name, item.variant) && <span className="ml-1 rounded-full bg-brass px-1.5 py-0.5 text-[9px] font-bold text-ink">Rebirth</span>}<br /><span className="text-xs text-mute">{item.prismInactive ? <span className="text-slate-200">Inactive Prism</span> : <VariantTag v={item.variant} />} · {formatTime(eta)}</span></span>
               <button className="shrink-0 rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink disabled:opacity-40" disabled={game.droids.filter((d) => d.type === item.type).length >= 20} onClick={() => { playSfx("build"); commit(startBuild(getGame(), item.id, 0)); }}>Build</button>
               <button className="shrink-0 rounded-sm bg-raised px-3 py-2 text-sm font-medium" onClick={() => commit(queueBuild(getGame(), item.id))}>Queue</button>
               {!item.iconic && <button className="shrink-0 rounded-sm bg-rust px-3 py-2 text-sm font-medium text-paper" onClick={() => setAskScrap(item)}>Scrap</button>}
@@ -2684,6 +2760,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                 >
                   {isMutated && <span className="absolute left-1 top-1 rounded-full bg-steel px-1.5 py-0.5 text-[9px] font-bold text-ink">✦ Mutated</span>}
                   {!isMutated && isInactivePrism && <span className="absolute left-1 top-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-ink">◇ Prism</span>}
+                  {!isMutated && !isInactivePrism && isCorruptedVariant(d.variant) && <span className="absolute left-1 top-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold text-ink">◈ Void</span>}
                   {isRebirthNeeded(game, d.name, d.variant) && <span className="absolute right-1 top-1 rounded-full bg-brass px-1.5 py-0.5 text-[9px] font-bold text-ink">Rebirth</span>}
                   <img src={droidPhoto(d.name, d.type, d.rarity)} alt="" className="mx-auto h-10 w-10 rounded-sm object-cover bg-ink" />
                   <span className="truncate font-medium leading-tight">{d.name}</span>
@@ -3352,7 +3429,7 @@ function Fuse({ game }: { game: GameState }) {
 }
 
 const Index = React.memo(function Index({ game }: { game: GameState; active: boolean }) {
-  const [page, setPage] = useState<"index" | "achievements">("index");
+  const [page, setPage] = useState<"index" | "corruption" | "achievements">("index");
   const regular = [...ALL_DROIDS, ...FUSION_ONLY];
   const rarityOrder = ["common", "uncommon", "rare", "epic", "legendary"];
   const grouped = rarityOrder.map((rarity) => ({
@@ -3370,10 +3447,12 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
   };
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex gap-2">
-        <button className={`flex-1 rounded-full py-2 text-sm font-semibold ${page === "index" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => setPage("index")}>Index</button>
-        <button className={`flex-1 rounded-full py-2 text-sm font-semibold ${page === "achievements" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => setPage("achievements")}>Achievements</button>
+      <div className="flex gap-1.5">
+        <button className={`flex-1 rounded-full py-2 text-xs font-semibold ${page === "index" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => setPage("index")}>Index</button>
+        <button className={`flex-1 rounded-full py-2 text-xs font-semibold ${page === "corruption" ? "bg-rose-500 text-ink" : "bg-raised text-mute"}`} onClick={() => setPage("corruption")}>◈ Corruption</button>
+        <button className={`flex-1 rounded-full py-2 text-xs font-semibold ${page === "achievements" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => setPage("achievements")}>Goals</button>
       </div>
+      {page === "corruption" && <CorruptionIndexPanel game={game} />}
       {page === "achievements" && (
         <>
         <NextGoalsCard game={game} />
@@ -3866,6 +3945,197 @@ function DailyRewardCard({ game }: { game: GameState }) {
   );
 }
 
+
+/** Shared per-event UI panel slot so Corruption (v1.3.0), Expedition (v1.4.0), and Arena (v1.5.0) plug into WeeklyEventCard cleanly. */
+function WeeklyEventPanelSlot({ game, ev }: { game: GameState; ev: ActiveWeeklyEvent }) {
+  if (!ev.implemented) {
+    return (
+      <div className="rounded-md border border-line/70 bg-raised/70 px-3 py-2 text-xs text-mute">
+        <span className="font-semibold text-paper">{ev.name}</span> mechanics arrive in <span className="font-semibold text-steel">{ev.comingInVersion ?? "a future update"}</span>. Track points &amp; shard/Prism tier rewards are live now.
+      </div>
+    );
+  }
+  if (ev.panelKind === "corruption") {
+    const c = game.eventData?.corruption;
+    const seenCount = c?.seen.length ?? 0;
+    const unclaimedEntries = (c?.seen ?? []).filter((n) => !(c?.claimedEntries ?? []).includes(n)).length;
+    const unclaimedMilestones = CORRUPTION_INDEX_MILESTONES.filter(
+      (m) => seenCount >= m.goal && !(c?.claimedMilestones ?? []).includes(m.id)
+    ).length;
+    return (
+      <div className="rounded-md border border-rose-500/50 bg-rose-950/30 px-3 py-2 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-semibold text-rose-300">◈ Corruption Status</span>
+          <span className="tabular-nums text-mute">{seenCount}/{CORRUPTION_INDEX_DROIDS.length} Corrupted</span>
+        </div>
+        <p className="mt-1 text-[11px] text-paper/85">
+          8% Belt · 8% Capsule · 5% Build Corrupted odds · Event-only <span className="font-semibold text-rose-300">Corruption Pull</span> open in the Pull tab.
+        </p>
+        {(unclaimedEntries > 0 || unclaimedMilestones > 0) && (
+          <p className="mt-1 text-[11px] font-semibold text-brass">
+            Unclaimed in Corruption Index: {unclaimedEntries > 0 ? `${unclaimedEntries} entr${unclaimedEntries === 1 ? "y" : "ies"}` : ""}{unclaimedEntries > 0 && unclaimedMilestones > 0 ? " · " : ""}{unclaimedMilestones > 0 ? `${unclaimedMilestones} milestone${unclaimedMilestones === 1 ? "" : "s"}` : ""}
+          </p>
+        )}
+      </div>
+    );
+  }
+  return null;
+}
+
+function CorruptionIndexPanel({ game }: { game: GameState }) {
+  const c = game.eventData?.corruption;
+  const seenSet = new Set(c?.seen ?? []);
+  const claimedSet = new Set(c?.claimedEntries ?? []);
+  const claimedMilestones = new Set(c?.claimedMilestones ?? []);
+  const totalCount = CORRUPTION_INDEX_DROIDS.length;
+  const seenCount = seenSet.size;
+  const unclaimedNames = Array.from(seenSet).filter((n) => !claimedSet.has(n));
+  const unclaimedShards = unclaimedNames.reduce((sum, n) => sum + corruptionEntryRewardFor(n), 0);
+  const active = isWeeklyEventActive("corruption");
+  const rarityOrder: Exclude<Rarity, "iconic">[] = ["common", "uncommon", "rare", "epic", "legendary"];
+  const catalogDroids = [...ALL_DROIDS, ...FUSION_ONLY];
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Card title="Corruption Index">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-mute">
+            Discovered <span className="font-semibold text-paper tabular-nums">{seenCount}/{totalCount}</span> Corrupted droids · Persists permanently
+          </p>
+          <span className={"shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold " + (active ? "bg-rose-500/25 text-rose-300 border border-rose-500/60" : "bg-raised text-mute")}>
+            {active ? "Event Active" : "Inactive"}
+          </span>
+        </div>
+        {unclaimedNames.length > 0 && (
+          <button
+            type="button"
+            className="mt-1 w-full rounded-full bg-rose-500 py-2 text-xs font-bold text-ink"
+            onClick={() => { playSfx("ui"); commit(claimAllCorruptionIndexEntries(getGame())); }}
+          >
+            Claim All {unclaimedNames.length} Entries · +{unclaimedShards} Shards
+          </button>
+        )}
+      </Card>
+
+      <Card title="Corruption Milestones">
+        <div className="flex flex-col gap-1.5">
+          {CORRUPTION_INDEX_MILESTONES.map((m) => {
+            const done = claimedMilestones.has(m.id);
+            const ready = !done && seenCount >= m.goal;
+            const pct = Math.min(100, Math.round((seenCount / m.goal) * 100));
+            const rewardText = [m.shards ? `+${m.shards} shards` : "", m.prisms ? `+${m.prisms} Prisms` : ""].filter(Boolean).join(" & ");
+            return (
+              <div key={m.id} className={"rounded-md px-2.5 py-2 text-xs " + (ready ? "bg-rose-500/15 ring-1 ring-rose-500/70" : "bg-raised/70")}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-semibold text-paper">{m.label}</span>
+                    <span className="ml-1.5 text-mute">{rewardText}</span>
+                  </div>
+                  {done ? (
+                    <span className="shrink-0 font-semibold text-brass">✓ Claimed</span>
+                  ) : ready ? (
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-full bg-rose-500 px-3 py-1 text-[11px] font-bold text-ink"
+                      onClick={() => { playSfx("ui"); commit(claimCorruptionMilestone(getGame(), m.id)); }}
+                    >
+                      Claim
+                    </button>
+                  ) : (
+                    <span className="shrink-0 tabular-nums text-mute">{Math.min(seenCount, m.goal)}/{m.goal}</span>
+                  )}
+                </div>
+                {!done && !ready && (
+                  <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink">
+                    <div className="h-full bg-rose-500" style={{ width: `${pct}%` }} />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+
+      <Card title="Pull-Only Corrupted Droids">
+        <p className="text-xs text-mute">Exclusive to the Corruption Pull during Corruption week.</p>
+        <div className="grid grid-cols-2 gap-2">
+          {CORRUPTION_DROIDS.map((d) => {
+            const unlocked = seenSet.has(d.name);
+            const claimed = claimedSet.has(d.name);
+            const reward = corruptionEntryRewardFor(d.name);
+            return (
+              <div
+                key={d.name}
+                className={"flex flex-col gap-1 rounded-md border p-2 text-xs " + (unlocked ? "corrupted-card border-rose-500/80" : "border-line/60 bg-raised/50 opacity-70")}
+              >
+                <div className="flex items-center gap-2">
+                  <img
+                    src={droidPhoto(d.name, d.type, d.rarity)}
+                    alt=""
+                    className={"h-8 w-8 shrink-0 rounded-sm object-cover " + (unlocked ? "" : "brightness-0 opacity-40")}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-paper">{unlocked ? d.name : "???"}</p>
+                    <p className="text-[10px] capitalize text-mute">{d.rarity} · {TYPES[d.type].name}</p>
+                  </div>
+                </div>
+                {unlocked && !claimed ? (
+                  <button
+                    type="button"
+                    className="mt-0.5 rounded-full bg-rose-500 py-1 text-[10px] font-bold text-ink"
+                    onClick={() => { playSfx("ui"); commit(claimCorruptionIndexEntry(getGame(), d.name)); }}
+                  >
+                    Claim +{reward} Shards
+                  </button>
+                ) : (
+                  <span className="text-[10px] text-mute">{claimed ? "✓ Claimed" : `Reward: +${reward} shards`}</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+
+      {rarityOrder.map((rar) => {
+        const list = catalogDroids.filter((d) => d.rarity === rar);
+        const foundInRar = list.filter((d) => seenSet.has(d.name)).length;
+        return (
+          <Card key={rar} title={`${rar.charAt(0).toUpperCase() + rar.slice(1)} Corrupted (${foundInRar}/${list.length})`}>
+            <div className="grid grid-cols-2 gap-1.5">
+              {list.map((d) => {
+                const unlocked = seenSet.has(d.name);
+                const claimed = claimedSet.has(d.name);
+                const reward = corruptionEntryRewardFor(d.name);
+                return (
+                  <div
+                    key={d.name}
+                    className={"flex items-center justify-between gap-1.5 rounded-md border px-2 py-1.5 text-[11px] " + (unlocked ? "border-rose-500/60 bg-rose-950/35" : "border-line/50 bg-raised/40 opacity-65")}
+                  >
+                    <span className="min-w-0 truncate font-medium text-paper">
+                      {unlocked ? "◈ " : "○ "}{unlocked ? d.name : "???"}
+                    </span>
+                    {unlocked && !claimed ? (
+                      <button
+                        type="button"
+                        className="shrink-0 rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-ink"
+                        onClick={() => { playSfx("ui"); commit(claimCorruptionIndexEntry(getGame(), d.name)); }}
+                      >
+                        +{reward}
+                      </button>
+                    ) : (
+                      <span className="shrink-0 text-[10px] text-mute">{claimed ? "✓" : `+${reward}`}</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
 function WeeklyEventCard({ game, compactHeader = false }: { game: GameState; compactHeader?: boolean }) {
   const ev = getCurrentWeeklyEvent();
   const rem = getWeekRemainingSec();
@@ -3886,13 +4156,16 @@ function WeeklyEventCard({ game, compactHeader = false }: { game: GameState; com
           Points: <span className="font-semibold text-paper tabular-nums">{points}</span> · Earn by building, missions, fusions, pulls, upgrades &amp; taps · Resets {WEEKLY_RESET_LABEL}
         </p>
       </div>
+      <WeeklyEventPanelSlot game={game} ev={ev} />
       <div className="flex flex-col gap-1.5">
         {WEEKLY_EVENT_TIERS.map((t) => {
           const isClaimed = claimed.includes(t.id);
           const ready = points >= t.goal && !isClaimed;
           const pct = Math.min(100, Math.round((points / t.goal) * 100));
           const rewardLabel = t.cosmeticReward
-            ? `Exclusive: ${cosmeticDef?.name ?? "Event Cosmetic"}`
+            ? (cosmeticDef
+                ? `Exclusive: ${cosmeticDef.name}`
+                : `${t.fallbackShards ?? 15} shards + ${t.fallbackPrisms ?? 3} Prisms`)
             : [t.shards ? `${t.shards} shards` : "", t.prisms ? `${t.prisms} Prisms` : ""].filter(Boolean).join(" + ");
           return (
             <div key={t.id} className={"rounded-md px-2.5 py-2 text-xs " + (ready ? "bg-brass/15 ring-1 ring-brass/70" : "bg-raised/70")}>
