@@ -1,7 +1,7 @@
 {
   "name": "droid-tycoon",
   "productName": "Droid Tycoon",
-  "version": "1.0.77",
+  "version": "1.1.0",
   "description": "Droid Tycoon, an offline game for desktop and phone.",
   "private": true,
   "type": "module",
@@ -20,7 +20,8 @@
     "android:run": "vite build && cap sync android && cap run android",
     "ios:sync": "vite build && cap sync ios",
     "ios:open": "cap open ios",
-    "icons": "capacitor-assets generate --iconBackgroundColor \"#0a0a0b\" --splashBackgroundColor \"#0a0a0b\""
+    "icons": "capacitor-assets generate --iconBackgroundColor \"#0a0a0b\" --splashBackgroundColor \"#0a0a0b\"",
+    "test": "node --import ./tests/loader.mjs --test tests/*.test.ts"
   },
   "dependencies": {
     "@capacitor/core": "^8.0.0",

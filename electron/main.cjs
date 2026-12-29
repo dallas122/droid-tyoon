@@ -125,19 +125,38 @@ function saveFiles() {
   return [path.join(app.getPath("userData"), "droid-tycoon-save.json")];
 }
 
+function isParseableSave(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return false;
+  try {
+    const parsed = JSON.parse(raw);
+    return !!(parsed && typeof parsed === "object" && !Array.isArray(parsed) && (parsed.version === 5 || typeof parsed.credits === "number"));
+  } catch {
+    return false;
+  }
+}
+
 let latestSave = null;
-let gotSave = false;
 
 function writeSave(data) {
   if (!data) return;
   const next = String(data);
-  let incoming = null;
-  try { incoming = JSON.parse(next); } catch { return; }
+  if (!isParseableSave(next)) return;
+  const incoming = JSON.parse(next);
   latestSave = next;
-  gotSave = true;
   for (const file of saveFiles()) {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
+      // Copy existing valid save to .bak before overwriting.
+      if (fs.existsSync(file)) {
+        try {
+          const prev = fs.readFileSync(file, "utf8");
+          if (isParseableSave(prev)) {
+            fs.writeFileSync(file + ".bak", prev);
+          }
+        } catch (bakErr) {
+          console.error("[save] .bak copy failed", file, bakErr);
+        }
+      }
       fs.writeFileSync(file, next);
       console.log("[save] wrote", incoming.credits, "credits", incoming.droids?.length || 0, "droids to", file);
     } catch (err) {
@@ -146,34 +165,72 @@ function writeSave(data) {
   }
 }
 
+function writeBackup(data) {
+  if (!data) return;
+  const next = String(data);
+  if (!isParseableSave(next)) return;
+  for (const file of saveFiles()) {
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file + ".bak", next);
+    } catch (err) {
+      console.error("[save] backup write failed", file, err);
+    }
+  }
+}
+
 function readSave() {
   let best = null;
   let bestWall = -1;
+  let fallbackCorrupt = null;
   for (const file of saveFiles()) {
     try {
       if (!fs.existsSync(file)) continue;
       const raw = fs.readFileSync(file, "utf8");
-      const parsed = JSON.parse(raw);
-      const wall = parsed.lastWall || 0;
-      if (wall >= bestWall) {
-        best = raw;
-        bestWall = wall;
+      if (!raw || !raw.trim()) continue;
+      try {
+        const parsed = JSON.parse(raw);
+        const wall = parsed.lastWall || 0;
+        if (wall >= bestWall) {
+          best = raw;
+          bestWall = wall;
+        }
+        console.log("[save] found", file, "credits", parsed.credits, "droids", parsed.droids?.length || 0);
+      } catch (parseErr) {
+        console.error("[save] corrupted save file", file, parseErr);
+        fallbackCorrupt = raw;
       }
-      console.log("[save] found", file, "credits", parsed.credits, "droids", parsed.droids?.length || 0);
     } catch (err) {
       console.error("[save] read failed", file, err);
     }
   }
-  return best;
+  // Return corrupted raw string if no valid save was found so bootGame enters recovery mode instead of overwriting.
+  return best || fallbackCorrupt;
+}
+
+function readBackup() {
+  for (const file of saveFiles()) {
+    const bak = file + ".bak";
+    try {
+      if (!fs.existsSync(bak)) continue;
+      const raw = fs.readFileSync(bak, "utf8");
+      if (isParseableSave(raw)) return raw;
+    } catch (err) {
+      console.error("[save] backup read failed", bak, err);
+    }
+  }
+  return null;
 }
 
 ipcMain.handle("load-save", () => readSave());
-ipcMain.handle("save-path", () => saveFiles()[1]);
+ipcMain.handle("load-backup", () => readBackup());
+ipcMain.handle("save-path", () => saveFiles()[0]);
 ipcMain.on("save-now", (_event, data) => writeSave(data));
+ipcMain.on("save-backup", (_event, data) => writeBackup(data));
 
 app.on("before-quit", () => {
   writeSave(latestSave);
-  try { session.defaultSession.flushStorageData(); } catch {}
+  try { session.defaultSession.flushStorageData(); } catch { /* ignore flush error on quit */ }
 });
 
 app.on("window-all-closed", () => {

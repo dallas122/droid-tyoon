@@ -1,15 +1,263 @@
-import { applyOffline, createGame, freeStuckDroids, repairIds, step, restoreAchievements, normalizeStats, refreshShopAfterAway, migrateUpgradePity, restoreIconicFlags, normalizeOverdrive, normalizeCosmetics } from "./sim";
+import {
+  applyOffline,
+  createGame,
+  freeStuckDroids,
+  repairIds,
+  step,
+  restoreAchievements,
+  normalizeStats,
+  refreshShopAfterAway,
+  migrateUpgradePity,
+  restoreIconicFlags,
+  normalizeOverdrive,
+  normalizeCosmetics,
+} from "./sim";
 import { registerPlugin } from "@capacitor/core";
 import type { GameState } from "./types";
 
 const KEY = "droid-tycoon";
+const KEY_BAK = "droid-tycoon-bak";
+const FILE = "droid-save.json";
+const FILE_BAK = "droid-save.bak.json";
+const DB_NAME = "droid-tycoon";
+const DB_VERSION = 2;
+const ROTATING_SLOTS = ["slot-0", "slot-1", "slot-2"] as const;
+const DAILY_SLOT = "daily";
+const BACKUP_INTERVAL_MS = 5 * 60 * 1000;
+export const SAVE_CODE_PREFIX = "DT1:";
+
+export interface SaveSummary {
+  credits: number;
+  droids: number;
+  rebirth: number;
+  archive: number;
+  lastWall: number;
+}
+
+export interface BackupEntry {
+  id: string;
+  label: string;
+  kind: "auto" | "daily" | "manual" | "phone" | "electron";
+  savedAt: number;
+  day?: string;
+  summary: SaveSummary;
+  raw: string;
+}
+
+export interface RecoveryState {
+  active: boolean;
+  reason: string;
+  rawCandidates: string[];
+  backups: BackupEntry[];
+}
+
+interface ElectronSaveBridge {
+  load: () => Promise<string | null>;
+  save: (data: string) => void;
+  path?: () => Promise<string | undefined>;
+  loadBackup?: () => Promise<string | null>;
+  saveBackup?: (data: string) => void;
+}
+
 let state: GameState = createGame(1);
 const listeners = new Set<() => void>();
 let lastDisk = 0;
+let saveStatus = "starting";
+let lastSavedAt = 0;
+let lastBackupAt = 0;
+let booted = false;
+let recovery: RecoveryState | null = null;
+let lifecycleAttached = false;
+
+function getElectronBridge(): ElectronSaveBridge | undefined {
+  if (typeof window === "undefined") return undefined;
+  return (window as Window & { droidSave?: ElectronSaveBridge }).droidSave;
+}
+
+function todayKey(now = Date.now()): string {
+  const d = new Date(now);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function summarizeSave(game: GameState): SaveSummary {
+  return {
+    credits: Number.isFinite(game.credits) ? game.credits : 0,
+    droids: Array.isArray(game.droids) ? game.droids.length : 0,
+    rebirth: Number.isFinite(game.rebirth) ? game.rebirth : 0,
+    archive: Number.isFinite(game.archive) ? game.archive : 0,
+    lastWall: Number.isFinite(game.lastWall) ? game.lastWall : 0,
+  };
+}
+
+/**
+ * Single shared hydration path for boot load, import, and backup restore.
+ * Returns null if the data is not a valid Droid Tycoon save.
+ */
+export function hydrateSave(parsed: unknown): GameState | null {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const raw = parsed as Partial<GameState>;
+  const hasVersion = raw.version === 5;
+  const hasCredits = typeof raw.credits === "number" && Number.isFinite(raw.credits);
+  if (!hasVersion && !hasCredits) return null;
+
+  try {
+    const loaded = structuredClone(raw) as Partial<GameState>;
+    loaded.version = 5;
+    if (typeof loaded.credits !== "number" || !Number.isFinite(loaded.credits)) loaded.credits = 0;
+    if (typeof loaded.shards !== "number" || !Number.isFinite(loaded.shards)) loaded.shards = 0;
+    if (typeof loaded.rebirth !== "number" || !Number.isFinite(loaded.rebirth)) loaded.rebirth = 0;
+    if (typeof loaded.archive !== "number" || !Number.isFinite(loaded.archive)) loaded.archive = 0;
+    if (typeof loaded.maxDroids !== "number" || !Number.isFinite(loaded.maxDroids)) loaded.maxDroids = 10;
+    if (typeof loaded.offlineCap !== "number" || !Number.isFinite(loaded.offlineCap) || loaded.offlineCap <= 0) {
+      loaded.offlineCap = 21600;
+    }
+    if (typeof loaded.seed !== "number" || !Number.isFinite(loaded.seed)) loaded.seed = 1;
+    if (typeof loaded.rng !== "number" || !Number.isFinite(loaded.rng)) loaded.rng = loaded.seed || 1;
+    if (typeof loaded.serial !== "number" || !Number.isFinite(loaded.serial)) loaded.serial = 1;
+    if (typeof loaded.lastWall !== "number" || !Number.isFinite(loaded.lastWall)) loaded.lastWall = Date.now();
+    if (typeof loaded.company !== "string" || !loaded.company) loaded.company = "Droid Works";
+
+    if (!Array.isArray(loaded.storage)) loaded.storage = [];
+    if (!Array.isArray(loaded.builds)) loaded.builds = [];
+    if (!Array.isArray(loaded.fusionBuilds)) loaded.fusionBuilds = [];
+    if (!Array.isArray(loaded.droids)) loaded.droids = [];
+    if (!loaded.shop || typeof loaded.shop !== "object") {
+      loaded.shop = { offers: [], nextRefresh: 4, iconic: null, iconicUntil: 0 };
+    }
+    if (!Array.isArray(loaded.shop.offers)) loaded.shop.offers = [];
+    if (typeof loaded.shop.nextRefresh !== "number" || !Number.isFinite(loaded.shop.nextRefresh)) {
+      loaded.shop.nextRefresh = 4;
+    }
+    if (loaded.shop.iconic === undefined) loaded.shop.iconic = null;
+    if (typeof loaded.shop.iconicUntil !== "number" || !Number.isFinite(loaded.shop.iconicUntil)) {
+      loaded.shop.iconicUntil = 0;
+    }
+    if (!loaded.seen || typeof loaded.seen !== "object") loaded.seen = {};
+    if (!Array.isArray(loaded.feedback)) loaded.feedback = [];
+    if (!Array.isArray(loaded.jobs)) loaded.jobs = [];
+    if (!Array.isArray(loaded.minigames)) loaded.minigames = [];
+    if (!Array.isArray(loaded.goals)) loaded.goals = [];
+    if (!Array.isArray(loaded.boughtOffers)) loaded.boughtOffers = [];
+    if (typeof loaded.tapLevel !== "number" || !Number.isFinite(loaded.tapLevel)) loaded.tapLevel = 0;
+    if (!loaded.upgrades || typeof loaded.upgrades !== "object") {
+      loaded.upgrades = { tap: 0, money: 0, shop: 0, slots: 3, fusionSlots: 1 };
+    }
+    if (loaded.upgrades.fusionSlots === undefined) loaded.upgrades.fusionSlots = 1;
+    if (!loaded.daily || typeof loaded.daily !== "object") {
+      loaded.daily = { day: "", done: false, streak: 0, cycle: 0, nextAt: 0 };
+    }
+    if (loaded.daily.cycle === undefined) loaded.daily.cycle = 0;
+    if (loaded.daily.nextAt === undefined) loaded.daily.nextAt = 0;
+    if (loaded.notifiedRebirth === undefined) loaded.notifiedRebirth = false;
+    if (loaded.notifiedIconic === undefined) loaded.notifiedIconic = false;
+    if (typeof loaded.chips !== "number" || !Number.isFinite(loaded.chips)) loaded.chips = 0;
+    if (typeof loaded.prisms !== "number" || !Number.isFinite(loaded.prisms)) loaded.prisms = 0;
+    if (loaded.multiTap === undefined) loaded.multiTap = false;
+    if (loaded.autoTapUntil === undefined) loaded.autoTapUntil = 0;
+    if (loaded.autoTapReady === undefined) loaded.autoTapReady = 0;
+    if (loaded.gachaPity === undefined) loaded.gachaPity = 0;
+    if (loaded.upgradePity === undefined || !Number.isFinite(loaded.upgradePity)) loaded.upgradePity = 0;
+
+    let hydrated = loaded as GameState;
+    migrateUpgradePity(hydrated);
+    restoreIconicFlags(hydrated);
+    normalizeOverdrive(hydrated);
+    normalizeCosmetics(hydrated);
+    if (!Array.isArray(hydrated.missionNotices)) hydrated.missionNotices = [];
+    if (!hydrated.stats || typeof hydrated.stats !== "object") {
+      hydrated.stats = {
+        lifetimeCredits: 0,
+        periodIncome: 0,
+        superIncome: [],
+        rebirths: hydrated.rebirth ?? 0,
+        fusions: 0,
+        missions: 0,
+      };
+    }
+    normalizeStats(hydrated);
+    if (!Array.isArray(hydrated.achievements)) hydrated.achievements = [];
+    if (!Array.isArray(hydrated.claimedAchievements)) hydrated.claimedAchievements = [];
+    if (!Array.isArray(hydrated.buildQueue)) hydrated.buildQueue = [];
+    if (!Array.isArray(hydrated.missionQueue)) hydrated.missionQueue = [];
+    if (!Array.isArray(hydrated.ownedIconics)) hydrated.ownedIconics = [];
+    if (hydrated.prismTier === undefined) hydrated.prismTier = 0;
+    if (hydrated.companion === undefined) hydrated.companion = null;
+    if (!Array.isArray(hydrated.rebirthNeed)) hydrated.rebirthNeed = [];
+    if (hydrated.combo === undefined) hydrated.combo = 0;
+    if (hydrated.comboTimer === undefined) hydrated.comboTimer = 0;
+
+    hydrated = repairIds(hydrated);
+    hydrated = freeStuckDroids(hydrated);
+    restoreAchievements(hydrated);
+    return hydrated;
+  } catch {
+    return null;
+  }
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    const slice = bytes.subarray(i, i + chunk);
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+/** Encode a GameState into a copyable DT1: base64 save code. */
+export function encodeSaveCode(game: GameState): string {
+  const json = JSON.stringify(game);
+  const bytes = new TextEncoder().encode(json);
+  return SAVE_CODE_PREFIX + bytesToBase64(bytes);
+}
+
+/**
+ * Decode either a DT1: save code or raw JSON text and validate through hydrateSave.
+ * Returns null for any invalid or non-save input.
+ */
+export function decodeSaveInput(input: string): GameState | null {
+  if (typeof input !== "string") return null;
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  try {
+    let jsonText = trimmed;
+    if (trimmed.startsWith(SAVE_CODE_PREFIX)) {
+      const b64 = trimmed.slice(SAVE_CODE_PREFIX.length).replace(/\s+/g, "");
+      if (!b64) return null;
+      const bytes = base64ToBytes(b64);
+      jsonText = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    }
+    const parsed: unknown = JSON.parse(jsonText);
+    return hydrateSave(parsed);
+  } catch {
+    return null;
+  }
+}
+
 function openDb(): Promise<IDBDatabase> {
+  if (typeof indexedDB === "undefined") {
+    return Promise.reject(new Error("IndexedDB unavailable"));
+  }
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("droid-tycoon", 1);
-    req.onupgradeneeded = () => req.result.createObjectStore("save");
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("save")) db.createObjectStore("save");
+      if (!db.objectStoreNames.contains("backups")) db.createObjectStore("backups");
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
@@ -30,15 +278,60 @@ async function idbLoad(): Promise<string | null> {
 }
 
 function idbSave(data: string) {
-  openDb().then((db) => {
-    const tx = db.transaction("save", "readwrite");
-    tx.objectStore("save").put(data, "game");
-  }).catch(() => {});
+  openDb()
+    .then((db) => {
+      const tx = db.transaction("save", "readwrite");
+      tx.objectStore("save").put(data, "game");
+    })
+    .catch(() => {
+      /* ignore IndexedDB write failure */
+    });
 }
 
-const FILE = "droid-save.json";
-let saveStatus = "starting";
-let booted = false;
+async function idbReadAllBackups(): Promise<BackupEntry[]> {
+  try {
+    const db = await openDb();
+    if (!db.objectStoreNames.contains("backups")) return [];
+    return await new Promise((resolve) => {
+      const tx = db.transaction("backups", "readonly");
+      const store = tx.objectStore("backups");
+      const keys = [...ROTATING_SLOTS, DAILY_SLOT];
+      const found: BackupEntry[] = [];
+      let pending = keys.length;
+      if (pending === 0) return resolve([]);
+      for (const key of keys) {
+        const req = store.get(key);
+        req.onsuccess = () => {
+          const val = req.result as BackupEntry | undefined;
+          if (val && typeof val.raw === "string") found.push(val);
+          pending -= 1;
+          if (pending === 0) resolve(found);
+        };
+        req.onerror = () => {
+          pending -= 1;
+          if (pending === 0) resolve(found);
+        };
+      }
+    });
+  } catch {
+    return [];
+  }
+}
+
+async function idbPutBackup(slotKey: string, entry: BackupEntry): Promise<boolean> {
+  try {
+    const db = await openDb();
+    if (!db.objectStoreNames.contains("backups")) return false;
+    return await new Promise((resolve) => {
+      const tx = db.transaction("backups", "readwrite");
+      tx.objectStore("backups").put(entry, slotKey);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch {
+    return false;
+  }
+}
 
 const Preferences = registerPlugin<{
   get: (o: { key: string }) => Promise<{ value: string | null }>;
@@ -56,11 +349,31 @@ async function phoneLoad(): Promise<string | null> {
   try {
     const file = await Filesystem.readFile({ path: FILE, directory: "DATA" });
     if (typeof file.data === "string" && file.data) return file.data;
-  } catch {}
+  } catch {
+    /* ignore missing or non-native Filesystem */
+  }
   try {
     const got = await Preferences.get({ key: KEY });
     if (got.value) return got.value;
-  } catch {}
+  } catch {
+    /* ignore missing or non-native Preferences */
+  }
+  return null;
+}
+
+async function phoneLoadBackup(): Promise<string | null> {
+  try {
+    const file = await Filesystem.readFile({ path: FILE_BAK, directory: "DATA" });
+    if (typeof file.data === "string" && file.data) return file.data;
+  } catch {
+    /* ignore missing phone backup file */
+  }
+  try {
+    const got = await Preferences.get({ key: KEY_BAK });
+    if (got.value) return got.value;
+  } catch {
+    /* ignore missing phone backup preference */
+  }
   return null;
 }
 
@@ -69,22 +382,224 @@ async function phoneSave(data: string) {
   try {
     await Filesystem.writeFile({ path: FILE, data, directory: "DATA", recursive: true });
     ok = true;
-  } catch {}
+  } catch {
+    /* ignore non-native Filesystem */
+  }
   try {
     await Preferences.set({ key: KEY, value: data });
     ok = true;
-  } catch {}
-  saveStatus = ok ? "saved" : "save failed";
+  } catch {
+    /* ignore non-native Preferences */
+  }
+  if (ok) {
+    saveStatus = "saved";
+    lastSavedAt = Date.now();
+  }
+  return ok;
+}
+
+async function phoneSaveBackup(data: string): Promise<boolean> {
+  let ok = false;
+  try {
+    await Filesystem.writeFile({ path: FILE_BAK, data, directory: "DATA", recursive: true });
+    ok = true;
+  } catch {
+    /* ignore non-native Filesystem */
+  }
+  try {
+    await Preferences.set({ key: KEY_BAK, value: data });
+    ok = true;
+  } catch {
+    /* ignore non-native Preferences */
+  }
   return ok;
 }
 
 async function phoneClear() {
-  try { await Filesystem.deleteFile({ path: FILE, directory: "DATA" }); } catch {}
-  try { await Preferences.remove({ key: KEY }); } catch {}
+  try {
+    await Filesystem.deleteFile({ path: FILE, directory: "DATA" });
+  } catch {
+    /* ignore delete error */
+  }
+  try {
+    await Preferences.remove({ key: KEY });
+  } catch {
+    /* ignore remove error */
+  }
 }
 
 export function getSaveStatus() {
   return saveStatus;
+}
+
+export function getSaveInfo() {
+  return {
+    status: saveStatus,
+    lastSavedAt,
+    lastBackupAt,
+  };
+}
+
+export function getRecoveryState(): RecoveryState | null {
+  return recovery;
+}
+
+export function isRecoveryMode(): boolean {
+  return recovery !== null && recovery.active;
+}
+
+function validateBackupRaw(raw: string): GameState | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return hydrateSave(parsed);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Write rolling backups (3 rotating slots every 5 min + 1 daily slot) in IndexedDB,
+ * plus phone/Electron backup copies when available.
+ * Only stores strings that parse and pass hydrateSave.
+ */
+export async function maybeWriteRollingBackup(
+  raw: string,
+  options?: { force?: boolean; kind?: "auto" | "manual"; now?: number },
+): Promise<boolean> {
+  const hydrated = validateBackupRaw(raw);
+  if (!hydrated) return false;
+
+  const now = options?.now ?? Date.now();
+  const force = options?.force === true;
+  const kind = options?.kind ?? "auto";
+  const summary = summarizeSave(hydrated);
+  const day = todayKey(now);
+
+  const existing = await idbReadAllBackups();
+  const byId = new Map<string, BackupEntry>(existing.map((e) => [e.id, e]));
+
+  let wrote = false;
+
+  // 1. Daily snapshot (once per calendar day)
+  const existingDaily = byId.get(DAILY_SLOT);
+  if (!existingDaily || existingDaily.day !== day) {
+    const dailyEntry: BackupEntry = {
+      id: DAILY_SLOT,
+      label: "Daily backup",
+      kind: "daily",
+      savedAt: now,
+      day,
+      summary,
+      raw,
+    };
+    if (await idbPutBackup(DAILY_SLOT, dailyEntry)) wrote = true;
+  }
+
+  // 2. Rotating slots (3 slots, at most every 5 minutes unless forced)
+  const rotatingEntries = ROTATING_SLOTS.map((slot) => ({ slot, entry: byId.get(slot) }));
+  const newestRotatingAt = rotatingEntries.reduce((max, x) => Math.max(max, x.entry?.savedAt ?? 0), 0);
+
+  if (force || now - newestRotatingAt >= BACKUP_INTERVAL_MS) {
+    // Pick first empty slot, otherwise oldest slot
+    let target = rotatingEntries.find((x) => !x.entry)?.slot;
+    if (!target) {
+      rotatingEntries.sort((a, b) => (a.entry?.savedAt ?? 0) - (b.entry?.savedAt ?? 0));
+      target = rotatingEntries[0]!.slot;
+    }
+    const slotNum = ROTATING_SLOTS.indexOf(target) + 1;
+    const entry: BackupEntry = {
+      id: target,
+      label: kind === "manual" ? `Pre-change backup #${slotNum}` : `Auto backup #${slotNum}`,
+      kind,
+      savedAt: now,
+      summary,
+      raw,
+    };
+    if (await idbPutBackup(target, entry)) wrote = true;
+    if (await phoneSaveBackup(raw)) wrote = true;
+    const saver = getElectronBridge();
+    if (saver?.saveBackup) {
+      try {
+        saver.saveBackup(raw);
+        wrote = true;
+      } catch {
+        /* ignore electron backup write failure */
+      }
+    }
+  }
+
+  if (wrote) lastBackupAt = now;
+  return wrote;
+}
+
+/** Immediately back up the current in-memory state (used before import or restore). */
+export async function createBackupNow(): Promise<boolean> {
+  const snapshot: GameState = { ...state, lastWall: Date.now() };
+  const raw = JSON.stringify(snapshot);
+  return maybeWriteRollingBackup(raw, { force: true, kind: "manual" });
+}
+
+/** List all valid backups from IndexedDB, phone storage, and Electron .bak, newest first. */
+export async function listBackups(): Promise<BackupEntry[]> {
+  const valid: BackupEntry[] = [];
+
+  const idbEntries = await idbReadAllBackups();
+  for (const entry of idbEntries) {
+    const hydrated = validateBackupRaw(entry.raw);
+    if (!hydrated) continue;
+    valid.push({
+      ...entry,
+      summary: summarizeSave(hydrated),
+    });
+  }
+
+  const saver = getElectronBridge();
+  if (saver?.loadBackup) {
+    try {
+      const electronRaw = await saver.loadBackup();
+      if (electronRaw) {
+        const hydrated = validateBackupRaw(electronRaw);
+        if (hydrated) {
+          valid.push({
+            id: "electron-bak",
+            label: "Desktop .bak backup",
+            kind: "electron",
+            savedAt: hydrated.lastWall || Date.now(),
+            summary: summarizeSave(hydrated),
+            raw: electronRaw,
+          });
+        }
+      }
+    } catch {
+      /* ignore electron backup read error */
+    }
+  } else {
+    const phoneRaw = await phoneLoadBackup();
+    if (phoneRaw) {
+      const hydrated = validateBackupRaw(phoneRaw);
+      if (hydrated) {
+        const dup = valid.some(
+          (v) =>
+            Math.abs(v.summary.lastWall - hydrated.lastWall) < 2000 &&
+            v.summary.credits === hydrated.credits &&
+            v.summary.droids === hydrated.droids.length,
+        );
+        if (!dup) {
+          valid.push({
+            id: "phone-bak",
+            label: "Device backup",
+            kind: "phone",
+            savedAt: hydrated.lastWall || Date.now(),
+            summary: summarizeSave(hydrated),
+            raw: phoneRaw,
+          });
+        }
+      }
+    }
+  }
+
+  valid.sort((a, b) => b.savedAt - a.savedAt);
+  return valid;
 }
 
 let lastLocal = 0;
@@ -92,10 +607,16 @@ let localPending = false;
 let localTimer: number | null = null;
 
 function writeLocal(data: string) {
-  try { localStorage.setItem(KEY, data); saveStatus = "saved"; } catch { saveStatus = "save failed"; }
+  try {
+    localStorage.setItem(KEY, data);
+    saveStatus = "saved";
+    lastSavedAt = Date.now();
+  } catch {
+    saveStatus = "save failed";
+  }
   lastLocal = Date.now();
   localPending = false;
-  if (localTimer !== null) {
+  if (localTimer !== null && typeof window !== "undefined") {
     window.clearTimeout(localTimer);
     localTimer = null;
   }
@@ -105,9 +626,16 @@ function persist(force = false) {
   if (!booted) return "";
   state.lastWall = Date.now();
   const data = JSON.stringify(state);
-  const saver = (window as Window & { droidSave?: { save: (data: string) => void } }).droidSave;
+  const saver = getElectronBridge();
   if (saver) {
-    try { saver.save(data); saveStatus = "saved"; } catch { saveStatus = "save failed"; }
+    try {
+      saver.save(data);
+      saveStatus = "saved";
+      lastSavedAt = Date.now();
+    } catch {
+      saveStatus = "save failed";
+    }
+    void maybeWriteRollingBackup(data);
     return data;
   }
   // localStorage writes are synchronous and stall rapid tapping if done on every
@@ -118,7 +646,7 @@ function persist(force = false) {
     writeLocal(data);
   } else {
     localPending = true;
-    if (localTimer === null) {
+    if (localTimer === null && typeof window !== "undefined") {
       localTimer = window.setTimeout(() => {
         localTimer = null;
         if (localPending) persist(true);
@@ -130,6 +658,7 @@ function persist(force = false) {
     lastDisk = now;
     idbSave(data);
     void phoneSave(data);
+    void maybeWriteRollingBackup(data);
   }
   return data;
 }
@@ -138,19 +667,22 @@ if (typeof window !== "undefined") {
   (window as Window & { __flushDroidSave?: () => string }).__flushDroidSave = () => persist(true);
 }
 
-function freshest(candidates: (string | null)[]) {
-  let best: string | null = null;
+function pickBestHydrated(candidates: string[]): GameState | null {
+  let best: GameState | null = null;
   let bestWall = -1;
   for (const raw of candidates) {
-    if (!raw) continue;
     try {
-      const parsed = JSON.parse(raw) as { lastWall?: number };
-      const wall = parsed.lastWall || 0;
+      const parsed: unknown = JSON.parse(raw);
+      const hydrated = hydrateSave(parsed);
+      if (!hydrated) continue;
+      const wall = hydrated.lastWall || 0;
       if (wall >= bestWall) {
-        best = raw;
+        best = hydrated;
         bestWall = wall;
       }
-    } catch {}
+    } catch {
+      /* ignore unparseable candidate */
+    }
   }
   return best;
 }
@@ -160,110 +692,88 @@ export function subscribe(fn: () => void) {
   return () => listeners.delete(fn);
 }
 
+function notify() {
+  listeners.forEach((fn) => fn());
+}
+
 export function getGame() {
   return state;
 }
 
 export function commit(next: GameState) {
   state = next;
-  listeners.forEach((fn) => fn());
+  notify();
   persist();
 }
 
-export async function bootGame() {
-  const saver = (window as Window & { droidSave?: { load: () => Promise<string | null> } }).droidSave;
-  let raw: string | null = null;
-  if (saver) {
-    const injected = await new Promise<string | null>((resolve) => {
-      const started = Date.now();
-      const check = () => {
-        const value = (window as Window & { __incomingSave?: string }).__incomingSave;
-        if (value) return resolve(value);
-        if (Date.now() - started > 1200) return resolve(null);
-        setTimeout(check, 50);
-      };
-      check();
-    });
-    raw = injected || await saver.load().catch(() => null);
-  } else {
-    const phoneSave = await phoneLoad();
-    const dbSave = await idbLoad();
-    let localSave: string | null = null;
-    try { localSave = localStorage.getItem(KEY); } catch {}
-    raw = freshest([phoneSave, dbSave, localSave]);
-    console.log("[save] phone", !!phoneSave, "db", !!dbSave, "local", !!localSave);
+/** Back up the current game, then replace state with a hydrated imported save. */
+export async function importHydratedSave(next: GameState): Promise<GameState | null> {
+  const hydrated = hydrateSave(next);
+  if (!hydrated) return null;
+  if (booted) {
+    await createBackupNow();
   }
-  try {
-    if (raw) {
-      const loaded = JSON.parse(raw) as Partial<GameState>;
-      if (loaded && (loaded.version === 5 || loaded.credits !== undefined)) {
-        if (!loaded.storage) loaded.storage = [];
-        if (!loaded.builds) loaded.builds = [];
-        if (!loaded.fusionBuilds) loaded.fusionBuilds = [];
-        if (!loaded.droids) loaded.droids = [];
-        if (!loaded.shop) loaded.shop = { offers: [], nextRefresh: 4, iconic: null, iconicUntil: 0 };
-        if (!loaded.shop.offers) loaded.shop.offers = [];
-        if (!loaded.seen) loaded.seen = {};
-        if (!loaded.feedback) loaded.feedback = [];
-        if (!loaded.jobs) loaded.jobs = [];
-        if (!loaded.minigames) loaded.minigames = [];
-        if (!loaded.goals) loaded.goals = [];
-        if (loaded.tapLevel === undefined) loaded.tapLevel = 0;
-        if (!loaded.upgrades) loaded.upgrades = { tap: 0, money: 0, shop: 0, slots: 3, fusionSlots: 1 };
-        if (loaded.upgrades.fusionSlots === undefined) loaded.upgrades.fusionSlots = 1;
-        if (!loaded.daily) loaded.daily = { day: "", done: false, streak: 0, cycle: 0, nextAt: 0 };
-        if (loaded.daily.cycle === undefined) loaded.daily.cycle = 0;
-        if (loaded.daily.nextAt === undefined) loaded.daily.nextAt = 0;
-        if (loaded.notifiedRebirth === undefined) loaded.notifiedRebirth = false;
-        if (loaded.notifiedIconic === undefined) loaded.notifiedIconic = false;
-        if (loaded.chips === undefined) loaded.chips = 0;
-        if (loaded.prisms === undefined || !Number.isFinite(loaded.prisms)) loaded.prisms = 0;
-        if (loaded.multiTap === undefined) loaded.multiTap = false;
-        if (loaded.autoTapUntil === undefined) loaded.autoTapUntil = 0;
-        if (loaded.autoTapReady === undefined) loaded.autoTapReady = 0;
-        if (loaded.gachaPity === undefined) loaded.gachaPity = 0;
-        if (loaded.upgradePity === undefined || !Number.isFinite(loaded.upgradePity)) loaded.upgradePity = 0;
-        migrateUpgradePity(loaded as GameState);
-        restoreIconicFlags(loaded as GameState);
-        normalizeOverdrive(loaded as GameState);
-        normalizeCosmetics(loaded as GameState);
-        if (!Array.isArray(loaded.missionNotices)) loaded.missionNotices = [];
-        if (!loaded.stats) loaded.stats = { lifetimeCredits: 0, periodIncome: 0, superIncome: [], rebirths: loaded.rebirth ?? 0, fusions: 0, missions: 0 };
-        normalizeStats(loaded as GameState);
-        if (!loaded.achievements) loaded.achievements = [];
-        if (!loaded.claimedAchievements) loaded.claimedAchievements = [];
-        if (!loaded.buildQueue) loaded.buildQueue = [];
-        if (!loaded.missionQueue) loaded.missionQueue = [];
-        if (!loaded.ownedIconics) loaded.ownedIconics = [];
-        if (loaded.prismTier === undefined) loaded.prismTier = 0;
-        if (loaded.companion === undefined) loaded.companion = null;
-        if (!loaded.feedback) loaded.feedback = [];
-        if (!loaded.rebirthNeed) loaded.rebirthNeed = [];
-        if (loaded.combo === undefined) loaded.combo = 0;
-        if (loaded.comboTimer === undefined) loaded.comboTimer = 0;
-        const away = Math.max(0, (Date.now() - (loaded.lastWall || Date.now())) / 1000);
-        try {
-          state = applyOffline(loaded as GameState, away);
-        } catch {
-          state = loaded as GameState;
-        }
-        console.log("[save] loaded", state.credits, "credits", state.droids?.length, "droids");
-        state = repairIds(state);
-        state = freeStuckDroids(state);
-        // Drop the previous session's rebirth-shop ping and advance the belt for the time away.
-        state = refreshShopAfterAway(state, away);
-        restoreAchievements(state);
-      }
-    } else {
-      console.log("[save] no save string reached the page");
-    }
-  } catch (err) {
-    console.error("[save] load failed", err);
-  }
-  listeners.forEach((fn) => fn());
-  (window as Window & { __saveReady?: boolean }).__saveReady = true;
+  state = hydrated;
+  recovery = null;
   booted = true;
+  if (typeof window !== "undefined") {
+    (window as Window & { __saveReady?: boolean }).__saveReady = true;
+  }
   persist(true);
+  notify();
+  return state;
+}
+
+/** Back up the current game (if booted), then restore a backup entry by id. */
+export async function restoreBackup(id: string): Promise<GameState | null> {
+  const backups = await listBackups();
+  const entry = backups.find((b) => b.id === id);
+  if (!entry) return null;
+  const hydrated = validateBackupRaw(entry.raw);
+  if (!hydrated) return null;
+  if (booted) {
+    await createBackupNow();
+  }
+  state = hydrated;
+  recovery = null;
+  booted = true;
+  if (typeof window !== "undefined") {
+    (window as Window & { __saveReady?: boolean }).__saveReady = true;
+  }
+  persist(true);
+  notify();
+  return state;
+}
+
+/** Recovery action: import a save code or raw JSON string and resume autosave. */
+export async function recoverFromImport(input: string): Promise<GameState | null> {
+  const hydrated = decodeSaveInput(input);
+  if (!hydrated) return null;
+  state = hydrated;
+  recovery = null;
+  booted = true;
+  if (typeof window !== "undefined") {
+    (window as Window & { __saveReady?: boolean }).__saveReady = true;
+  }
+  persist(true);
+  notify();
+  return state;
+}
+
+/** Recovery action: start a brand-new game after user confirmation and resume autosave. */
+export function recoverStartNew(): GameState {
+  recovery = null;
+  booted = true;
+  if (typeof window !== "undefined") {
+    (window as Window & { __saveReady?: boolean }).__saveReady = true;
+  }
+  hardReset();
+  return state;
+}
+
+function attachLifecycleListeners() {
+  if (lifecycleAttached || typeof window === "undefined" || typeof document === "undefined") return;
+  lifecycleAttached = true;
   window.addEventListener("pagehide", () => persist(true));
   window.addEventListener("beforeunload", () => persist(true));
   document.addEventListener("visibilitychange", () => {
@@ -277,6 +787,83 @@ export async function bootGame() {
   window.addEventListener("pageshow", () => catchUpAfterBackground());
 }
 
+export async function bootGame() {
+  const saver = getElectronBridge();
+  const candidates: (string | null)[] = [];
+  if (saver) {
+    const injected = await new Promise<string | null>((resolve) => {
+      const started = Date.now();
+      const check = () => {
+        const value = (window as Window & { __incomingSave?: string }).__incomingSave;
+        if (value) return resolve(value);
+        if (Date.now() - started > 1200) return resolve(null);
+        setTimeout(check, 50);
+      };
+      check();
+    });
+    const loaded = await saver.load().catch(() => null);
+    candidates.push(injected, loaded);
+  } else {
+    const phoneSave = await phoneLoad();
+    const dbSave = await idbLoad();
+    let localSave: string | null = null;
+    try {
+      if (typeof localStorage !== "undefined") localSave = localStorage.getItem(KEY);
+    } catch {
+      /* ignore localStorage read failure */
+    }
+    candidates.push(phoneSave, dbSave, localSave);
+    console.log("[save] phone", !!phoneSave, "db", !!dbSave, "local", !!localSave);
+  }
+
+  const existing = candidates.filter((c): c is string => typeof c === "string" && c.trim().length > 0);
+
+  if (existing.length > 0) {
+    const hydrated = pickBestHydrated(existing);
+    if (!hydrated) {
+      // Never overwrite an existing corrupted save. Surface recovery mode with any valid backups.
+      const backups = await listBackups();
+      booted = false;
+      saveStatus = "load failed";
+      recovery = {
+        active: true,
+        reason: "Your saved game could not be read. Your existing save data has not been overwritten.",
+        rawCandidates: existing,
+        backups,
+      };
+      console.error("[save] load failed: existing save data could not be hydrated; entering recovery mode");
+      notify();
+      attachLifecycleListeners();
+      return;
+    }
+
+    const away = Math.max(0, (Date.now() - (hydrated.lastWall || Date.now())) / 1000);
+    try {
+      state = applyOffline(hydrated, away);
+    } catch {
+      state = hydrated;
+    }
+    console.log("[save] loaded", state.credits, "credits", state.droids?.length, "droids");
+    state = repairIds(state);
+    state = freeStuckDroids(state);
+    // Drop the previous session's rebirth-shop ping and advance the belt for the time away.
+    state = refreshShopAfterAway(state, away);
+    restoreAchievements(state);
+  } else {
+    console.log("[save] no save string reached the page");
+    state = createGame(1);
+  }
+
+  recovery = null;
+  notify();
+  if (typeof window !== "undefined") {
+    (window as Window & { __saveReady?: boolean }).__saveReady = true;
+  }
+  booted = true;
+  persist(true);
+  attachLifecycleListeners();
+}
+
 let hiddenAt = 0;
 
 /**
@@ -287,7 +874,7 @@ let hiddenAt = 0;
  * schedule. Apply the away time the same way a fresh launch does.
  */
 export function catchUpAfterBackground() {
-  if (!booted || document.hidden) return;
+  if (!booted || (typeof document !== "undefined" && document.hidden)) return;
   const since = Math.max(hiddenAt, state.lastWall || 0);
   hiddenAt = 0;
   if (!since) return;
@@ -300,7 +887,7 @@ export function catchUpAfterBackground() {
     // unless the launch path would have shown one; keep whatever was pending.
     if (away <= 60) next.offlineEarned = before ?? 0;
     state = freeStuckDroids(next);
-    listeners.forEach((fn) => fn());
+    notify();
     persist(true);
   } catch (err) {
     console.error("[save] resume catch-up failed", err);
@@ -310,7 +897,9 @@ export function catchUpAfterBackground() {
 export function startLoop() {
   let last = performance.now();
   let lastPaint = 0;
+  let running = true;
   const tick = (now: number) => {
+    if (!running) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     try {
@@ -321,18 +910,26 @@ export function startLoop() {
         // re-renders when the snapshot changes identity, so publish a shallow
         // copy; otherwise timed UI (mission results, timers) waits for the next tap.
         state = { ...state };
-        listeners.forEach((fn) => fn());
+        notify();
         persist();
       }
-    } catch (e) { console.error(e); }
+    } catch (e) {
+      console.error(e);
+    }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
-  return () => {};
+  return () => {
+    running = false;
+  };
 }
 
 export function hardReset() {
-  try { localStorage.removeItem(KEY); } catch {}
+  try {
+    if (typeof localStorage !== "undefined") localStorage.removeItem(KEY);
+  } catch {
+    /* ignore localStorage remove error */
+  }
   void phoneClear();
   try {
     state = createGame(Math.floor(Math.random() * 1e9) || Date.now());
@@ -341,5 +938,22 @@ export function hardReset() {
     state = createGame(1);
   }
   persist(true);
-  listeners.forEach((fn) => fn());
+  notify();
+}
+
+/** Internal test helper to reset module state between Node test cases. */
+export function __resetStoreForTests() {
+  state = createGame(1);
+  booted = false;
+  recovery = null;
+  saveStatus = "starting";
+  lastSavedAt = 0;
+  lastBackupAt = 0;
+  lastDisk = 0;
+  lastLocal = 0;
+  localPending = false;
+  if (localTimer !== null && typeof window !== "undefined") {
+    window.clearTimeout(localTimer);
+    localTimer = null;
+  }
 }

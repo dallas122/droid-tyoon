@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { TYPES, VARIANT_LABELS, findDroidDef, findByName, findRecipe, nextRarity, ALL_DROIDS, ICONIC_DROIDS, FUSION_ONLY, FUSION_RECIPES, GACHA_DROIDS, variantIncome, rarityIncome, rarityBuildTime } from "@/game/catalog";
+import { TYPES, VARIANT_LABELS, findByName, findRecipe, nextRarity, ALL_DROIDS, ICONIC_DROIDS, FUSION_ONLY, FUSION_RECIPES, GACHA_DROIDS, variantIncome, rarityIncome, rarityBuildTime } from "@/game/catalog";
 import {
   buyOffer, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, UPGRADE_PITY_LIMIT, dismissMissionNotice, chipCost, chipRange, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, superRebirthPreview, SUPER_REBIRTH_CREDITS, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus, ownsIconic, ownedIconicCount, OVERDRIVE_TAPS, OVERDRIVE_SECONDS, overdriveActive,
-  droidBaseIncome, INSTANT_FINISH_SHARDS, MISSION_PAYOUT_MULT, MISSION_CHIP_MULT, missionShardChance,
-  PRISM_TIERS, INACTIVE_PRISM_INCOME, PRISM_ROLL_COST, PRISM_ROLL_ODDS, PRISM_PACK_SHARDS, PRISM_PACK_AMOUNT, rollPrismVariant,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, dismissMissionNotice, chipCost, chipRange, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, superRebirthPreview, SUPER_REBIRTH_CREDITS, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus, ownsIconic, ownedIconicCount, OVERDRIVE_TAPS, OVERDRIVE_SECONDS, overdriveActive,
+  INSTANT_FINISH_SHARDS, MISSION_PAYOUT_MULT, MISSION_CHIP_MULT, missionShardChance,
+  INACTIVE_PRISM_INCOME, PRISM_ROLL_COST, PRISM_ROLL_ODDS, PRISM_PACK_SHARDS, PRISM_PACK_AMOUNT, rollPrismVariant,
   VARIANT_BOOST_TARGETS, VARIANT_BOOST_COSTS, VARIANT_BOOST_DURATION, variantBoostName, buyVariantBoost, droidIndexProgress,
   tapLevelCost, tapLevelBulkCost, tapLevelMaxCount, droidUpgradePity,
   floorSynergies, markPatchNotesSeen, buildTickSpeed, MONEY_UPGRADE_STEP, REBIRTH_MULT_BASE, SUPER_REBIRTH_MULT_BASE,
@@ -22,11 +22,11 @@ import {
   type CosmeticDef,
 } from "@/game/cosmetics";
 import { PATCH_NOTES, CURRENT_VERSION } from "@/game/patchNotes";
-import { commit, getGame, hardReset, subscribe } from "@/game/store";
+import { commit, getGame, getSaveInfo, hardReset, subscribe, encodeSaveCode, decodeSaveInput, summarizeSave, importHydratedSave, listBackups, restoreBackup, type BackupEntry, type SaveSummary } from "@/game/store";
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
 import { createRebirthBanner, rebirthBannerPing, rebirthBannerDismiss, REBIRTH_BANNER_MS, type RebirthBannerState } from "@/game/rebirthBanner";
 import { unlockAudio, playSfx, getAudioSettings, setSfxVolume, setMusicVolume } from "@/game/sound";
-import type { GameState, TypeId, Rarity, StoredDroid, Variant, Droid, VariantBoostEvent, CosmeticSlot, CosmeticRarity } from "@/game/types";
+import type { GameState, TypeId, Rarity, StoredDroid, Droid, VariantBoostEvent, CosmeticSlot, CosmeticRarity } from "@/game/types";
 
 const VARIANT_COLORS: Record<number, string> = {
   1: "#6b7280",
@@ -129,7 +129,7 @@ function battleBody(seed: number, metal: string, accent: string, eye: string, he
   `;
 }
 
-function astroBody(seed: number, metal: string, accent: string, eye: string, head: number) {
+function astroBody(seed: number, metal: string, accent: string, eye: string, _head: number) {
   const dome = 16 + (seed % 8);
   return `
     <ellipse cx="40" cy="58" rx="16" ry="8" fill="${shade(metal, -20)}"/>
@@ -245,6 +245,9 @@ export function GameApp() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [patchNotesOpen, setPatchNotesOpen] = useState(false);
   const [cosmeticsOpen, setCosmeticsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [backupsOpen, setBackupsOpen] = useState(false);
   const [companionOpen, setCompanionOpen] = useState(false);
   const [tapBursts, setTapBursts] = useState<{ id: number; x: number; y: number }[]>([]);
   const tapBurstSeq = useRef(0);
@@ -408,69 +411,119 @@ export function GameApp() {
           </div>
         </div>
       )}
-      {menu && (
-        <div className="fixed inset-0 z-[70] bg-black/40" onClick={() => setMenu(false)}>
-          <div className="absolute left-3 max-h-[70dvh] w-64 overflow-y-auto rounded-sm border border-line bg-panel p-3 shadow-lg" style={{ top: "calc(4.2rem + env(safe-area-inset-top))" }} onClick={(e) => e.stopPropagation()}>
-            <div className="mb-2 flex items-center justify-between">
-              <p className="text-sm font-medium text-brass">Settings</p>
-              <button type="button" className="rounded-full bg-raised px-2 py-1 text-xs" onClick={() => setMenu(false)}>Close</button>
+      {menu && (() => {
+        const saveInfo = getSaveInfo();
+        const statusLabel = saveInfo.status === "saved" ? "Saved" : saveInfo.status === "save failed" ? "Save failed" : saveInfo.status === "load failed" ? "Load failed" : "Starting";
+        const statusColor = saveInfo.status === "saved" ? "text-steel" : saveInfo.status === "save failed" || saveInfo.status === "load failed" ? "text-rust" : "text-mute";
+        return (
+          <div className="fixed inset-0 z-[70] bg-black/40" onClick={() => setMenu(false)}>
+            <div className="absolute left-3 max-h-[75dvh] w-68 overflow-y-auto rounded-sm border border-line bg-panel p-3 shadow-lg" style={{ top: "calc(4.2rem + env(safe-area-inset-top))" }} onClick={(e) => e.stopPropagation()}>
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-sm font-medium text-brass">Settings</p>
+                <button type="button" className="rounded-full bg-raised px-2 py-1 text-xs" onClick={() => setMenu(false)}>Close</button>
+              </div>
+              <div className="mb-2.5 rounded-sm border border-line/70 bg-raised/70 px-2.5 py-1.5 text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-mute">Save status</span>
+                  <span className={"font-semibold " + statusColor}>{statusLabel}</span>
+                </div>
+                <div className="mt-0.5 flex items-center justify-between text-mute">
+                  <span>Last saved</span>
+                  <span className="tabular-nums text-paper/85">{saveInfo.lastSavedAt ? formatSaveClock(saveInfo.lastSavedAt) : "—"}</span>
+                </div>
+                <div className="mt-0.5 flex items-center justify-between text-mute">
+                  <span>Last backup</span>
+                  <span className="tabular-nums text-paper/85">{saveInfo.lastBackupAt ? formatSaveClock(saveInfo.lastBackupAt) : "Pending"}</span>
+                </div>
+              </div>
+              <label className="mb-2 block text-xs text-mute">
+                Effects {Math.round(audio.sfx * 100)}%
+                <input className="mt-1 w-full" type="range" min="0" max="100" value={Math.round(audio.sfx * 100)} onChange={(e) => { const v = Number(e.target.value) / 100; setSfxVolume(v); setAudio(getAudioSettings()); playSfx("ui"); }} />
+              </label>
+              <label className="mb-2.5 block text-xs text-mute">
+                Music {Math.round(audio.music * 100)}%
+                <input className="mt-1 w-full" type="range" min="0" max="100" value={Math.round(audio.music * 100)} onChange={(e) => { const v = Number(e.target.value) / 100; setMusicVolume(v); setAudio(getAudioSettings()); }} />
+              </label>
+              <button
+                type="button"
+                className="mb-2 w-full rounded-sm border border-steel/40 bg-raised px-3 py-2 text-sm font-semibold text-steel"
+                onClick={() => { setCosmeticsOpen(true); setMenu(false); }}
+              >
+                ✦ Themes &amp; Cosmetics
+              </button>
+              <button
+                type="button"
+                className="mb-2 w-full rounded-sm bg-raised px-3 py-2 text-sm font-semibold text-brass"
+                onClick={() => { setPatchNotesOpen(true); setMenu(false); }}
+              >
+                Patch Notes (v{CURRENT_VERSION})
+              </button>
+              <button
+                type="button"
+                className="mb-2 w-full rounded-sm bg-raised px-3 py-2 text-sm font-semibold"
+                onClick={() => { setStatsOpen(true); setMenu(false); }}
+              >
+                Stats
+              </button>
+              <button
+                type="button"
+                className="mb-2 w-full rounded-sm bg-raised px-3 py-2 text-sm font-semibold"
+                onClick={() => { setExportOpen(true); setMenu(false); }}
+              >
+                Export save
+              </button>
+              <button
+                type="button"
+                className="mb-2 w-full rounded-sm bg-raised px-3 py-2 text-sm font-semibold"
+                onClick={() => { setImportOpen(true); setMenu(false); }}
+              >
+                Import save
+              </button>
+              <button
+                type="button"
+                className="mb-2 w-full rounded-sm bg-raised px-3 py-2 text-sm font-semibold text-steel"
+                onClick={() => { setBackupsOpen(true); setMenu(false); }}
+              >
+                Restore backup
+              </button>
+              <button
+                type="button"
+                className="mb-2 w-full rounded-sm bg-brass px-3 py-2 text-sm font-semibold text-ink"
+                onClick={() => { setWalk(0); setTab("shop"); setMenu(false); }}
+              >
+                Play walkthrough
+              </button>
+              <button
+                type="button"
+                className="w-full rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper"
+                onClick={() => setAskReset(true)}
+              >
+                Reset game
+              </button>
             </div>
-          <label className="mb-2 block text-xs text-mute">
-            Effects {Math.round(audio.sfx * 100)}%
-            <input className="mt-1 w-full" type="range" min="0" max="100" value={Math.round(audio.sfx * 100)} onChange={(e) => { const v = Number(e.target.value) / 100; setSfxVolume(v); setAudio(getAudioSettings()); playSfx("ui"); }} />
-          </label>
-          <label className="mb-3 block text-xs text-mute">
-            Music {Math.round(audio.music * 100)}%
-            <input className="mt-1 w-full" type="range" min="0" max="100" value={Math.round(audio.music * 100)} onChange={(e) => { const v = Number(e.target.value) / 100; setMusicVolume(v); setAudio(getAudioSettings()); }} />
-          </label>
-          <button
-            type="button"
-            className="mb-2 w-full rounded-sm border border-steel/40 bg-raised px-3 py-2 text-sm font-semibold text-steel"
-            onClick={() => { setCosmeticsOpen(true); setMenu(false); }}
-          >
-            ✦ Themes &amp; Cosmetics
-          </button>
-          <button
-            type="button"
-            className="mb-2 w-full rounded-sm bg-raised px-3 py-2 text-sm font-semibold text-brass"
-            onClick={() => { setPatchNotesOpen(true); setMenu(false); }}
-          >
-            Patch Notes (v{CURRENT_VERSION})
-          </button>
-          <button
-            type="button"
-            className="mb-2 w-full rounded-sm bg-raised px-3 py-2 text-sm font-semibold"
-            onClick={() => { setStatsOpen(true); setMenu(false); }}
-          >
-            Stats
-          </button>
-          <button
-            type="button"
-            className="mb-2 w-full rounded-sm bg-raised px-3 py-2 text-sm font-semibold"
-            onClick={() => exportSave()}
-          >
-            Export save
-          </button>
-          <label className="mb-2 block w-full cursor-pointer rounded-sm bg-raised px-3 py-2 text-center text-sm font-semibold">
-            Import save
-            <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => importSave(e.target.files?.[0])} />
-          </label>
-          <button
-            type="button"
-            className="mb-2 w-full rounded-sm bg-brass px-3 py-2 text-sm font-semibold text-ink"
-            onClick={() => { setWalk(0); setTab("shop"); setMenu(false); }}
-          >
-            Play walkthrough
-          </button>
-          <button
-            type="button"
-            className="w-full rounded-sm bg-rust px-3 py-2 text-sm font-semibold text-paper"
-            onClick={() => setAskReset(true)}
-          >
-            Reset game
-          </button>
           </div>
-        </div>
+        );
+      })()}
+      {exportOpen && (
+        <ExportSaveModal onClose={() => setExportOpen(false)} />
+      )}
+      {importOpen && (
+        <ImportSaveModal
+          onClose={() => setImportOpen(false)}
+          onImported={() => {
+            setImportOpen(false);
+            setToast("Save imported");
+          }}
+        />
+      )}
+      {backupsOpen && (
+        <RestoreBackupModal
+          onClose={() => setBackupsOpen(false)}
+          onRestored={() => {
+            setBackupsOpen(false);
+            setToast("Backup restored");
+          }}
+        />
       )}
       {cosmeticsOpen && (
         <CosmeticsModal game={game} onClose={() => setCosmeticsOpen(false)} />
@@ -1198,7 +1251,25 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
   );
 }
 
-function exportSave() {
+function formatSaveClock(ts: number): string {
+  if (!ts || !Number.isFinite(ts)) return "Unknown";
+  try {
+    return new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  } catch {
+    return "Unknown";
+  }
+}
+
+function formatSaveDateTime(ts: number): string {
+  if (!ts || !Number.isFinite(ts)) return "Unknown time";
+  try {
+    return new Date(ts).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  } catch {
+    return "Unknown time";
+  }
+}
+
+function downloadSaveFile() {
   const data = JSON.stringify(getGame(), null, 2);
   const blob = new Blob([data], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -1209,17 +1280,288 @@ function exportSave() {
   URL.revokeObjectURL(url);
 }
 
-function importSave(file?: File) {
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
+function SaveSummaryCard({ summary }: { summary: SaveSummary }) {
+  return (
+    <div className="rounded-sm border border-line bg-raised p-3 text-xs">
+      <div className="grid grid-cols-2 gap-y-1.5">
+        <span className="text-mute">Credits</span>
+        <span className="text-right font-semibold tabular-nums text-brass">{compact(summary.credits)}</span>
+        <span className="text-mute">Droids</span>
+        <span className="text-right font-semibold tabular-nums">{summary.droids}</span>
+        <span className="text-mute">Rebirths</span>
+        <span className="text-right font-semibold tabular-nums">{summary.rebirth}</span>
+        <span className="text-mute">Super Rebirths</span>
+        <span className="text-right font-semibold tabular-nums">{summary.archive}</span>
+        <span className="text-mute">Saved</span>
+        <span className="text-right tabular-nums text-paper/85">{formatSaveDateTime(summary.lastWall)}</span>
+      </div>
+    </div>
+  );
+}
+
+function ExportSaveModal({ onClose }: { onClose: () => void }) {
+  const [code] = useState(() => encodeSaveCode(getGame()));
+  const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+
+  const handleCopy = async () => {
     try {
-      const loaded = JSON.parse(String(reader.result));
-      if (!loaded || loaded.credits === undefined) return;
-      commit(loaded);
-    } catch {}
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code);
+        setCopied(true);
+        setCopyFailed(false);
+        return;
+      }
+      setCopyFailed(true);
+    } catch {
+      setCopyFailed(true);
+    }
   };
-  reader.readAsText(file);
+
+  return (
+    <div className="fixed inset-0 z-[88] flex items-center justify-center bg-black/75 p-4" onClick={onClose}>
+      <div className="flex max-h-[84dvh] w-full max-w-md flex-col rounded-xl border border-line bg-panel p-4 shadow-lg" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-base font-semibold text-brass">Export save</p>
+          <button type="button" className="rounded-full bg-raised px-3 py-1 text-xs font-semibold" onClick={onClose}>Close</button>
+        </div>
+        <p className="mb-3 text-xs text-mute">
+          Copy this save code to back up or move your game (works on phones too), or download a JSON file.
+        </p>
+        <button
+          type="button"
+          className="mb-2 w-full rounded-sm bg-brass px-3 py-2.5 text-sm font-semibold text-ink"
+          onClick={() => void handleCopy()}
+        >
+          {copied ? "Copied save code!" : "Copy save code"}
+        </button>
+        {copyFailed && (
+          <p className="mb-2 text-xs text-rust">Clipboard blocked — select and copy the code below manually.</p>
+        )}
+        <textarea
+          readOnly
+          value={code}
+          rows={4}
+          onFocus={(e) => e.currentTarget.select()}
+          className="mb-3 w-full resize-none rounded-sm border border-line bg-ink p-2 font-mono text-[11px] text-paper/90"
+          aria-label="Save code"
+        />
+        <button
+          type="button"
+          className="w-full rounded-sm bg-raised px-3 py-2 text-sm font-semibold"
+          onClick={() => downloadSaveFile()}
+        >
+          Download .json file
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ImportSaveModal({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<GameState | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const handleFile = (file?: File) => {
+    if (!file) return;
+    setError(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const hydrated = decodeSaveInput(String(reader.result ?? ""));
+      if (!hydrated) {
+        setError("This file isn't a Droid Tycoon save.");
+        return;
+      }
+      setPending(hydrated);
+    };
+    reader.onerror = () => setError("Could not read that file.");
+    reader.readAsText(file);
+  };
+
+  const handleCodeCheck = () => {
+    setError(null);
+    const hydrated = decodeSaveInput(text);
+    if (!hydrated) {
+      setError("This file isn't a Droid Tycoon save.");
+      return;
+    }
+    setPending(hydrated);
+  };
+
+  const handleConfirm = async () => {
+    if (!pending || busy) return;
+    setBusy(true);
+    await importHydratedSave(pending);
+    setBusy(false);
+    onImported();
+  };
+
+  return (
+    <div className="fixed inset-0 z-[88] flex items-center justify-center bg-black/75 p-4" onClick={onClose}>
+      <div className="flex max-h-[84dvh] w-full max-w-md flex-col overflow-y-auto rounded-xl border border-line bg-panel p-4 shadow-lg" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-base font-semibold text-brass">{pending ? "Replace current game?" : "Import save"}</p>
+          <button type="button" className="rounded-full bg-raised px-3 py-1 text-xs font-semibold" onClick={onClose}>Close</button>
+        </div>
+
+        {pending ? (
+          <div>
+            <p className="mb-2 text-xs text-mute">
+              Your current game will be backed up first before replacing it with this save:
+            </p>
+            <SaveSummaryCard summary={summarizeSave(pending)} />
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                className="flex-1 rounded-full bg-raised py-2.5 text-sm font-semibold"
+                onClick={() => setPending(null)}
+                disabled={busy}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="flex-1 rounded-full bg-brass py-2.5 text-sm font-semibold text-ink disabled:opacity-50"
+                onClick={() => void handleConfirm()}
+                disabled={busy}
+              >
+                {busy ? "Replacing..." : "Replace"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <p className="mb-3 text-xs text-mute">
+              Import from a .json save file or paste a DT1: save code (or raw JSON) below.
+            </p>
+            <label className="mb-3 block w-full cursor-pointer rounded-sm bg-raised px-3 py-2.5 text-center text-sm font-semibold">
+              Choose .json file
+              <input
+                type="file"
+                accept="application/json,.json,text/plain"
+                className="hidden"
+                onChange={(e) => {
+                  handleFile(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            <p className="mb-1 text-xs font-medium text-mute">Import save code</p>
+            <textarea
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                if (error) setError(null);
+              }}
+              rows={4}
+              placeholder="Paste DT1:... save code or JSON here"
+              className="mb-2 w-full resize-none rounded-sm border border-line bg-ink p-2 font-mono text-[11px] text-paper"
+            />
+            {error && <p className="mb-2 text-xs font-medium text-rust">{error}</p>}
+            <button
+              type="button"
+              disabled={!text.trim()}
+              className="w-full rounded-sm bg-brass px-3 py-2.5 text-sm font-semibold text-ink disabled:opacity-40"
+              onClick={handleCodeCheck}
+            >
+              Load save code
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RestoreBackupModal({ onClose, onRestored }: { onClose: () => void; onRestored: () => void }) {
+  const [backups, setBackups] = useState<BackupEntry[] | null>(null);
+  const [selected, setSelected] = useState<BackupEntry | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    listBackups().then((list) => {
+      if (live) setBackups(list);
+    }).catch(() => {
+      if (live) setBackups([]);
+    });
+    return () => { live = false; };
+  }, []);
+
+  const handleRestore = async () => {
+    if (!selected || busy) return;
+    setBusy(true);
+    const restored = await restoreBackup(selected.id);
+    setBusy(false);
+    if (restored) onRestored();
+  };
+
+  return (
+    <div className="fixed inset-0 z-[88] flex items-center justify-center bg-black/75 p-4" onClick={onClose}>
+      <div className="flex max-h-[84dvh] w-full max-w-md flex-col rounded-xl border border-line bg-panel p-4 shadow-lg" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-base font-semibold text-brass">{selected ? "Restore this backup?" : "Restore backup"}</p>
+          <button type="button" className="rounded-full bg-raised px-3 py-1 text-xs font-semibold" onClick={onClose}>Close</button>
+        </div>
+
+        {selected ? (
+          <div>
+            <p className="mb-2 text-xs text-mute">
+              Your current game will be backed up first before restoring {selected.label}:
+            </p>
+            <SaveSummaryCard summary={selected.summary} />
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                className="flex-1 rounded-full bg-raised py-2.5 text-sm font-semibold"
+                onClick={() => setSelected(null)}
+                disabled={busy}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="flex-1 rounded-full bg-brass py-2.5 text-sm font-semibold text-ink disabled:opacity-50"
+                onClick={() => void handleRestore()}
+                disabled={busy}
+              >
+                {busy ? "Restoring..." : "Restore"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
+            {backups === null && <p className="py-4 text-center text-xs text-mute">Loading backups...</p>}
+            {backups && backups.length === 0 && (
+              <p className="py-4 text-center text-xs text-mute">
+                No backups saved yet. Automatic backups are created every 5 minutes and once a day.
+              </p>
+            )}
+            {backups && backups.map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                className="w-full rounded-sm border border-line bg-raised p-2.5 text-left hover:border-brass/60"
+                onClick={() => setSelected(b)}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-brass">{b.label}</span>
+                  <span className="text-[11px] tabular-nums text-mute">{formatSaveDateTime(b.savedAt)}</span>
+                </div>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-paper/85">
+                  <span>{compact(b.summary.credits)} cr</span>
+                  <span>{b.summary.droids} droids</span>
+                  <span>R{b.summary.rebirth}{b.summary.archive > 0 ? ` · SR${b.summary.archive}` : ""}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function Help({ onClose, onWalk }: { onClose: () => void; onWalk: () => void }) {
@@ -1731,7 +2073,7 @@ const WorkHub = React.memo(function WorkHub({ game, mode, onMode }: { game: Game
   );
 }, skipHiddenTab);
 
-function BuildArms({ active, pct, name, station, tap }: { active: boolean; pct: number; name?: string; station: number; tap?: { at: number; crit: boolean } | null }) {
+function BuildArms({ active, pct, name: _name, station, tap }: { active: boolean; pct: number; name?: string; station: number; tap?: { at: number; crit: boolean } | null }) {
   const fill = Math.max(0, Math.min(100, pct));
   const uid = "arms" + station;
   return (

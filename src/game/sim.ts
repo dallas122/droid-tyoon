@@ -1329,7 +1329,7 @@ export function buyOffer(prev: GameState, offerId: string, snapshot?: StoredDroi
   return s;
 }
 
-export function startBuild(prev: GameState, storageId: string, station: number): GameState {
+export function startBuild(prev: GameState, storageId: string, _station: number): GameState {
   const s = structuredClone(prev);
   const item = s.storage.find((x) => x.id === storageId);
   if (!item) return prev;
@@ -2130,11 +2130,11 @@ function resolveMission(s: GameState, m: MiniGame) {
       bumpStat(s, "missionsFailed");
       s.feedback.push({ text: m.title + " failed", amount: 0, at: Date.now() });
     }
-  } catch {} finally {
+  } catch { /* ignore mission resolution error */ } finally {
     ensureMeta(s);
     s.stats!.missions += 1;
     noteMissionFinished(s);
-    try { checkAchievements(s); } catch {}
+    try { checkAchievements(s); } catch { /* ignore achievement check error */ }
   }
   for (const id of m.assigned ?? []) {
     const d = s.droids.find((x) => x.id === id);
@@ -2175,7 +2175,7 @@ function resolveJob(s: GameState, j: GameState["jobs"][number]) {
   ensureMeta(s);
   s.stats!.missions += 1;
   noteMissionFinished(s);
-  try { checkAchievements(s); } catch {}
+  try { checkAchievements(s); } catch { /* ignore achievement check error */ }
   for (const id of j.assigned ?? []) {
     const d = s.droids.find((x) => x.id === id);
     if (d) {
@@ -2436,6 +2436,17 @@ export function reforge(prev: GameState): GameState {
   s.droids = structuredClone(prev.droids).map((d) => ({ ...d, duty: "floor", jobId: null }));
   s.storage = structuredClone(prev.storage);
   s.daily = { ...prev.daily };
+  if (prev.quests) {
+    s.quests = {
+      day: prev.quests.day,
+      easy: { ...prev.quests.easy },
+      medium: { ...prev.quests.medium },
+      hard: { ...prev.quests.hard },
+    };
+  }
+  if (typeof prev.offlineCap === "number" && Number.isFinite(prev.offlineCap) && prev.offlineCap > 0) {
+    s.offlineCap = prev.offlineCap;
+  }
   ensureMeta(s);
   s.stats = structuredClone(prev.stats ?? s.stats);
   s.stats!.rebirths = (s.stats!.rebirths ?? 0) + 1;
@@ -2485,6 +2496,17 @@ export function superRebirth(prev: GameState): GameState {
   s.chips = prev.chips ?? 0;
   s.prisms = (prev.prisms ?? 0) + 15;
   s.daily = { ...prev.daily };
+  if (prev.quests) {
+    s.quests = {
+      day: prev.quests.day,
+      easy: { ...prev.quests.easy },
+      medium: { ...prev.quests.medium },
+      hard: { ...prev.quests.hard },
+    };
+  }
+  if (typeof prev.offlineCap === "number" && Number.isFinite(prev.offlineCap) && prev.offlineCap > 0) {
+    s.offlineCap = prev.offlineCap;
+  }
   ensureMeta(s);
   s.stats = structuredClone(prev.stats ?? s.stats);
   s.stats!.superIncome = [...(s.stats!.superIncome ?? []), Math.floor(prev.stats?.periodIncome ?? 0)];
@@ -2834,6 +2856,7 @@ export function buyShardPack(prev: GameState, kind: "credits_s" | "credits_m" | 
     for (const b of s.builds) b.left = 0;
     for (const b of s.fusionBuilds) b.left = 0;
   } else if (kind === "offline") {
+    if (s.shards < shardCost(50)) return prev;
     s.shards -= shardCost(50);
     s.offlineCap = (s.offlineCap ?? 21600) + 3600;
   } else if (kind === "prisms") {

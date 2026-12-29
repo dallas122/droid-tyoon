@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 — 2026-12-28
+
+- **Unified save hydration (`hydrateSave`):** Boot load, import, and backup restore all share one `hydrateSave(parsed)` path that validates save structure, applies all defaults, and runs `repairIds`, `freeStuckDroids`, `migrateUpgradePity`, `restoreIconicFlags`, `normalizeOverdrive`, `normalizeCosmetics`, `normalizeStats`, and `restoreAchievements`.
+- **Safe import & `DT1:` save codes:** Export Save now generates a copyable `DT1:` base64 save code (with clipboard copy, manual fallback textarea, and JSON file download). Import Save accepts both `DT1:` codes and JSON files, rejects invalid inputs cleanly, shows a confirmation summary (credits, droids, rebirths, super rebirths, saved time), and backs up the current game before replacing.
+- **Rolling backups & non-destructive recovery:** Added 3 rotating IndexedDB backup slots (at most every 5 minutes) plus 1 daily snapshot, device backup copy, and Electron `.bak` backup before overwrite. Settings includes **Restore backup** with confirmation. If a stored save cannot be read on boot, it is never overwritten; a **Save Recovery** screen offers Restore backup, Import save, raw save download, and Start new game (with confirmation).
+- **Reset fixes:** `reforge` and `superRebirth` now deep-copy `quests` and preserve `offlineCap`; `buyShardPack("offline")` returns state unchanged when shards are short.
+- **Save status, lint & regression suite:** Settings displays save status (`getSaveStatus()`), last saved time, and last backup time. Fixed all ESLint errors (0 errors). Added an in-repo `npm test` (`node --test`) suite covering hydration, IDs, queues, offline payouts/earnings, daily quests, upgrade pity, `boughtOffers`, cosmetics, rebirth preservation, save codes, backups, and failed-load recovery.
+- No balance or gameplay number changes; v1.0.77 saves load identically.
+
 ## 1.0.77 — 2026-12-28
 
 - **Dismissible Surge popup:** The floating Variant Boost / Surge notice in the top notice stack now includes an easy-to-tap close (×) button (`aria-label="Dismiss surge notice"`). The popup and its button accept pointer events even though the notice stack itself is `pointer-events-none`.

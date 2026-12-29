@@ -4,18 +4,18 @@ const KEY = "droid-audio";
 let ctx: AudioContext | null = null;
 let musicOn = false;
 let musicNodes: { stop: () => void } | null = null;
-let settings = load();
+const settings = load();
 
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) return { sfx: 0.7, music: 0.35, ...JSON.parse(raw) };
-  } catch {}
+  } catch { /* ignore storage read error */ }
   return { sfx: 0.7, music: 0.35 };
 }
 
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch {}
+  try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* ignore storage write error */ }
 }
 
 function audio() {
@@ -71,7 +71,7 @@ export function playSfx(kind: Kind) {
     else if (kind === "mission") { tone(440, 0.12, "triangle", 0.1); tone(554, 0.18, "triangle", 0.1, 0.1); }
     else if (kind === "rebirth") { tone(262, 0.18, "square", 0.06); tone(330, 0.18, "square", 0.06, 0.16); tone(392, 0.18, "square", 0.06, 0.32); tone(523, 0.32, "square", 0.08, 0.48); }
     else tone(520, 0.06, "sine", 0.06);
-  } catch {}
+  } catch { /* ignore audio playback error */ }
 }
 
 export function startMusic() {

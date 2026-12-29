@@ -4,9 +4,19 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.0.77";
+export const CURRENT_VERSION = "1.1.0";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.1.0",
+    date: "2026-12-28",
+    highlights: [
+      "Save safety & unified hydration: boot, import, and backup restore now all pass through one shared hydrateSave() repair path so every loaded save gets full defaults and repairs.",
+      "Copyable DT1: save codes & safe import: Export Save now offers one-tap Copy Save Code (plus JSON file download fallback). Import Save accepts both DT1: codes and JSON files, validates before loading, shows a progress summary (credits, droids, rebirths, super rebirths, save time), and backs up your current game before replacing.",
+      "Rolling backups & Save Recovery: automatic backups now save to 3 rotating slots (every 5 minutes) plus 1 daily snapshot in IndexedDB (and .bak on desktop), restorable from Settings. If a stored save is ever unreadable, it is never overwritten — a Save Recovery screen lets you restore a backup, import a save, or start fresh after confirmation.",
+      "Reset fixes & Save Status: Rebirth and Super Rebirth now preserve your daily quest progress and offline cap, buyShardPack(\"offline\") refuses when shards are short, Settings displays live Save Status and last saved/backup times, and an in-repo regression test suite (npm test) now guards core systems.",
+    ],
+  },
   {
     version: "1.0.77",
     date: "2026-12-28",
