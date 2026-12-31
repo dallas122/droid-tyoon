@@ -1741,7 +1741,7 @@ function ImportSaveModal({ onClose, onImported }: { onClose: () => void; onImpor
         ) : (
           <div>
             <p className="mb-3 text-xs text-mute">
-              Import from a .json save file or paste a TF1: save code (or raw JSON) below.
+              Import from a .json save file or paste a TF1: save code, an older save code, or raw JSON below.
             </p>
             <label className="mb-3 block w-full cursor-pointer rounded-sm bg-raised px-3 py-2.5 text-center text-sm font-semibold">
               Choose .json file

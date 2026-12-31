@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.1 — 2026-12-31
+
+- **Save Import:** Prefixed save codes now ignore quotes, whitespace, invisible characters, and other non-base64 characters introduced by copying and pasting. Lowercase prefixes, URL-safe base64, and missing padding are accepted in Settings and Save Recovery.
+- **Tests:** Added a regression test for a real legacy player save, plus tests covering pasted-code variations and invalid or truncated codes.
+
 ## 1.7.0 — 2026-12-31
 
 - **Tavren Forge Rebrand:** Renamed the app to **Tavren Forge** (`tavren-forge`, `com.tavrenforge.app`) across UI, HTML, Capacitor, Electron, Android, iOS, workflows, and documentation.

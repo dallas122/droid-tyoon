@@ -4,9 +4,16 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.7.0";
+export const CURRENT_VERSION = "1.7.1";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.7.1",
+    date: "2026-12-31",
+    highlights: [
+      "Easier Save Import: TF1: codes and older save codes now import even when pasting adds quotes, invisible characters, or other stray characters. Lowercase prefixes, URL-safe codes, and codes without trailing padding are accepted.",
+    ],
+  },
   {
     version: "1.7.0",
     date: "2026-12-31",
