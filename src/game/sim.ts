@@ -1845,12 +1845,19 @@ export function leaveArenaBattle(prev: GameState, nowMs = Date.now()): GameState
   return s;
 }
 
+/** v1.5.5: Super Rebirth opens at rebirth 9. Shards start at 30 and rise by 3 per extra rebirth, capped at 60. */
+export const SUPER_REBIRTH_MIN_REBIRTH = 9;
+export const SUPER_REBIRTH_SHARDS_START = 30;
+export const SUPER_REBIRTH_SHARDS_STEP = 3;
+export const SUPER_REBIRTH_SHARDS_CAP = 60;
+export function superRebirthShardsFor(rebirth: number): number {
+  const r = Number.isFinite(rebirth) ? Math.floor(rebirth) : 0;
+  const extra = Math.max(0, r - SUPER_REBIRTH_MIN_REBIRTH);
+  return Math.min(SUPER_REBIRTH_SHARDS_CAP, SUPER_REBIRTH_SHARDS_START + SUPER_REBIRTH_SHARDS_STEP * extra);
+}
+
 export function superRebirthPreview(s: GameState) {
-  const rebirth = s.rebirth ?? 0;
-  const base = 20 + rebirth * 4;
-  const scale = 1 + Math.max(0, rebirth - 4) * 0.2;
-  const archive = 1 + (s.archive ?? 0) * 0.45;
-  return Math.floor(base * scale * archive);
+  return superRebirthShardsFor(s.rebirth ?? 0);
 }
 
 function markSeen(s: GameState, type: TypeId, name: string, variant: Variant) {
@@ -2522,6 +2529,16 @@ export function targetPaybackSeconds(rarity: Rarity, name = ""): number {
   return minSec + curve * (maxSec - minSec);
 }
 
+/**
+ * v1.5.4: an Inactive Prism belt offer always costs more than the same droid at Obsidian (v7):
+ * 1.25× the Obsidian price (previously max(5,000, 1.5× the Default price)).
+ */
+export const INACTIVE_PRISM_PRICE_FACTOR = 1.25;
+export function inactivePrismOfferPrice(def: { name: string; type: TypeId; rarity: Rarity; price?: number }): number {
+  const obsidian = offerPriceFor(def, 7, false);
+  return Math.max(obsidian + 1, Math.floor(obsidian * INACTIVE_PRISM_PRICE_FACTOR));
+}
+
 export function offerPriceFor(
   def: { name: string; type: TypeId; rarity: Rarity; price?: number },
   variant: Variant,
@@ -2658,7 +2675,7 @@ function addShopOffer(s: GameState, nowMs = Date.now()) {
   }
   // Price by the droid actually stocked (a rebirth-help droid can differ from the rolled rarity).
   const priced = prismInactive
-    ? Math.max(5_000, Math.floor(offerPriceFor(def, 1, false) * 1.5))
+    ? inactivePrismOfferPrice(def)
     : offerPriceFor(def, variant, tutorial);
   s.shop.offers.push({
     id: `o${s.serial++}`,
@@ -2706,7 +2723,7 @@ export const BELT_FIVE = 780_000;
 export const ICONIC_PULL_COST = 180;
 /** v1.0.65: chance a belt offer is swapped for a droid the next rebirth still needs. */
 export const REBIRTH_DROID_SPAWN_CHANCE = 0.01;
-/** Credits needed for Super Rebirth (also requires rebirth 5). */
+/** Credits needed for Super Rebirth (also requires rebirth 9). */
 export const SUPER_REBIRTH_CREDITS = 300_000;
 
 export function beltPullCost(variant: Variant, count: 1 | 5) {
@@ -4203,7 +4220,7 @@ export function reforge(prev: GameState): GameState {
 }
 
 export function superRebirth(prev: GameState): GameState {
-  if (prev.rebirth < 5 || prev.credits < SUPER_REBIRTH_CREDITS) return prev;
+  if (prev.rebirth < SUPER_REBIRTH_MIN_REBIRTH || prev.credits < SUPER_REBIRTH_CREDITS) return prev;
   const payout = superRebirthPreview(prev);
   const s = createGame(prev.seed, prev.company);
   s.archive = prev.archive + 1;

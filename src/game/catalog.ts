@@ -35,8 +35,8 @@ export const VARIANT_MULTIPLIER: Record<number, number> = {
   6: 10.0,
   7: 16.0,
   8: 26.0,
-  9: 42.0,
-  10: 68.0,
+  9: 39.0,
+  10: 58.0,
   11: 110.0,
 };
 
@@ -49,8 +49,8 @@ export const VARIANT_INCOME: Record<number, number> = {
   6: 120,
   7: 300,
   8: 750,
-  9: 1850,
-  10: 4500,
+  9: 1125,
+  10: 1690,
   11: 6500,
 };
 

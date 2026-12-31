@@ -5,7 +5,7 @@ import { TYPES, VARIANT_LABELS, findByName, findRecipe, nextRarity, ALL_DROIDS, 
 import {
   buyOffer, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, dismissMissionNotice, chipCost, chipRange, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, superRebirthPreview, SUPER_REBIRTH_CREDITS, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus, ownsIconic, ownedIconicCount, OVERDRIVE_TAPS, OVERDRIVE_SECONDS, overdriveActive,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, dismissMissionNotice, chipCost, chipRange, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, superRebirthPreview, SUPER_REBIRTH_CREDITS, SUPER_REBIRTH_MIN_REBIRTH, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus, ownsIconic, ownedIconicCount, OVERDRIVE_TAPS, OVERDRIVE_SECONDS, overdriveActive,
   INSTANT_FINISH_SHARDS, MISSION_PAYOUT_MULT, MISSION_CHIP_MULT, missionShardChance,
   INACTIVE_PRISM_INCOME, PRISM_ROLL_COST, PRISM_ROLL_ODDS, PRISM_REROLL_STEP, PRISM_PACK_SHARDS, PRISM_PACK_AMOUNT, rollPrismVariant, rerollPrismVariant, prismRerollCost, prismRerollCount, canRerollPrism,
   VARIANT_BOOST_TARGETS, VARIANT_BOOST_COSTS, VARIANT_BOOST_DURATION, variantBoostName, buyVariantBoost, droidIndexProgress,
@@ -39,6 +39,7 @@ import {
   isEventWindowOpen, getEventWindowRemainingSec, getNextEventWindowSec, getNextWeeklyEvent, getScheduledWeeklyEvent,
   type ActiveWeeklyEvent,
 } from "@/game/weeklyEvents";
+import { nextSubTabIndex, swipeSubTabDirection } from "@/game/swipe";
 import {
   COSMETIC_SLOTS, PULLABLE_COSMETICS,
   cosmeticsBySlot, findCosmetic, normalizeUnlockedCosmetics, normalizeEquippedCosmetics,
@@ -268,10 +269,10 @@ export function GameApp() {
   const [tab, setTab] = useState<"work" | "droids" | "shop" | "shards" | "index">("work");
   const [openDroidReq, setOpenDroidReq] = useState<{ id: string; seq: number } | null>(null);
   const [tutorialStep, setTutorialStep] = useState(0);
-  const tabs = ["work", "droids", "shop", "shards", "index"] as const;
   const [workMode, setWorkMode] = useState<"build" | "fuse">("build");
   const [marketMode, setMarketMode] = useState<"shop" | "pull">("shop");
-  const touchX = useRef(0);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const [indexPage, setIndexPage] = useState<"index" | "corruption" | "achievements">("index");
   const [menu, setMenu] = useState(false);
   const [askReset, setAskReset] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -930,18 +931,37 @@ export function GameApp() {
       <main
         className={`flex min-h-0 flex-1 flex-col p-3 ${tab === "shop" || tab === "work" ? "overflow-hidden overscroll-none" : "overflow-y-auto"} ${tab === "index" ? "" : "no-scrollbar"}`}
         style={{ paddingBottom: "calc(10.5rem + env(safe-area-inset-bottom))", WebkitOverflowScrolling: "touch" }}
-        onTouchStart={(e) => { touchX.current = e.touches[0]?.clientX ?? 0; }}
+        onTouchStart={(e) => {
+          const t = e.touches[0];
+          touchStart.current = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+        }}
+        onTouchCancel={() => { touchStart.current = null; }}
         onTouchEnd={(e) => {
-          const x = e.changedTouches[0]?.clientX ?? 0;
-          const start = touchX.current;
-          const dx = x - start;
-          const w = window.innerWidth || 430;
-          const fromEdge = start < w * 0.22 || start > w * 0.78;
-          const toOther = (start < w * 0.22 && x > w * 0.78) || (start > w * 0.78 && x < w * 0.22);
-          if (!fromEdge || !toOther || Math.abs(dx) < w * 0.55) return;
-          const i = tabs.indexOf(tab);
-          if (dx < 0 && i < tabs.length - 1) setTab(tabs[i + 1]);
-          if (dx > 0 && i > 0) setTab(tabs[i - 1]);
+          const st = touchStart.current;
+          touchStart.current = null;
+          const t = e.changedTouches[0];
+          if (!st || !t) return;
+          // Pages with separate sub-tabs: Work (Build/Fuse), Shop (Shop/Pull), Index (Index/Corruption/Goals).
+          const groups = {
+            work: ["build", "fuse"],
+            shop: ["shop", "pull"],
+            index: ["index", "corruption", "achievements"],
+          } as const;
+          const group = tab === "work" || tab === "shop" || tab === "index" ? groups[tab] : null;
+          const modalOpen = menu || !!document.querySelector('[aria-modal="true"], [role="dialog"]');
+          const dir = swipeSubTabDirection({
+            startX: st.x,
+            startY: st.y,
+            endX: t.clientX,
+            endY: t.clientY,
+            width: window.innerWidth || 390,
+            subTabCount: group ? group.length : 0,
+            modalOpen,
+          });
+          if (!dir || !group) return;
+          if (tab === "work") setWorkMode(groups.work[nextSubTabIndex(groups.work.indexOf(workMode), 2, dir)]!);
+          else if (tab === "shop") setMarketMode(groups.shop[nextSubTabIndex(groups.shop.indexOf(marketMode), 2, dir)]!);
+          else if (tab === "index") setIndexPage(groups.index[nextSubTabIndex(groups.index.indexOf(indexPage), 3, dir)]!);
         }}
       >
         {(() => {
@@ -1002,7 +1022,7 @@ export function GameApp() {
         <div style={{ display: tab === "droids" ? "block" : "none" }}><Droids game={game} active={tab === "droids"} openDroidReq={openDroidReq} /></div>
         <div className="min-h-0 flex-1 overflow-hidden overscroll-none" style={{ display: tab === "shop" ? "flex" : "none", touchAction: marketMode === "shop" ? "none" : "auto" }}><MarketHub game={game} mode={marketMode} onMode={setMarketMode} active={tab === "shop"} onOpenCosmetics={() => setCosmeticsOpen(true)} /></div>
         <div style={{ display: tab === "shards" ? "block" : "none" }}><ShardShop game={game} active={tab === "shards"} onOpenCosmetics={() => setCosmeticsOpen(true)} /></div>
-        <div style={{ display: tab === "index" ? "block" : "none" }}><Index game={game} active={tab === "index"} /></div>
+        <div style={{ display: tab === "index" ? "block" : "none" }}><Index game={game} active={tab === "index"} page={indexPage} onPage={setIndexPage} /></div>
       </main>
       {(() => {
         const odOn = overdriveActive(game);
@@ -1062,7 +1082,7 @@ export function GameApp() {
           const unclaimed = (game.achievements ?? []).some((id) => !(game.claimedAchievements ?? []).includes(id));
           const dailyReady = (game.daily?.nextAt ?? 0) <= Date.now();
           const rebirthReady = reforgeRequirements(game).met;
-          const superReady = game.rebirth >= 5 && game.credits >= SUPER_REBIRTH_CREDITS;
+          const superReady = game.rebirth >= SUPER_REBIRTH_MIN_REBIRTH && game.credits >= SUPER_REBIRTH_CREDITS;
           const indexReady = unclaimed || dailyReady || rebirthReady || superReady;
           const dots: Record<string, boolean> = { work: workReady, index: indexReady };
           return (["work", "droids", "shop", "shards", "index"] as const).map((t) => (
@@ -1838,7 +1858,7 @@ function Help({ onClose, onWalk }: { onClose: () => void; onWalk: () => void }) 
     { title: "Missions", body: "Easy is free. Medium and hard cost credits, pay more, and can fail. Failed missions still return the droid." },
     { title: "Upgrade chips", body: "Spending chips has a 15% chance to raise the variant. A wheel shows the result." },
     { title: "Weekly events", body: "Corruption, Expedition, and Arena rotate each week and run only from Sunday 00:00 to Tuesday 23:59 in your local time. Wednesday–Saturday the game plays normally, and the banner shows which event starts next Sunday. Corruption Index tiers stay claimable any day, and an expedition already running can still finish and be claimed." },
-    { title: "Rebirth", body: "Rebirth alerts are free. Tap the banner to jump to the shop. Super rebirth opens at rebirth 5 and pays more shards the higher you are." },
+    { title: "Rebirth", body: "Rebirth alerts are free. Tap the banner to jump to the shop. Super rebirth opens at rebirth 9 and pays 30 shards, plus 3 for each extra rebirth, up to 60." },
   ];
   return (
     <div className="fixed inset-0 z-[75] overflow-y-auto bg-ink/95 p-4" style={{ paddingTop: "calc(1.5rem + env(safe-area-inset-top))", paddingBottom: "calc(6rem + env(safe-area-inset-bottom))" }}>
@@ -2154,7 +2174,7 @@ function Tutorial({ step, onNext, onBack, onTab, onDone }: { step: number; onNex
     { title: "Upgrade wheel", body: "On a droid's card, spend chips to spin its upgrade wheel. Each spin has a 15% chance to raise that droid's variant. Every droid keeps its own pity count: after 10 failed spins on the same droid, its next spin is guaranteed. Two droids with the same name upgrade separately.", tab: "droids" },
     { title: "Fuse", body: "Pick 3 droids. A recipe makes a unique droid. Three of the same name and variant raise that variant. Three of the same rarity make a random droid of the next rarity. If a fusion would use a droid your rebirth needs, it asks you to confirm first.", tab: "yard" },
     { title: "Shard Shop", body: "The Shard Shop is separate from the credit shop. Spend shards on crit chance, crit multiplier, money and shop boosts, fusion chambers, auto tap, and credit packs. Finish all builds costs 200 shards. Every shard purchase asks you to confirm first. Tap Level is paid in credits, and its bigger button can buy ×1, ×5, ×10, or Max levels at once. Iconics are pulled in the Pull tab.", tab: "shards" },
-    { title: "Index and rebirth", body: "The Index tracks every droid and variant you have owned. Rebirth is here too. It asks for specific droids and credits, then boosts your earnings. Super rebirth is a bigger reset that pays more shards.", tab: "index" },
+    { title: "Index and rebirth", body: "The Index tracks every droid and variant you have owned. Rebirth is here too. It asks for specific droids and credits, then boosts your earnings. Super rebirth opens at rebirth 9. It is a bigger reset that pays at least 30 shards.", tab: "index" },
     { title: "Achievements and daily quests", body: "Open Index, then Achievements. The daily shard reward can be claimed once every 24 hours. Daily quests ask you to tap, build or buy droids, and finish missions, and pay out as soon as they are done. Achievements show the next goal on each track, and a goal that is ready to claim moves to the top.", tab: "index" },
     { title: "Events and offline", body: "Events pop up and boost credits, shop odds, build speed, shards, or chips. The banner says what the active event boosts. Weekly events (Corruption, Expedition, Arena) rotate and run only Sunday–Tuesday in your local time; Wednesday–Saturday the game plays normally. The game keeps earning while it is closed." },
     { title: "You are ready", body: "Buy from the shop, build it, and let it earn. Fuse to climb rarities. Rebirth when you can afford the requirements. Have fun." },
@@ -3550,8 +3570,8 @@ function Fuse({ game }: { game: GameState }) {
   );
 }
 
-const Index = React.memo(function Index({ game }: { game: GameState; active: boolean }) {
-  const [page, setPage] = useState<"index" | "corruption" | "achievements">("index");
+const Index = React.memo(function Index({ game, page, onPage }: { game: GameState; active: boolean; page: "index" | "corruption" | "achievements"; onPage: (p: "index" | "corruption" | "achievements") => void }) {
+  const setPage = onPage;
   const regular = [...ALL_DROIDS, ...FUSION_ONLY];
   const rarityOrder = ["common", "uncommon", "rare", "epic", "legendary"];
   const grouped = rarityOrder.map((rarity) => ({
@@ -3672,9 +3692,9 @@ const Index = React.memo(function Index({ game }: { game: GameState; active: boo
         <div className="mt-3 rounded-sm bg-raised p-3 text-sm">
           <p>Super Rebirth</p>
           <p className="text-xs text-mute">
-            Opens at rebirth 5 and {SUPER_REBIRTH_CREDITS.toLocaleString("en-US")} credits. Each Super Rebirth grants ×1.5 permanent income and pays {compact(superRebirthPreview(game))} shards. Higher rebirths pay more.
+            Opens at rebirth {SUPER_REBIRTH_MIN_REBIRTH} and {SUPER_REBIRTH_CREDITS.toLocaleString("en-US")} credits. Each Super Rebirth grants ×1.5 permanent income and pays {compact(superRebirthPreview(game))} shards. Starts at 30 shards at rebirth 9 and grows by 3 per extra rebirth, up to 60.
           </p>
-          <Button variant="danger" disabled={game.rebirth < 5 || game.credits < SUPER_REBIRTH_CREDITS} onClick={() => commit(superRebirth(getGame()))}>
+          <Button variant="danger" disabled={game.rebirth < SUPER_REBIRTH_MIN_REBIRTH || game.credits < SUPER_REBIRTH_CREDITS} onClick={() => commit(superRebirth(getGame()))}>
             Super Rebirth · {compact(superRebirthPreview(game))} shards
           </Button>
         </div>
@@ -3890,7 +3910,7 @@ function QueueChips({ label, ids, nameOf, onFront, onRemove, onClear }: {
 
 function NextGoalsCard({ game }: { game: GameState }) {
   const rbReq = reforgeRequirements(game);
-  const canSuper = (game.rebirth ?? 0) >= 5;
+  const canSuper = (game.rebirth ?? 0) >= SUPER_REBIRTH_MIN_REBIRTH;
   const rbPct = rbReq.creditNeed > 0 ? Math.min(100, Math.round((game.credits / rbReq.creditNeed) * 100)) : 100;
   const srPct = Math.min(100, Math.round((game.credits / SUPER_REBIRTH_CREDITS) * 100));
 

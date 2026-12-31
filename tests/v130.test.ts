@@ -359,7 +359,7 @@ describe("v1.3.0 Separate Corruption Index, Rewards, Theme & Persistence", () =>
     assert.equal(afterRb.eventData?.corruption?.claimedMilestones.includes("c_5"), true);
 
     const srReady = structuredClone(afterRb);
-    srReady.rebirth = 5;
+    srReady.rebirth = 9;
     srReady.credits = SUPER_REBIRTH_CREDITS + 10_000;
     const afterSr = superRebirth(srReady);
     assert.equal(afterSr.eventData?.corruption?.seen.length, 5);

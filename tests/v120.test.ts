@@ -192,7 +192,7 @@ describe("v1.2.0 Offline Upgrades (Cap & Efficiency 25% -> 35% -> 50%)", () => {
     assert.equal(offlineEfficiencyLevelOf(afterRb), 2);
     assert.equal(afterRb.offlineCap, 21600 + 3600);
 
-    afterRb.rebirth = 5;
+    afterRb.rebirth = 9;
     afterRb.credits = SUPER_REBIRTH_CREDITS + 1000;
     const afterSr = superRebirth(afterRb);
     assert.equal(offlineEfficiencyLevelOf(afterSr), 2);

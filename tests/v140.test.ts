@@ -294,7 +294,7 @@ describe("v1.4.0 Event-Only Droids, Relic Mutation, Exclusive Theme & Persistenc
     assert.ok(afterRb.droids.some((d) => d.expeditionMutation === "relic"));
 
     const sr = structuredClone(afterRb);
-    sr.rebirth = 5;
+    sr.rebirth = 9;
     sr.credits = SUPER_REBIRTH_CREDITS + 10_000;
     const afterSr = superRebirth(sr);
     assert.equal(afterSr.eventData?.expedition?.discoveredDroids.length, discoveredBefore);

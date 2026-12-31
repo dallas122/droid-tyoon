@@ -4,9 +4,27 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.5.3";
+export const CURRENT_VERSION = "1.5.5";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.5.5",
+    date: "2026-12-31",
+    highlights: [
+      "Super Rebirth Opens at Rebirth 9: Super Rebirth now requires rebirth 9 instead of rebirth 5. Saves between rebirth 5 and 8 keep all progress and can Super Rebirth once they reach rebirth 9.",
+      "Super Rebirth Shards: Super Rebirth pays 30 shards at rebirth 9, plus 3 for each extra rebirth, up to 60. The Super Rebirth count still does not multiply the shard payout, and the +15 Prisms are unchanged.",
+    ],
+  },
+  {
+    version: "1.5.4",
+    date: "2026-12-31",
+    highlights: [
+      "Inactive Prism Price: Inactive Prism belt offers now cost 1.25× the Obsidian price of the same droid, so they always cost more than Obsidian instead of being a cheap shortcut.",
+      "Gentler Prism Growth: Nova Prism income drops from 1,850× to 1,125× and Radiant Prism from 4,500× to 1,690×, so Prism tiers climb about 1.5× per tier. Solar (750×) and Corrupted (6,500×) are unchanged.",
+      "Super Rebirth Shards: Super Rebirth now pays 9 shards at rebirth 5, plus 3 for each extra rebirth, up to 30. The Super Rebirth count no longer multiplies the shard payout. The +15 Prisms are unchanged.",
+      "Sub-Tab Swipes: Swipes no longer change the bottom-nav pages. On Work (Build/Fuse), Shop (Shop/Pull), and Index (Index/Corruption/Goals), a swipe that starts in the middle 40% of the screen and ends within 10% of the left or right edge switches sub-tabs. Swipes do nothing on other pages or while a dialog is open.",
+    ],
+  },
   {
     version: "1.5.3",
     date: "2026-12-29",

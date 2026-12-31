@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5.5 — 2026-12-31
+
+- **Super Rebirth unlock:** Minimum rebirth changed from 5 to 9 (`SUPER_REBIRTH_MIN_REBIRTH`). Applied to the sim, the Index button and preview, the Index tab notification dot, and Next Goals. Updated Help and walkthrough text.
+- **Super Rebirth shards:** `min(60, 30 + 3 × (rebirth − 9))` replaces `min(30, 9 + 3 × (rebirth − 5))`. The Super Rebirth count still does not multiply the payout; +15 Prisms unchanged.
+- **Compatibility & Tests:** Old saves load through `hydrateSave`; saves at rebirth 5–8 are otherwise unchanged. Updated `tests/v154.test.ts` and older Super Rebirth tests.
+
+## 1.5.4 — 2026-12-31
+
+- **Inactive Prism price:** Belt offers now cost `max(obsidian + 1, floor(offerPriceFor(def, 7) × 1.25))` instead of `max(5,000, floor(default price × 1.5))`, so an Inactive Prism always costs more than the same droid at Obsidian. Capsule pulls have no separate Inactive Prism price.
+- **Nova/Radiant multipliers:** `VARIANT_INCOME` Nova 1850 → 1125, Radiant 4500 → 1690 (Solar 750, Corrupted 6500 unchanged). `VARIANT_MULTIPLIER` Nova 42 → 39, Radiant 68 → 58. Shop prices follow income. Arena stat multipliers are unchanged.
+- **Super Rebirth shards:** `9 + 3 × (rebirth − 5)`, capped at 30 (was `(20 + 4 × rebirth) × (1 + 0.2 × max(0, rebirth − 4)) × (1 + 0.45 × archive)`). The archive multiplier no longer applies. +15 Prisms unchanged. Preview text updated.
+- **Swipes:** Removed edge-to-edge swipes that changed main tabs. A swipe switches sub-tabs only on Work (Build/Fuse), Shop (Shop/Pull) and Index (Index/Corruption/Goals): start x within 30–70% of width, end x within 10% of an edge, |dx| > 1.5 × |dy|, ignored while a dialog is open, clamped at the ends. Logic lives in `src/game/swipe.ts`.
+- **Compatibility & Tests:** Old saves load through `hydrateSave`; added `tests/v154.test.ts`.
+
 ## 1.5.3 — 2026-12-29
 
 - **Sunday–Tuesday weekly events:** Corruption, Expedition, and Arena now run only Sunday 00:00:00 → Tuesday 23:59:59 in the device's local time. Wednesday–Saturday is normal play: neutral modifiers, no Corrupted drops or Corruption Pull, no new expeditions, no Arena fights, and no event points.

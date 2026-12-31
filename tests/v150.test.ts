@@ -298,6 +298,7 @@ describe("v1.5.0 Arena Weekly Event", () => {
 
     const a = startArenaBattle(afterOff, "boss_1", ["d1"], ARENA_MS, 88);
     a.credits = 1e18;
+    a.rebirth = 9; // v1.5.5: Super Rebirth opens at rebirth 9; the fixture remains an old save at rebirth 5.
     const afterSuper = superRebirth(a);
     assert.equal(afterSuper.eventData?.arena?.activeBattle, null);
     assert.ok(afterSuper.eventData?.arena);

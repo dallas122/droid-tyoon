@@ -124,7 +124,7 @@ describe("IDs, Rebirth, and Super Rebirth", () => {
     assert.equal(afterRb.equippedCosmetics?.frame, "frame-neon-edge");
     assert.equal(afterRb.equippedCosmetics?.tap, "tap-plasma-ring");
 
-    afterRb.rebirth = 5;
+    afterRb.rebirth = 9;
     afterRb.credits = SUPER_REBIRTH_CREDITS + 1000;
     const afterSr = superRebirth(afterRb);
     assert.equal(afterSr.archive, 1);
@@ -156,7 +156,7 @@ describe("IDs, Rebirth, and Super Rebirth", () => {
     afterRb.quests!.easy.progress = 35;
     assert.equal(s.quests!.easy.progress, 20);
 
-    afterRb.rebirth = 5;
+    afterRb.rebirth = 9;
     afterRb.credits = SUPER_REBIRTH_CREDITS + 1000;
     const afterSr = superRebirth(afterRb);
     assert.equal(afterSr.offlineCap, 36_000);
