@@ -5,7 +5,9 @@ import { TYPES, VARIANT_LABELS, findByName, findRecipe, nextRarity, ALL_DROIDS, 
 import {
   buyOffer, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel,
   claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, dismissMissionNotice, chipCost, chipRange, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, superRebirthPreview, SUPER_REBIRTH_CREDITS, SUPER_REBIRTH_MIN_REBIRTH, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus, ownsIconic, ownedIconicCount, OVERDRIVE_TAPS, OVERDRIVE_SECONDS, overdriveActive,
+  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, dismissMissionNotice, chipCost, chipRange, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, superRebirthPreview, SUPER_REBIRTH_CREDITS, SUPER_REBIRTH_MIN_REBIRTH,
+  buyCompanionSlot2, buyFusionInsurance, buyRebirthSkip, setRebirthSkipIndex, buyMutationUpgrade, mutationUpgradeBlocker, fusionInsuranceCount, isCompanionDroid,
+  COMPANION_SLOT_2_COST, FUSION_INSURANCE_COST, REBIRTH_SKIP_COST, MUTATION_UPGRADE_COST, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus, ownsIconic, ownedIconicCount, OVERDRIVE_TAPS, OVERDRIVE_SECONDS, overdriveActive,
   INSTANT_FINISH_SHARDS, MISSION_PAYOUT_MULT, MISSION_CHIP_MULT, missionShardChance,
   INACTIVE_PRISM_INCOME, PRISM_ROLL_COST, PRISM_ROLL_ODDS, PRISM_REROLL_STEP, PRISM_PACK_SHARDS, PRISM_PACK_AMOUNT, rollPrismVariant, rerollPrismVariant, prismRerollCost, prismRerollCount, canRerollPrism,
   VARIANT_BOOST_TARGETS, VARIANT_BOOST_COSTS, VARIANT_BOOST_DURATION, variantBoostName, buyVariantBoost, droidIndexProgress,
@@ -913,6 +915,25 @@ export function GameApp() {
               )}
             </div>
           </>
+        );
+      })()}
+      {(() => {
+        if (!game.companionSlot2 || !game.companion2) return null;
+        const c2 = game.droids.find((d) => d.id === game.companion2);
+        if (!c2) return null;
+        const boost = companionLabel(c2);
+        return (
+          <button
+            type="button"
+            data-testid="companion2-avatar"
+            aria-label={`${c2.name} companion 2, ${boost}. Open droid`}
+            onClick={() => { setTab("droids"); setOpenDroidReq((prev) => ({ id: c2.id, seq: (prev?.seq ?? 0) + 1 })); }}
+            className="companion-avatar fixed right-2 z-[56] h-10 w-10 overflow-hidden rounded-full border border-steel/70 bg-panel shadow-lg ring-2 ring-steel/40"
+            style={{ top: "calc(8.35rem + env(safe-area-inset-top))" }}
+          >
+            <img src={droidPhoto(c2.name, c2.type, c2.rarity)} alt="" className="h-full w-full object-cover" />
+            <span aria-hidden="true" className="absolute bottom-0 right-0 rounded-full bg-steel px-1 text-[8px] font-bold leading-3 text-ink">2</span>
+          </button>
         );
       })()}
       {statsOpen && <StatsPanel game={game} onClose={() => setStatsOpen(false)} />}
@@ -2995,6 +3016,9 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                 ))}
                 <button className="rounded-sm bg-raised px-3 py-2 text-sm" onClick={() => { commit(queueMission(getGame(), selected.id)); setPicked(null); }}>Queue mission</button>
                 <button className="rounded-sm bg-raised px-3 py-2 text-sm" onClick={() => { commit(setCompanion(getGame(), game.companion === selected.id ? null : selected.id)); setPicked(null); }}>{game.companion === selected.id ? "Remove companion" : "Set as companion"}</button>
+                {game.companionSlot2 && (
+                  <button className="rounded-sm bg-raised px-3 py-2 text-sm" onClick={() => { commit(setCompanion(getGame(), game.companion2 === selected.id ? null : selected.id, 2)); setPicked(null); }}>{game.companion2 === selected.id ? "Remove companion 2" : "Set as companion 2"}</button>
+                )}
               </div>
             )}
             {selected.duty !== "floor" && <p className="mb-2 text-sm text-mute">On a mission</p>}
@@ -3167,6 +3191,7 @@ const ShardShop = React.memo(function ShardShop({ game, onOpenCosmetics }: { gam
   const [need, setNeed] = useState("");
   const [confirm, setConfirm] = useState<{ label: string; cost: number; run: () => void } | null>(null);
   const [tapBuy, setTapBuy] = useState<1 | 5 | 10 | "max">(1);
+  const [mutationTarget, setMutationTarget] = useState("");
   // Every shard purchase asks first, so a mis-tap cannot burn shards.
   const tryBuy = (cost: number, run: () => void, currency: "shards" | "credits" = "shards", label = "this upgrade") => {
     const have = currency === "credits" ? getGame().credits : getGame().shards;
@@ -3383,6 +3408,73 @@ const ShardShop = React.memo(function ShardShop({ game, onOpenCosmetics }: { gam
         })()}
         <p className="mt-2 text-xs text-mute">{(game.unlockedRecipes ?? []).length} owned</p>
       </div>
+      <div className="mt-4 rounded-sm bg-raised p-3" data-testid="shard-shop-v160">
+        <p className="mb-2 text-xs uppercase tracking-wider text-mute">Companions, fusion &amp; rebirth</p>
+        <div className="flex flex-col gap-2">
+          <div>
+            <Button
+              disabled={!!game.companionSlot2}
+              onClick={() => tryBuy(COMPANION_SLOT_2_COST, () => commit(buyCompanionSlot2(getGame())), "shards", "2nd Companion Slot")}
+            >
+              {game.companionSlot2 ? "2nd Companion Slot · owned" : `2nd Companion Slot · ${COMPANION_SLOT_2_COST} shards`}
+            </Button>
+            <p className="mt-1 text-[11px] text-mute">One-time purchase. Lets 2 companions be active at once; both bonuses apply and stack. Pick the second one from a droid's card. Kept across Rebirth and Super Rebirth.</p>
+          </div>
+          <div>
+            <Button onClick={() => tryBuy(FUSION_INSURANCE_COST, () => commit(buyFusionInsurance(getGame())), "shards", "Fusion Insurance")}>
+              Fusion Insurance · {FUSION_INSURANCE_COST} shards · {fusionInsuranceCount(game)} owned
+            </Button>
+            <p className="mt-1 text-[11px] text-mute">One charge per insured fusion. Turn on Fusion Insurance in Fuse: the 3 input droids are returned and you still get the fused droid. Normal fusion requirements and credit cost still apply.</p>
+          </div>
+          <div>
+            <Button
+              disabled={!!game.rebirthSkip}
+              onClick={() => tryBuy(REBIRTH_SKIP_COST, () => commit(buyRebirthSkip(getGame())), "shards", "Rebirth Droid Skip")}
+            >
+              {game.rebirthSkip ? "Rebirth Droid Skip · active" : `Rebirth Droid Skip · ${REBIRTH_SKIP_COST} shards`}
+            </Button>
+            <p className="mt-1 text-[11px] text-mute">Waives exactly 1 required droid for your next rebirth. It auto-covers the first missing droid; choose a different one in Index → Goals. Limit 1 per rebirth, used up on rebirth. Never covers credits.</p>
+            {game.rebirthSkip && (() => {
+              const rq = reforgeRequirements(game);
+              return (
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {rq.need.map((n, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${rq.skipIndex === i ? "bg-brass text-ink" : "bg-panel text-mute"}`}
+                      onClick={() => commit(setRebirthSkipIndex(getGame(), rq.skipIndex === i ? null : i))}
+                    >
+                      {n.name} {VARIANT_LABELS[n.variant] ?? "Default"}+
+                    </button>
+                  ))}
+                  <button type="button" className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${typeof game.rebirthSkipIndex === "number" ? "bg-panel text-mute" : "bg-steel text-ink"}`} onClick={() => commit(setRebirthSkipIndex(getGame(), null))}>Auto</button>
+                </div>
+              );
+            })()}
+          </div>
+          <div>
+            <Button
+              disabled={game.shards < MUTATION_UPGRADE_COST || !mutationTarget}
+              onClick={() => mutationTarget && tryBuy(MUTATION_UPGRADE_COST, () => commit(buyMutationUpgrade(getGame(), mutationTarget)), "shards", "Mutation upgrade")}
+            >
+              Mutation upgrade · {MUTATION_UPGRADE_COST} shards
+            </Button>
+            <select
+              aria-label="Droid to mutate"
+              className="mt-1 w-full rounded-sm bg-panel px-2 py-1.5 text-xs text-paper"
+              value={mutationTarget}
+              onChange={(e) => setMutationTarget(e.target.value)}
+            >
+              <option value="">Choose a droid…</option>
+              {game.droids.filter((d) => !mutationUpgradeBlocker(game, d.id)).map((d) => (
+                <option key={d.id} value={d.id}>{d.name} · {d.prismInactive ? "Inactive Prism" : VARIANT_LABELS[d.variant] ?? ""}{d.expeditionMutation === "relic" ? " · Relic" : ""}</option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-mute">Makes the chosen droid Shiny (×2 base income), the same mutation that rarely appears on builds. Works on Prism, Corrupted and Relic droids. Not for Iconics, Inactive Prisms, or droids that are already Shiny.</p>
+          </div>
+        </div>
+      </div>
       {confirm && (
         <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/70 p-6" role="dialog" aria-modal="true" aria-label="Confirm shard purchase">
           <div className="w-full max-w-sm rounded-xl bg-panel p-6 text-center">
@@ -3415,6 +3507,9 @@ const ShardShop = React.memo(function ShardShop({ game, onOpenCosmetics }: { gam
 
 function Fuse({ game }: { game: GameState }) {
   const [slots, setSlots] = useState<(string | null)[]>([null, null, null]);
+  const [insureOn, setInsureOn] = useState(false);
+  const insuranceOwned = fusionInsuranceCount(game);
+  const useInsurance = insureOn && insuranceOwned > 0;
   const [fuseWarn, setFuseWarn] = useState<string[] | null>(null);
   const [sortBy, setSortBy] = useState<"name" | "rarity" | "variant">("name");
   const [typeFilter, setTypeFilter] = useState<"all" | TypeId>("all");
@@ -3448,7 +3543,7 @@ function Fuse({ game }: { game: GameState }) {
 
   const runFuse = (ids: string[]) => {
     const before = getGame().fusionBuilds.length;
-    commit(fuseDroids(getGame(), ids as [string, string, string]));
+    commit(fuseDroids(getGame(), ids as [string, string, string], useInsurance));
     playSfx("fuse");
     if (getGame().fusionBuilds.length > before) setSlots([null, null, null]);
   };
@@ -3484,6 +3579,19 @@ function Fuse({ game }: { game: GameState }) {
       {nextR && <p className="shrink-0 text-sm text-steel">Rarity upgrade → random {nextR}</p>}
       {!canFuse && selected.length === 3 && <p className="shrink-0 text-xs text-rust">These 3 cannot fuse. Need a recipe, same name+variant, or same rarity.</p>}
       {canFuse && game.credits < cost && <p className="shrink-0 text-xs text-rust">Need {compact(cost)} credits.</p>}
+      {insuranceOwned > 0 && (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={useInsurance}
+          data-testid="fusion-insurance-toggle"
+          onClick={() => setInsureOn((v) => !v)}
+          className={"flex shrink-0 items-center justify-between rounded-full border px-3 py-1.5 text-xs font-semibold " + (useInsurance ? "border-brass bg-brass/20 text-brass" : "border-line bg-raised text-mute")}
+        >
+          <span>Fusion Insurance · {insuranceOwned} owned</span>
+          <span>{useInsurance ? "On · inputs returned" : "Off"}</span>
+        </button>
+      )}
       <Button variant="primary" disabled={!canFuse || game.credits < cost} onClick={() => {
         const ids = slots.filter(Boolean) as string[];
         if (ids.length !== 3) return;
@@ -3491,7 +3599,7 @@ function Fuse({ game }: { game: GameState }) {
           .map((id) => game.droids.find((d) => d.id === id))
           .filter((d): d is Droid => !!d && isRebirthNeeded(game, d.name, d.variant))
           .map((d) => `${d.name} ${VARIANT_LABELS[d.variant] ?? ""}`.trim());
-        if (needed.length) {
+        if (needed.length && !useInsurance) {
           setFuseWarn(needed);
           return;
         }
@@ -3680,12 +3788,29 @@ const Index = React.memo(function Index({ game, page, onPage }: { game: GameStat
         <div className="flex flex-col gap-1">
           {req.need.map((n, i) => {
             const owned = game.droids.some((d) => d.name === n.name && d.variant >= n.variant);
+            const skipped = req.skipIndex === i;
             return (
-              <p key={i} className={`text-sm ${owned ? "font-medium text-emerald-400" : "text-paper"}`}>
-                {owned ? "✓" : "○"} {n.name} {VARIANT_LABELS[n.variant] ?? "Default"}+
-              </p>
+              <div key={i} className="flex items-center justify-between gap-2">
+                <p className={`text-sm ${skipped ? "font-medium text-brass" : owned ? "font-medium text-emerald-400" : "text-paper"}`}>
+                  {skipped ? "↷" : owned ? "✓" : "○"} {n.name} {VARIANT_LABELS[n.variant] ?? "Default"}+{skipped ? " · skipped" : ""}
+                </p>
+                {game.rebirthSkip && (
+                  <button
+                    type="button"
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${skipped ? "bg-brass text-ink" : "bg-raised text-mute"}`}
+                    onClick={() => commit(setRebirthSkipIndex(getGame(), skipped ? null : i))}
+                  >
+                    {skipped ? "Skip applied" : "Use skip here"}
+                  </button>
+                )}
+              </div>
             );
           })}
+          {game.rebirthSkip && (
+            <p className="text-[11px] text-mute">
+              Rebirth Droid Skip active: {req.skipIndex >= 0 ? "covers the marked droid" : "no missing droid to cover"}. {typeof game.rebirthSkipIndex === "number" ? "" : "Auto-covers the first missing droid unless you pick one. "}Used up when you rebirth.
+            </p>
+          )}
         </div>
         <p className="text-sm text-mute">Have {req.have.length}/{req.need.length} · {compact(game.credits)}/{compact(req.creditNeed)} credits</p>
         <Button variant="danger" disabled={!req.met} onClick={() => { playSfx("rebirth"); commit(reforge(getGame())); }}>Rebirth</Button>
@@ -4137,7 +4262,7 @@ function ExpeditionPanel({ game, activeWeek }: { game: GameState; activeWeek: bo
   }, [canBoost]);
 
   const selectedRoute = findExpeditionRoute(routeId) ?? EXPEDITION_ROUTES[0]!;
-  const availableDroids = game.droids.filter((d) => d.duty === "floor" && game.companion !== d.id);
+  const availableDroids = game.droids.filter((d) => d.duty === "floor" && !isCompanionDroid(game, d.id));
   const validPicked = pickedIds.filter((id) => availableDroids.some((d) => d.id === id)).slice(0, selectedRoute.slots);
   const discovered = new Set(exp?.discoveredDroids ?? []);
 

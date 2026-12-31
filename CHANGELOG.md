@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0 — 2026-12-31
+
+- **2nd Companion Slot — 250 shards, one-time:** `companionSlot2` unlocks `companion2`. Both companions' bonuses apply; same-type bonuses multiply. Iconic overdrive works from either slot. Companions can't be sent on expeditions. Set from the droid card. Kept across Rebirth and Super Rebirth.
+- **Fusion Insurance — 40 shards per charge:** `fusionInsurance` charges. `fuseDroids(state, ids, insure)` with a charge held keeps the inputs and still queues the result, consuming 1 charge. Requirements unchanged.
+- **Rebirth Droid Skip — 60 shards:** `rebirthSkip` + `rebirthSkipIndex`. Waives one droid requirement for the next rebirth (auto: first missing). 1 per rebirth, consumed on rebirth, never credits.
+- **Mutation Upgrade — 150 shards:** sets `mutated` (Shiny, ×2 base income) on a chosen owned droid. Blocked for already-Shiny, Iconic, and Inactive Prism droids.
+- **Persistence:** New fields sanitized in `hydrateSave`; old saves default to not purchased.
+- **Tests:** added `tests/v160.test.ts`.
+
 ## 1.5.5 — 2026-12-31
 
 - **Super Rebirth unlock:** Minimum rebirth changed from 5 to 9 (`SUPER_REBIRTH_MIN_REBIRTH`). Applied to the sim, the Index button and preview, the Index tab notification dot, and Next Goals. Updated Help and walkthrough text.

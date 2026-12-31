@@ -190,6 +190,15 @@ export function hydrateSave(parsed: unknown): GameState | null {
     if (!Array.isArray(hydrated.ownedIconics)) hydrated.ownedIconics = [];
     if (hydrated.prismTier === undefined) hydrated.prismTier = 0;
     if (hydrated.companion === undefined) hydrated.companion = null;
+    // v1.6.0 Shard Shop additions: sanitize, defaulting old saves to "not purchased".
+    hydrated.companionSlot2 = hydrated.companionSlot2 === true;
+    if (!hydrated.companionSlot2 || typeof hydrated.companion2 !== "string") hydrated.companion2 = null;
+    if (hydrated.companion2 && hydrated.companion2 === hydrated.companion) hydrated.companion2 = null;
+    hydrated.fusionInsurance = typeof hydrated.fusionInsurance === "number" && Number.isFinite(hydrated.fusionInsurance) ? Math.max(0, Math.floor(hydrated.fusionInsurance)) : 0;
+    hydrated.rebirthSkip = hydrated.rebirthSkip === true;
+    if (!hydrated.rebirthSkip || typeof hydrated.rebirthSkipIndex !== "number" || !Number.isInteger(hydrated.rebirthSkipIndex) || hydrated.rebirthSkipIndex < 0) {
+      hydrated.rebirthSkipIndex = null;
+    }
     if (!Array.isArray(hydrated.rebirthNeed)) hydrated.rebirthNeed = [];
     if (hydrated.combo === undefined) hydrated.combo = 0;
     if (hydrated.comboTimer === undefined) hydrated.comboTimer = 0;

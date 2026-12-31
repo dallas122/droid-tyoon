@@ -4,9 +4,19 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.5.5";
+export const CURRENT_VERSION = "1.6.0";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.6.0",
+    date: "2026-12-31",
+    highlights: [
+      "2nd Companion Slot (250 shards): One-time purchase that lets 2 companions be active at once. Both bonuses apply and stack. Pick the second companion from a droid's card; it shows under the first companion avatar. Kept across Rebirth and Super Rebirth.",
+      "Fusion Insurance (40 shards each): A consumable charge. With insurance on in Fuse, the 3 input droids are returned and you still get the fused droid. Normal fusion requirements and credit cost still apply. The owned count is shown in the Shard Shop and Fuse.",
+      "Rebirth Droid Skip (60 shards): Waives exactly 1 required droid for your next rebirth. It auto-covers the first missing droid, or you can choose which one. Limit 1 per rebirth, used up when you rebirth, and it never covers credits.",
+      "Mutation Upgrade (150 shards): Makes a chosen owned droid Shiny (×2 base income). Works on Prism, Corrupted and Relic droids, but not Iconics, Inactive Prisms, or droids that are already Shiny.",
+    ],
+  },
   {
     version: "1.5.5",
     date: "2026-12-31",

@@ -1459,7 +1459,7 @@ export function startExpedition(
   if (uniqueIds.length !== route.slots) return prev;
   for (const id of uniqueIds) {
     const d = prev.droids.find((x) => x.id === id);
-    if (!d || d.duty !== "floor" || prev.companion === id || isDroidOnExpedition(prev, id)) {
+    if (!d || d.duty !== "floor" || isCompanionDroid(prev, id) || isDroidOnExpedition(prev, id)) {
       return prev;
     }
   }
@@ -2156,6 +2156,30 @@ function addDroid(
   }
 }
 
+/** v1.6.0: ids of all active companions (slot 1, plus slot 2 when purchased). */
+export function companionIds(s: { companion?: string | null; companion2?: string | null; companionSlot2?: boolean }): string[] {
+  const ids: string[] = [];
+  if (s.companion) ids.push(s.companion);
+  if (s.companionSlot2 && s.companion2 && s.companion2 !== s.companion) ids.push(s.companion2);
+  return ids;
+}
+
+export function isCompanionDroid(s: { companion?: string | null; companion2?: string | null; companionSlot2?: boolean }, id: string): boolean {
+  return companionIds(s).includes(id);
+}
+
+function companionDroidsOf(s: GameState): Droid[] {
+  return companionIds(s)
+    .map((id) => (s.droids ?? []).find((d) => d.id === id))
+    .filter((d): d is Droid => !!d);
+}
+
+/** Clear a droid from whichever companion slot holds it. */
+function clearCompanionRef(s: GameState, ids: string[]) {
+  if (s.companion && ids.includes(s.companion)) s.companion = null;
+  if (s.companion2 && ids.includes(s.companion2)) s.companion2 = null;
+}
+
 export function companionBonus(d: { type: string; rarity: string; variant: number; iconic?: boolean }) {
   if (d.iconic) return 1;
   const rarityScale: Record<string, number> = { common: 1, uncommon: 1.2, rare: 1.45, epic: 1.75, legendary: 2.15 };
@@ -2200,9 +2224,10 @@ export function hasIconicPassive(s: GameState, name: string): boolean {
 
 /** v1.0.67: true when the named Iconic droid is currently equipped as Companion. */
 export function hasIconicOverdrive(s: GameState, name: string): boolean {
-  if (!s.companion) return false;
+  const ids = companionIds(s);
+  if (!ids.length) return false;
   const key = name.trim().toLowerCase();
-  const c = (s.droids ?? []).find((d) => d.id === s.companion);
+  const c = (s.droids ?? []).find((d) => ids.includes(d.id) && (!!d.iconic || d.rarity === "iconic") && d.name.trim().toLowerCase() === key);
   return !!c && (!!c.iconic || c.rarity === "iconic") && c.name.trim().toLowerCase() === key;
 }
 
@@ -2502,8 +2527,9 @@ export function lineRates(s: GameState, nowMs = Date.now()) {
   c *= c3poIncomeMult(s);
   if (s.event?.kind === "credits") c *= s.event.multiplier;
   c *= getCurrentWeeklyEvent(nowMs).modifiers.incomeMult;
-  const companion = s.droids.find((d) => d.id === s.companion);
-  if (companion?.type === "astro") c *= companionBonus(companion);
+  for (const companion of companionDroidsOf(s)) {
+    if (companion.type === "astro") c *= companionBonus(companion);
+  }
   return c;
 }
 
@@ -3349,7 +3375,7 @@ export function sellDroid(prev: GameState, id: string): GameState {
   s.droids = s.droids.filter((x) => x.id !== id);
   if (s.upgradePityById) delete s.upgradePityById[id];
   if (s.missionQueue) s.missionQueue = s.missionQueue.filter((q) => q !== id);
-  if (s.companion === id) s.companion = null;
+  clearCompanionRef(s, [id]);
   return s;
 }
 
@@ -3362,8 +3388,10 @@ export function fusionPriceOf(d: { name: string; type: TypeId; variant: Variant;
   return Math.floor(base * variantMult(d.variant));
 }
 
-export function fuseDroids(prev: GameState, ids: [string, string, string]): GameState {
+export function fuseDroids(prev: GameState, ids: [string, string, string], insure = false): GameState {
   const s = structuredClone(prev);
+  // v1.6.0: Fusion Insurance. Only applies when requested and a charge is held; all normal requirements still apply.
+  const insured = insure && fusionInsuranceCount(prev) >= 1;
   const droids = ids.map((id) => s.droids.find((d) => d.id === id)).filter(Boolean) as Droid[];
   if (droids.length !== 3) return prev;
   if (new Set(ids).size !== 3) return prev;
@@ -3434,12 +3462,17 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
   }
   s.credits -= cost;
   noteSpend(s, cost);
-  for (const id of ids) {
-    s.droids = s.droids.filter((d) => d.id !== id);
-    if (s.upgradePityById) delete s.upgradePityById[id];
+  if (insured) {
+    s.fusionInsurance = fusionInsuranceCount(s) - 1;
+  } else {
+    for (const id of ids) {
+      s.droids = s.droids.filter((d) => d.id !== id);
+      if (s.upgradePityById) delete s.upgradePityById[id];
+    }
   }
   if (s.missionQueue) s.missionQueue = s.missionQueue.filter((q) => !ids.includes(q));
-  if (s.companion && ids.includes(s.companion)) s.companion = null;
+  // v1.6.0: insured fusions return the inputs, so companions among them stay companions.
+  if (!insured) clearCompanionRef(s, ids);
   const total = rarityBuildTime(resultRarity, resultVariant, resultOutput) * 0.6;
   const fusionSpeed = 1 + (s.rebirth ?? 0) * 0.25;
   s.fusionBuilds.push({
@@ -3455,6 +3488,7 @@ export function fuseDroids(prev: GameState, ids: [string, string, string]): Game
   });
   ensureMeta(s);
   s.stats!.fusions += 1;
+  if (insured) pushFeedback(s, "Fusion Insurance used · input droids returned · " + s.fusionInsurance + " left");
   bumpQuest(s, "fuse");
   bumpWeeklyGoal(s, "fuse");
   addWeeklyEventPoints(s, EVENT_POINT_VALUES.fuse);
@@ -3756,11 +3790,15 @@ export function reforgeRequirements(s: GameState) {
     rollRebirthNeed(s);
   }
   const need = s.rebirthNeed;
-  const have = need.filter((n) => s.droids.some((d) => d.name === n.name && d.variant >= n.variant));
+  const ownedAt = (n: { name: string; variant: number }) => s.droids.some((d) => d.name === n.name && d.variant >= n.variant);
+  const have = need.filter(ownedAt);
+  // v1.6.0: a Rebirth Droid Skip waives exactly one required droid (never credits).
+  const skipIndex = rebirthSkipCoverage(s);
+  const satisfied = need.filter((n, idx) => ownedAt(n) || idx === skipIndex);
   const creditNeed = rebirthCreditNeed(s.rebirth);
-  const met = have.length === need.length && need.length > 0 && s.credits >= creditNeed;
+  const met = satisfied.length === need.length && need.length > 0 && s.credits >= creditNeed;
   const text = need.map((n) => `${n.name} ${VARIANT_LABELS[n.variant] ?? "Default"}+`).join(", ");
-  return { need, have, met, creditNeed, text: `Need: ${text} and ${creditNeed} credits` };
+  return { need, have, met, creditNeed, skipIndex, text: `Need: ${text} and ${creditNeed} credits` };
 }
 
 type SimState = GameState & { minigames?: MiniGame[] };
@@ -4115,6 +4153,7 @@ export function repairIds(state: GameState): GameState {
   const storage = s.storage ?? [];
   const refs: unknown[] = [
     s.companion,
+    s.companion2,
     ...(s.buildQueue ?? []),
     ...(s.missionQueue ?? []),
     ...(s.jobs ?? []).flatMap((j) => j.assigned ?? []),
@@ -4151,6 +4190,9 @@ export function reforge(prev: GameState): GameState {
   const req = reforgeRequirements(prev);
   if (!req.met) return prev;
   const s = createGame(prev.seed, prev.company);
+  // v1.6.0: the skip is consumed by this rebirth.
+  s.rebirthSkip = false;
+  s.rebirthSkipIndex = null;
   s.rebirth = prev.rebirth + 1;
   s.rng = (((prev.rng || prev.seed) ^ (s.rebirth * 9973) ^ (Date.now() & 0xffffffff)) >>> 0) || 1;
   rollRebirthNeed(s);
@@ -4211,6 +4253,9 @@ export function reforge(prev: GameState): GameState {
   s.equippedCosmetics = normalizeEquippedCosmetics(prev.equippedCosmetics, s.unlockedCosmetics);
   s.lastCosmeticPull = null;
   s.companion = prev.companion ?? null;
+  s.companionSlot2 = prev.companionSlot2 === true;
+  s.companion2 = s.companionSlot2 ? (prev.companion2 ?? null) : null;
+  s.fusionInsurance = fusionInsuranceCount(prev);
   s.upgradePity = Math.max(0, Math.floor(prev.upgradePity ?? 0));
   if (prev.upgradePityById) s.upgradePityById = { ...prev.upgradePityById };
   restoreAchievements(s);
@@ -4273,6 +4318,13 @@ export function superRebirth(prev: GameState): GameState {
   s.claimedAchievements = [...new Set([...(prev.claimedAchievements ?? [])])];
   s.ownedIconics = [...(prev.ownedIconics ?? [])];
   s.prismTier = prismTierOf(prev);
+  // v1.6.0 Shard Shop purchases kept across Super Rebirth (droids are reset, so companion slots start empty).
+  s.companionSlot2 = prev.companionSlot2 === true;
+  s.companion2 = null;
+  s.companion = null;
+  s.fusionInsurance = fusionInsuranceCount(prev);
+  s.rebirthSkip = false;
+  s.rebirthSkipIndex = null;
   s.variantBoost = prev.variantBoost ? { ...prev.variantBoost } : null;
   if (typeof prev.variantBoostCooldown === "number" && Number.isFinite(prev.variantBoostCooldown)) {
     s.variantBoostCooldown = prev.variantBoostCooldown;
@@ -4332,8 +4384,7 @@ export function step(prev: GameState, dt: number): GameState {
   // builds, synergies & collection book
   const syn = floorSynergies(s);
   const idxBonus = indexCollectionBonus(s);
-  const companion = s.droids.find((d) => d.id === s.companion);
-  const companionBuild = companion?.type === "building" ? companionBonus(companion) : 1;
+  const companionBuild = companionDroidsOf(s).reduce((m, companion) => (companion.type === "building" ? m * companionBonus(companion) : m), 1);
   const eventBuild = s.event?.kind === "build" && Number.isFinite(s.event.multiplier) && s.event.multiplier > 0 ? s.event.multiplier : 1;
   const stationSpeed = companionBuild * eventBuild * odBuild * syn.buildSpeedMult * idxBonus.buildSpeedMult * bb8BuildSpeedMult(s);
   for (const b of s.builds) {
@@ -4443,8 +4494,7 @@ export function step(prev: GameState, dt: number): GameState {
 
 /** Wall-clock speed of active builds (Worker companion bonus). */
 export function buildTickSpeed(s: GameState, nowMs = Date.now(), weeklyBuildMultOverride?: number) {
-  const companion = s.droids.find((d) => d.id === s.companion);
-  let speed = companion?.type === "building" ? companionBonus(companion) : 1;
+  let speed = companionDroidsOf(s).reduce((m, companion) => (companion.type === "building" ? m * companionBonus(companion) : m), 1);
   if (s.event?.kind === "build" && Number.isFinite(s.event.multiplier) && s.event.multiplier > 1) speed *= s.event.multiplier;
   speed *= overdriveMult(s);
   speed *= floorSynergies(s).buildSpeedMult;
@@ -4854,13 +4904,13 @@ export function startMiniGame(prev: GameState, role: TypeId, droidId: string, ti
   if (s.credits < fee) return prev;
   s.credits -= fee;
   noteSpend(s, fee);
-  const companion = s.droids.find((x) => x.id === s.companion);
+  const companionMission = companionDroidsOf(s).reduce((m, companion) => (companion.type === "battle" && !companion.iconic ? m * companionBonus(companion) : m), 1);
   const reward = Math.floor(
     missionRewardBasis(s, d) *
       12 *
       MISSION_PAYOUT_MULT *
       (tier === "hard" ? 2.4 : tier === "medium" ? 1.6 : 1) *
-      (companion?.type === "battle" && !companion.iconic ? companionBonus(companion) : 1) *
+      companionMission *
       missionRewardMult(s)
   );
   const total = Math.max(1, Math.floor((40 + d.variant * 8) * wg22MissionDurationMult(s)));
@@ -4953,13 +5003,117 @@ export function queueMission(prev: GameState, droidId: string): GameState {
   return s;
 }
 
-export function setCompanion(prev: GameState, droidId: string | null): GameState {
+/** v1.6.0: set or clear a companion slot (1 or 2). Slot 2 requires the purchased 2nd companion slot. A droid can only fill one slot. */
+export function setCompanion(prev: GameState, droidId: string | null, slot: 1 | 2 = 1): GameState {
   if (droidId !== null) {
     const d = prev.droids.find((x) => x.id === droidId);
     if (!d || d.duty !== "floor" || isDroidOnExpedition(prev, droidId)) return prev;
   }
+  if (slot === 2 && !prev.companionSlot2) return prev;
   const s = structuredClone(prev);
-  s.companion = droidId;
+  if (droidId !== null) {
+    // Moving a droid between slots frees the other slot.
+    if (slot === 1 && s.companion2 === droidId) s.companion2 = null;
+    if (slot === 2 && s.companion === droidId) s.companion = null;
+  }
+  if (slot === 2) s.companion2 = droidId;
+  else s.companion = droidId;
+  return s;
+}
+
+// ---------------------------------------------------------------------------
+// v1.6.0 Shard Shop additions
+// ---------------------------------------------------------------------------
+
+export const COMPANION_SLOT_2_COST = 250;
+export const FUSION_INSURANCE_COST = 40;
+export const REBIRTH_SKIP_COST = 60;
+export const MUTATION_UPGRADE_COST = 150;
+
+function pushFeedback(s: GameState, text: string) {
+  if (!Array.isArray(s.feedback)) s.feedback = [];
+  s.feedback.push({ text, amount: 0, at: Date.now(), crit: true });
+}
+
+/** One-time permanent purchase: unlocks a second companion slot. */
+export function buyCompanionSlot2(prev: GameState): GameState {
+  if (prev.companionSlot2) return prev;
+  if ((prev.shards ?? 0) < COMPANION_SLOT_2_COST) return prev;
+  const s = structuredClone(prev);
+  s.shards -= COMPANION_SLOT_2_COST;
+  s.companionSlot2 = true;
+  if (s.companion2 === undefined) s.companion2 = null;
+  pushFeedback(s, "2nd Companion Slot unlocked");
+  return s;
+}
+
+/** Consumable: +1 Fusion Insurance charge. */
+export function buyFusionInsurance(prev: GameState): GameState {
+  if ((prev.shards ?? 0) < FUSION_INSURANCE_COST) return prev;
+  const s = structuredClone(prev);
+  s.shards -= FUSION_INSURANCE_COST;
+  s.fusionInsurance = Math.max(0, Math.floor(s.fusionInsurance ?? 0)) + 1;
+  pushFeedback(s, "Fusion Insurance +1 · " + s.fusionInsurance + " owned");
+  return s;
+}
+
+export function fusionInsuranceCount(s: GameState): number {
+  const n = Math.floor(s.fusionInsurance ?? 0);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** Which requirement index the skip covers right now, or -1 if no skip is active. */
+export function rebirthSkipCoverage(s: GameState): number {
+  if (!s.rebirthSkip) return -1;
+  const need = s.rebirthNeed ?? [];
+  const idx = s.rebirthSkipIndex;
+  if (typeof idx === "number" && Number.isInteger(idx) && idx >= 0 && idx < need.length) return idx;
+  return need.findIndex((n) => !s.droids.some((d) => d.name === n.name && d.variant >= n.variant));
+}
+
+/** Buy a Rebirth Droid Skip for the current rebirth (max 1 per rebirth). Optionally choose the requirement index. */
+export function buyRebirthSkip(prev: GameState, index: number | null = null): GameState {
+  if (prev.rebirthSkip) return prev;
+  if ((prev.shards ?? 0) < REBIRTH_SKIP_COST) return prev;
+  const need = prev.rebirthNeed ?? [];
+  if (index !== null && (!Number.isInteger(index) || index < 0 || index >= need.length)) return prev;
+  const s = structuredClone(prev);
+  s.shards -= REBIRTH_SKIP_COST;
+  s.rebirthSkip = true;
+  s.rebirthSkipIndex = index;
+  pushFeedback(s, "Rebirth Droid Skip ready · covers 1 required droid");
+  return s;
+}
+
+/** Choose (or change) which required droid the active skip covers. */
+export function setRebirthSkipIndex(prev: GameState, index: number | null): GameState {
+  if (!prev.rebirthSkip) return prev;
+  const need = prev.rebirthNeed ?? [];
+  if (index !== null && (!Number.isInteger(index) || index < 0 || index >= need.length)) return prev;
+  const s = structuredClone(prev);
+  s.rebirthSkipIndex = index;
+  return s;
+}
+
+/** Why a droid cannot receive the Mutation upgrade, or null if it can. */
+export function mutationUpgradeBlocker(s: GameState, droidId: string): string | null {
+  const d = (s.droids ?? []).find((x) => x.id === droidId);
+  if (!d) return "Droid not found";
+  if (d.mutated) return "Already Shiny";
+  if (d.iconic || d.rarity === "iconic") return "Iconic droids can't be mutated";
+  if (d.prismInactive) return "Awaken this Inactive Prism first";
+  return null;
+}
+
+/** Apply the Shiny mutation (×2 base income) to one owned floor droid. */
+export function buyMutationUpgrade(prev: GameState, droidId: string): GameState {
+  if ((prev.shards ?? 0) < MUTATION_UPGRADE_COST) return prev;
+  if (mutationUpgradeBlocker(prev, droidId)) return prev;
+  const s = structuredClone(prev);
+  const d = s.droids.find((x) => x.id === droidId)!;
+  s.shards -= MUTATION_UPGRADE_COST;
+  d.mutated = true;
+  pushFeedback(s, "✦ MUTATED! " + d.name + " is now Shiny (×2 income)");
   return s;
 }
 

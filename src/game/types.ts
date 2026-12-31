@@ -97,6 +97,16 @@ export type GameState = {
   achievements?: string[];
   claimedAchievements?: string[];
   companion?: string | null;
+  /** v1.6.0: second companion slot purchased in the Shard Shop (permanent, kept across Rebirth & Super Rebirth). */
+  companionSlot2?: boolean;
+  /** v1.6.0: droid id in the second companion slot. */
+  companion2?: string | null;
+  /** v1.6.0: Fusion Insurance charges owned. */
+  fusionInsurance?: number;
+  /** v1.6.0: Rebirth Droid Skip bought for the current rebirth (consumed on rebirth). */
+  rebirthSkip?: boolean;
+  /** v1.6.0: index into rebirthNeed that the skip waives, or null to auto-cover the first missing requirement. */
+  rebirthSkipIndex?: number | null;
   buildQueue?: string[];
   missionQueue?: string[];
   ownedIconics?: string[];
