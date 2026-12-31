@@ -164,7 +164,7 @@ body {
 .build-arms.is-active .arms-scan { animation: bayScan 2.2s linear infinite; }
 .build-arms.is-active .arms-eye { animation: eyePulse 1.4s ease-in-out infinite; }
 .build-arms.is-active .arms-grip { animation: eyePulse 0.8s ease-in-out infinite; }
-.build-arms.is-active .arms-droid { animation: droidAssemble 3.2s ease-in-out infinite; }
+.build-arms.is-active .arms-bot { animation: botAssemble 3.2s ease-in-out infinite; }
 
 @keyframes armShoulderL { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(14deg); } }
 @keyframes armElbowL { 0%, 100% { transform: rotate(10deg); } 50% { transform: rotate(-16deg); } }
@@ -175,7 +175,7 @@ body {
 @keyframes bayGlow { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
 @keyframes bayScan { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 0.9; } 85% { opacity: 0.9; } 100% { transform: translateY(52px); opacity: 0; } }
 @keyframes eyePulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
-@keyframes droidAssemble { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+@keyframes botAssemble { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
 
 @media (prefers-reduced-motion: reduce) {
   .build-arms.is-active .arms-left-shoulder,
@@ -189,7 +189,7 @@ body {
   .build-arms.is-active .arms-scan,
   .build-arms.is-active .arms-eye,
   .build-arms.is-active .arms-grip,
-  .build-arms.is-active .arms-droid { animation: none; }
+  .build-arms.is-active .arms-bot { animation: none; }
 }
 
 .upgrade-wheel {
@@ -236,12 +236,12 @@ button:not(:disabled) {
   }
 }
 
-/* v1.0.61: droid mission scenes (replace emoji animations) */
+/* v1.0.61: bot mission scenes (replace emoji animations) */
 .mission-scene svg { display: block; }
 .mission-scene [class^="ms-"], .mission-scene [class*=" ms-"] { transform-box: view-box; }
 
-.mission-battle .ms-battle-droid { animation: msRecoil 1.2s ease-in-out infinite; }
-.mission-battle .ms-blaster { transform-origin: 52px 39px; animation: msBlaster 1.2s ease-in-out infinite; }
+.mission-battle .ms-battle-bot { animation: msRecoil 1.2s ease-in-out infinite; }
+.mission-battle .ms-pulse { transform-origin: 52px 39px; animation: msPulse 1.2s ease-in-out infinite; }
 .mission-battle .ms-visor { animation: eyePulse 1.4s ease-in-out infinite; }
 .mission-battle .ms-bolt { opacity: 0; }
 .mission-battle .ms-bolt-a { animation: msBolt 1.2s linear infinite; }
@@ -250,15 +250,15 @@ button:not(:disabled) {
 .mission-battle .ms-target-core { animation: eyePulse 0.8s ease-in-out infinite; }
 .mission-battle .ms-impact { transform-origin: 246px 36px; opacity: 0; animation: msImpact 1.2s ease-out infinite 0.5s; }
 
-.mission-astro .ms-stars { animation: msStars 9s linear infinite; }
-.mission-astro .ms-radar { transform-origin: 262px 36px; animation: msRadar 3s linear infinite; }
-.mission-astro .ms-beacon { animation: eyePulse 1.1s ease-in-out infinite; }
-.mission-astro .ms-beacon-b { animation-delay: 0.5s; }
-.mission-astro .ms-astro-droid { animation: msHover 2.2s ease-in-out infinite; }
-.mission-astro .ms-lens { animation: eyePulse 1.6s ease-in-out infinite; }
-.mission-astro .ms-telemetry { animation: msDash 1.2s linear infinite; }
+.mission-navigator .ms-stars { animation: msStars 9s linear infinite; }
+.mission-navigator .ms-radar { transform-origin: 262px 36px; animation: msRadar 3s linear infinite; }
+.mission-navigator .ms-beacon { animation: eyePulse 1.1s ease-in-out infinite; }
+.mission-navigator .ms-beacon-b { animation-delay: 0.5s; }
+.mission-navigator .ms-navigator-bot { animation: msHover 2.2s ease-in-out infinite; }
+.mission-navigator .ms-lens { animation: eyePulse 1.6s ease-in-out infinite; }
+.mission-navigator .ms-telemetry { animation: msDash 1.2s linear infinite; }
 
-.mission-worker .ms-worker-droid { animation: msHover 2.6s ease-in-out infinite; }
+.mission-worker .ms-worker-bot { animation: msHover 2.6s ease-in-out infinite; }
 .mission-worker .ms-visor { animation: eyePulse 1.4s ease-in-out infinite; }
 .mission-worker .ms-clamp-top { transform-origin: 70px 32px; animation: msClampTop 1.4s ease-in-out infinite; }
 .mission-worker .ms-clamp-bottom { transform-origin: 70px 42px; animation: msClampBottom 1.4s ease-in-out infinite; }
@@ -267,7 +267,7 @@ button:not(:disabled) {
 .mission-worker .ms-flow { stroke-dasharray: 10 8; animation: msDash 0.9s linear infinite; }
 
 @keyframes msRecoil { 0%, 100% { transform: translateX(0); } 12% { transform: translateX(-2px); } 30% { transform: translateX(0); } }
-@keyframes msBlaster { 0%, 100% { transform: rotate(0deg); } 10% { transform: rotate(-4deg); } }
+@keyframes msPulse { 0%, 100% { transform: rotate(0deg); } 10% { transform: rotate(-4deg); } }
 @keyframes msBolt { 0% { transform: translateX(0); opacity: 0; } 6% { opacity: 1; } 48% { transform: translateX(156px); opacity: 1; } 52% { transform: translateX(160px); opacity: 0; } 100% { transform: translateX(160px); opacity: 0; } }
 @keyframes msImpact { 0%, 40% { opacity: 0; transform: scale(0.4); } 50% { opacity: 1; transform: scale(1.3); } 70% { opacity: 0.4; transform: scale(0.9); } 100% { opacity: 0; transform: scale(0.5); } }
 @keyframes msTarget { 0%, 100% { transform: translateY(-4px); } 50% { transform: translateY(4px); } }
@@ -339,7 +339,7 @@ button:not(:disabled) {
   .prism-radiant { animation: none; }
 }
 
-/* v1.0.69: Inactive Prism droid card treatment */
+/* v1.0.69: Inactive Prism bot card treatment */
 .prism-inactive {
   border-color: #cbd5e1 !important;
   background-image: linear-gradient(135deg, rgba(203, 213, 225, 0.24), rgba(148, 163, 184, 0.16) 50%, rgba(125, 211, 252, 0.20)) !important;
@@ -537,23 +537,23 @@ button:not(:disabled) {
   );
 }
 
-/* Droid Card Frames */
-.app-root[data-card-frame="frame-riveted"] .droid-card {
+/* Bot Card Frames */
+.app-root[data-card-frame="frame-riveted"] .bot-card {
   outline: 1px solid rgba(226, 232, 240, 0.6);
   outline-offset: -5px;
 }
 
-.app-root[data-card-frame="frame-neon-edge"] .droid-card {
+.app-root[data-card-frame="frame-neon-edge"] .bot-card {
   outline: 1.5px solid var(--color-steel);
   outline-offset: -4px;
 }
 
-.app-root[data-card-frame="frame-gilded-crest"] .droid-card {
+.app-root[data-card-frame="frame-gilded-crest"] .bot-card {
   outline: 1.5px solid #ffd166;
   outline-offset: -4px;
 }
 
-.app-root[data-card-frame="frame-gilded-crest"] .droid-card::after {
+.app-root[data-card-frame="frame-gilded-crest"] .bot-card::after {
   content: "";
   position: absolute;
   inset: 2px;
@@ -698,10 +698,10 @@ button:not(:disabled) {
 }
 
 /* =========================================================
-   v1.0.74: Bold, unmistakable Belt Skins & Droid Card Frames
+   v1.0.74: Bold, unmistakable Belt Skins & Bot Card Frames
    The v1.0.72 skins only tinted the belt with faint 6-22% opacity
    patterns that the full-width belt cards covered, and the frames
-   were thin inset outlines drawn only on Droids-floor cards.
+   were thin inset outlines drawn only on Bots-floor cards.
    ========================================================= */
 
 /* v1.0.76: belt cards keep the classic 4px (mx-1) side inset on every belt skin, so
@@ -825,19 +825,19 @@ button:not(:disabled) {
   to { background-position: 200% 0; }
 }
 
-/* ---------- Droid Card Frames ---------- */
+/* ---------- Bot Card Frames ---------- */
 /* v1.0.76: no `position: relative` here. It overrode the Shop belt cards' `absolute`,
-   dropping them into normal flow (huge gaps, content-sized widths). Every .droid-card is
+   dropping them into normal flow (huge gaps, content-sized widths). Every .bot-card is
    already positioned by its own classes (belt: absolute; floor/storage/build: relative). */
-.belt-track > button.droid-card {
+.belt-track > button.bot-card {
   position: absolute;
 }
-.app-root[data-card-frame="frame-riveted"] .droid-card::before,
-.app-root[data-card-frame="frame-riveted"] .droid-card::after,
-.app-root[data-card-frame="frame-neon-edge"] .droid-card::before,
-.app-root[data-card-frame="frame-neon-edge"] .droid-card::after,
-.app-root[data-card-frame="frame-gilded-crest"] .droid-card::before,
-.app-root[data-card-frame="frame-gilded-crest"] .droid-card::after {
+.app-root[data-card-frame="frame-riveted"] .bot-card::before,
+.app-root[data-card-frame="frame-riveted"] .bot-card::after,
+.app-root[data-card-frame="frame-neon-edge"] .bot-card::before,
+.app-root[data-card-frame="frame-neon-edge"] .bot-card::after,
+.app-root[data-card-frame="frame-gilded-crest"] .bot-card::before,
+.app-root[data-card-frame="frame-gilded-crest"] .bot-card::after {
   content: "";
   position: absolute;
   pointer-events: none;
@@ -845,11 +845,11 @@ button:not(:disabled) {
 }
 
 /* Riveted Alloy (Rare): brushed-steel outer band, inner bevel ring, 4 corner rivets. */
-.app-root[data-card-frame="frame-riveted"] .droid-card {
+.app-root[data-card-frame="frame-riveted"] .bot-card {
   outline: 3px solid #cbd5e1 !important;
   outline-offset: 0px;
 }
-.app-root[data-card-frame="frame-riveted"] .droid-card::before {
+.app-root[data-card-frame="frame-riveted"] .bot-card::before {
   inset: -3px;
   z-index: 3;
   background-image:
@@ -859,7 +859,7 @@ button:not(:disabled) {
     radial-gradient(circle at calc(100% - 6px) calc(100% - 6px), #ffffff 0 1.4px, #e2e8f0 1.8px 3px, #64748b 3.4px 4.4px, #0f172a 4.8px 5.6px, transparent 6px);
   box-shadow: 0 0 0 1px #475569, 0 0 0 2px #0f172a, 0 3px 8px rgba(0, 0, 0, 0.55);
 }
-.app-root[data-card-frame="frame-riveted"] .droid-card::after {
+.app-root[data-card-frame="frame-riveted"] .bot-card::after {
   inset: 1px;
   z-index: 2;
   border: 1.5px solid rgba(241, 245, 249, 0.9);
@@ -867,11 +867,11 @@ button:not(:disabled) {
 }
 
 /* Neon Edge (Epic): electric cyan neon border, outer + inner glow, corner brackets. */
-.app-root[data-card-frame="frame-neon-edge"] .droid-card {
+.app-root[data-card-frame="frame-neon-edge"] .bot-card {
   outline: 2px solid #67e8f9 !important;
   outline-offset: 1px;
 }
-.app-root[data-card-frame="frame-neon-edge"] .droid-card::before {
+.app-root[data-card-frame="frame-neon-edge"] .bot-card::before {
   inset: -4px;
   z-index: 3;
   border-radius: 6px;
@@ -885,7 +885,7 @@ button:not(:disabled) {
   background-position: left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom;
   filter: drop-shadow(0 0 4px #22d3ee) drop-shadow(0 0 9px rgba(34, 211, 238, 0.85));
 }
-.app-root[data-card-frame="frame-neon-edge"] .droid-card::after {
+.app-root[data-card-frame="frame-neon-edge"] .bot-card::after {
   inset: 2px;
   z-index: 2;
   inset: -1px;
@@ -898,11 +898,11 @@ button:not(:disabled) {
 }
 
 /* Gilded Crest (Legendary): radiant gold border, champagne corner crests, gold bevel, warm aura. */
-.app-root[data-card-frame="frame-gilded-crest"] .droid-card {
+.app-root[data-card-frame="frame-gilded-crest"] .bot-card {
   outline: 3px solid #ffd166 !important;
   outline-offset: 0px;
 }
-.app-root[data-card-frame="frame-gilded-crest"] .droid-card::before {
+.app-root[data-card-frame="frame-gilded-crest"] .bot-card::before {
   inset: -4px;
   z-index: 3;
   background-image:
@@ -912,7 +912,7 @@ button:not(:disabled) {
     radial-gradient(circle at calc(100% - 5px) calc(100% - 5px), #fffbeb 0 2px, #fde68a 2.5px 4.5px, #b7791f 5px 6.5px, transparent 7px);
   filter: drop-shadow(0 0 3px rgba(253, 224, 71, 0.9)) drop-shadow(0 0 8px rgba(245, 158, 11, 0.6));
 }
-.app-root[data-card-frame="frame-gilded-crest"] .droid-card::after {
+.app-root[data-card-frame="frame-gilded-crest"] .bot-card::after {
   inset: 2px;
   z-index: 2;
   inset: -1px;
@@ -992,11 +992,11 @@ button:not(:disabled) {
 }
 
 /* Chrono Circuit (Event Exclusive Legendary Card Frame): teal-and-gold chronometer circuit rim. */
-.app-root[data-card-frame="frame-chrono-circuit"] .droid-card {
+.app-root[data-card-frame="frame-chrono-circuit"] .bot-card {
   outline: 3px solid #2dd4bf !important;
   outline-offset: 0px;
 }
-.app-root[data-card-frame="frame-chrono-circuit"] .droid-card::before {
+.app-root[data-card-frame="frame-chrono-circuit"] .bot-card::before {
   inset: -4px;
   z-index: 3;
   background-image:
@@ -1011,7 +1011,7 @@ button:not(:disabled) {
   background-position: left 12px top, right 12px top, left 12px bottom, right 12px bottom, 0 0, 0 0, 0 0, 0 0;
   filter: drop-shadow(0 0 4px rgba(45, 212, 191, 0.9)) drop-shadow(0 0 9px rgba(251, 191, 36, 0.55));
 }
-.app-root[data-card-frame="frame-chrono-circuit"] .droid-card::after {
+.app-root[data-card-frame="frame-chrono-circuit"] .bot-card::after {
   inset: -1px;
   z-index: 2;
   border: 2px solid #5eead4;

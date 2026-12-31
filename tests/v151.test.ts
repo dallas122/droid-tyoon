@@ -12,12 +12,12 @@ import {
   createGame,
   normalizeEventData,
   reforge,
-  superRebirth,
+  coreReforging,
   syncWeeklyEvent,
   tapAction,
   buyUpgrade,
 } from "../src/game/sim.ts";
-import { CORRUPTION_INDEX_DROIDS } from "../src/game/catalog.ts";
+import { CORRUPTION_INDEX_BOTS } from "../src/game/catalog.ts";
 import { WEEK_EPOCH_MS, WEEK_MS, getWeeklyEventForWeek } from "../src/game/weeklyEvents.ts";
 import { hydrateSave } from "../src/game/store.ts";
 import type { GameState } from "../src/game/types.ts";
@@ -37,7 +37,7 @@ function at<T>(ms: number, fn: () => T): T {
   }
 }
 
-const NAMES = CORRUPTION_INDEX_DROIDS.map((d) => d.name);
+const NAMES = CORRUPTION_INDEX_BOTS.map((d) => d.name);
 
 function withSeen(n: number, nowMs = CORR_MS): GameState {
   const s = createGame(1510, "IdxCo");
@@ -81,7 +81,7 @@ describe("v1.5.1 Corruption Index completion tiers", () => {
     s = claimCorruptionIndexTier(s, "ci_75");
     assert.equal(s.shards, shards0 + 30);
 
-    // Arena week, then rollover into next Corruption week, then reforge/super rebirth
+    // Arena week, then rollover into next Corruption week, then reforge/Core Reforging
     syncWeeklyEvent(s, ARENA_MS);
     syncWeeklyEvent(s, NEXT_CORR_MS);
     assert.deepEqual(s.eventData!.corruption!.claimedIndexTiers, ["ci_25", "ci_50", "ci_75"]);
@@ -159,7 +159,7 @@ describe("v1.5.1 Corruption Index completion tiers", () => {
       tick: 100,
       speed: 1,
       sound: false,
-      droids: [],
+      bots: [],
       storage: [],
       shop: { offers: [], nextRefresh: 3, iconic: null, iconicUntil: 0 },
       builds: [],
@@ -180,7 +180,7 @@ describe("v1.5.1 Corruption Index completion tiers", () => {
       offlineEarned: 0,
       lastWall: CORR_MS,
       lesson: 0,
-      maxDroids: 12,
+      maxBots: 12,
       offlineCap: 21600,
       notifiedRebirth: false,
       notifiedIconic: false,
@@ -231,7 +231,7 @@ describe("v1.5.1 Corruption Index completion tiers", () => {
   it("old T4 that granted the theme stays owned and new 100% tier falls back; rolled-over unclaimed old tiers use last-chance", () => {
     const base = {
       version: 5, company: "Old", seed: 1, rng: 1, serial: 5, credits: 100, shards: 50, prisms: 4, rebirth: 1,
-      droids: [], storage: [], builds: [], fusionBuilds: [],
+      bots: [], storage: [], builds: [], fusionBuilds: [],
       shop: { offers: [], nextRefresh: 3 }, upgrades: { tap: 0, money: 0, shop: 0, slots: 3, fusionSlots: 1 },
       unlockedCosmetics: ["workshop", "theme-corrupted-void"],
       lastWall: CORR_MS,
@@ -268,12 +268,12 @@ describe("v1.5.1 Corruption Index completion tiers", () => {
   });
 
   it("older saves (v1.0.77 style, no weekly event) hydrate and rotation is unchanged", () => {
-    const s = hydrateSave({ version: 5, credits: 10, shards: 0, droids: [], storage: [] });
+    const s = hydrateSave({ version: 5, credits: 10, shards: 0, bots: [], storage: [] });
     assert.ok(s);
     assert.equal(s!.eventData!.corruption!.indexTiersMigrated, true);
     assert.deepEqual([0, 1, 2].map((w) => getWeeklyEventForWeek(w).id), ["corruption", "expedition", "arena"]);
     const off = applyOffline(s!, 60, EXP_MS);
     assert.ok(off.shards >= 0);
-    assert.ok(superRebirth);
+    assert.ok(coreReforging);
   });
 });

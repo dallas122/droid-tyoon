@@ -13,8 +13,8 @@ import {
   LOGIN_CALENDAR_REWARDS,
   reforge,
   reforgeRequirements,
-  superRebirth,
-  SUPER_REBIRTH_CREDITS,
+  coreReforging,
+  CORE_REFORGING_CREDITS,
   applyOffline,
   clearOfflineNotice,
   lineRates,
@@ -40,11 +40,11 @@ import {
 } from "../src/game/weeklyEvents.ts";
 import { PULLABLE_COSMETICS, findCosmetic } from "../src/game/cosmetics.ts";
 import { hydrateSave } from "../src/game/store.ts";
-import { ALL_DROIDS } from "../src/game/catalog.ts";
-import type { Droid, GameState, Variant } from "../src/game/types.ts";
+import { ALL_BOTS } from "../src/game/catalog.ts";
+import type { Bot, GameState, Variant } from "../src/game/types.ts";
 
-function makeDroid(id: string, overrides: Partial<Droid> = {}): Droid {
-  const def = ALL_DROIDS[0]!;
+function makeBot(id: string, overrides: Partial<Bot> = {}): Bot {
+  const def = ALL_BOTS[0]!;
   return {
     id,
     name: def.name,
@@ -63,10 +63,10 @@ function readyForRebirth(base: GameState): GameState {
   const req = reforgeRequirements(s);
   s.credits = Math.max(s.credits, req.creditNeed + 10_000);
   for (const need of s.rebirthNeed ?? []) {
-    if (!s.droids.some((d) => d.name === need.name && d.variant >= need.variant)) {
-      const def = ALL_DROIDS.find((x) => x.name === need.name) ?? ALL_DROIDS[0]!;
-      s.droids.push(
-        makeDroid("rb_" + s.droids.length + "_" + need.name.replace(/\W/g, ""), {
+    if (!s.bots.some((d) => d.name === need.name && d.variant >= need.variant)) {
+      const def = ALL_BOTS.find((x) => x.name === need.name) ?? ALL_BOTS[0]!;
+      s.bots.push(
+        makeBot("rb_" + s.bots.length + "_" + need.name.replace(/\W/g, ""), {
           name: def.name,
           type: def.type,
           rarity: def.rarity,
@@ -86,10 +86,10 @@ describe("v1.2.0 Daily Quest Pool, Scaling, and All-3 Bonus", () => {
     s.tutorialDone = true;
     s.rebirth = 2;
     s.prisms = 5;
-    s.droids = [
-      makeDroid("q1", { variant: 5 }),
-      makeDroid("q2", { variant: 6 }),
-      makeDroid("q3", { variant: 7 }),
+    s.bots = [
+      makeBot("q1", { variant: 5 }),
+      makeBot("q2", { variant: 6 }),
+      makeBot("q3", { variant: 7 }),
     ];
 
     const seenEasy = new Set<string>();
@@ -186,15 +186,15 @@ describe("v1.2.0 Offline Upgrades (Cap & Efficiency 25% -> 35% -> 50%)", () => {
     assert.strictEqual(maxed, s);
     assert.equal(maxed.shards, 500);
 
-    // Survives Rebirth & Super Rebirth
+    // Survives Rebirth & Core Reforging
     s = readyForRebirth(s);
     const afterRb = reforge(s);
     assert.equal(offlineEfficiencyLevelOf(afterRb), 2);
     assert.equal(afterRb.offlineCap, 21600 + 3600);
 
     afterRb.rebirth = 9;
-    afterRb.credits = SUPER_REBIRTH_CREDITS + 1000;
-    const afterSr = superRebirth(afterRb);
+    afterRb.credits = CORE_REFORGING_CREDITS + 1000;
+    const afterSr = coreReforging(afterRb);
     assert.equal(offlineEfficiencyLevelOf(afterSr), 2);
     assert.equal(afterSr.offlineCap, 21600 + 3600);
   });
@@ -337,7 +337,7 @@ describe("v1.2.0 Weekly Events, Track, Rollover, and Offline Boundary Splitting"
     const base = createGame(1203);
     base.tutorialDone = true;
     base.credits = 0;
-    base.droids = [makeDroid("split_1", { variant: 4 })];
+    base.bots = [makeBot("split_1", { variant: 4 })];
     // Event-free rate in week 4 (incomeMult = 1.0)
     const baseRate = lineRates(base, endMs);
     const offRate = offlineEarningsRate(base); // 0.25
@@ -356,8 +356,8 @@ describe("v1.2.0 Weekly Events, Track, Rollover, and Offline Boundary Splitting"
     let s = createGame(1204);
     s.tutorialDone = true;
     s.variantBoostCooldown = 600;
-    const d = makeDroid("wb_1", { variant: 3 });
-    s.droids = [d];
+    const d = makeBot("wb_1", { variant: 3 });
+    s.bots = [d];
     s = startMiniGame(s, d.type, d.id, "easy");
 
     const after = applyOffline(s, 7200);
@@ -420,7 +420,7 @@ describe("v1.2.0 Backward Compatibility (v1.1.0 Save Fixture)", () => {
       tick: 5000,
       speed: 1,
       sound: true,
-      droids: [makeDroid("d10", { variant: 4 }), makeDroid("d11", { variant: 5 })],
+      bots: [makeBot("d10", { variant: 4 }), makeBot("d11", { variant: 5 })],
       storage: [],
       shop: { offers: [], nextRefresh: 3, iconic: null, iconicUntil: 0 },
       builds: [],
@@ -428,7 +428,7 @@ describe("v1.2.0 Backward Compatibility (v1.1.0 Save Fixture)", () => {
       rebirthNeed: [],
       upgrades: { tap: 4, money: 3, shop: 2, slots: 3, fusionSlots: 2 },
       tapLevel: 12,
-      seen: { "battle:GNK Power Droid": [1, 2, 3, 4] },
+      seen: { "battle:VOLT-CRATE": [1, 2, 3, 4] },
       daily: { day: "2026-12-27T12:00:00.000Z", done: true, streak: 5, cycle: 0, nextAt: Date.now() + 3600_000 },
       jobs: [],
       goals: [],
@@ -441,7 +441,7 @@ describe("v1.2.0 Backward Compatibility (v1.1.0 Save Fixture)", () => {
       offlineEarned: 0,
       lastWall: Date.now() - 10_000,
       lesson: 0,
-      maxDroids: 16,
+      maxBots: 16,
       offlineCap: 28800,
       notifiedIconic: false,
       feedback: [],

@@ -1,7 +1,7 @@
 import {
   applyOffline,
   createGame,
-  freeStuckDroids,
+  freeStuckBots,
   repairIds,
   step,
   restoreAchievements,
@@ -19,21 +19,22 @@ import {
 } from "./sim";
 import { registerPlugin } from "@capacitor/core";
 import type { GameState } from "./types";
+import { LEGACY_SAVE_CODE_PREFIX, LEGACY_STORAGE, migrateLegacySaveData } from "./legacyMigration";
 
-const KEY = "droid-tycoon";
-const KEY_BAK = "droid-tycoon-bak";
-const FILE = "droid-save.json";
-const FILE_BAK = "droid-save.bak.json";
-const DB_NAME = "droid-tycoon";
+const KEY = "tavren-forge";
+const KEY_BAK = "tavren-forge-bak";
+const FILE = "tavren-forge-save.json";
+const FILE_BAK = "tavren-forge-save.bak.json";
+const DB_NAME = "tavren-forge";
 const DB_VERSION = 2;
 const ROTATING_SLOTS = ["slot-0", "slot-1", "slot-2"] as const;
 const DAILY_SLOT = "daily";
 const BACKUP_INTERVAL_MS = 5 * 60 * 1000;
-export const SAVE_CODE_PREFIX = "DT1:";
+export const SAVE_CODE_PREFIX = "TF1:";
 
 export interface SaveSummary {
   credits: number;
-  droids: number;
+  bots: number;
   rebirth: number;
   archive: number;
   lastWall: number;
@@ -76,7 +77,7 @@ let lifecycleAttached = false;
 
 function getElectronBridge(): ElectronSaveBridge | undefined {
   if (typeof window === "undefined") return undefined;
-  return (window as Window & { droidSave?: ElectronSaveBridge }).droidSave;
+  return (window as Window & { botSave?: ElectronSaveBridge }).botSave;
 }
 
 function todayKey(now = Date.now()): string {
@@ -90,7 +91,7 @@ function todayKey(now = Date.now()): string {
 export function summarizeSave(game: GameState): SaveSummary {
   return {
     credits: Number.isFinite(game.credits) ? game.credits : 0,
-    droids: Array.isArray(game.droids) ? game.droids.length : 0,
+    bots: Array.isArray(game.bots) ? game.bots.length : 0,
     rebirth: Number.isFinite(game.rebirth) ? game.rebirth : 0,
     archive: Number.isFinite(game.archive) ? game.archive : 0,
     lastWall: Number.isFinite(game.lastWall) ? game.lastWall : 0,
@@ -99,7 +100,7 @@ export function summarizeSave(game: GameState): SaveSummary {
 
 /**
  * Single shared hydration path for boot load, import, and backup restore.
- * Returns null if the data is not a valid Droid Tycoon save.
+ * Returns null if the data is not a valid Bot Tycoon save.
  */
 export function hydrateSave(parsed: unknown): GameState | null {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
@@ -110,12 +111,13 @@ export function hydrateSave(parsed: unknown): GameState | null {
 
   try {
     const loaded = structuredClone(raw) as Partial<GameState>;
+    migrateLegacySaveData(loaded as unknown as Record<string, unknown>);
     loaded.version = 5;
     if (typeof loaded.credits !== "number" || !Number.isFinite(loaded.credits)) loaded.credits = 0;
     if (typeof loaded.shards !== "number" || !Number.isFinite(loaded.shards)) loaded.shards = 0;
     if (typeof loaded.rebirth !== "number" || !Number.isFinite(loaded.rebirth)) loaded.rebirth = 0;
     if (typeof loaded.archive !== "number" || !Number.isFinite(loaded.archive)) loaded.archive = 0;
-    if (typeof loaded.maxDroids !== "number" || !Number.isFinite(loaded.maxDroids)) loaded.maxDroids = 10;
+    if (typeof loaded.maxBots !== "number" || !Number.isFinite(loaded.maxBots)) loaded.maxBots = 10;
     if (typeof loaded.offlineCap !== "number" || !Number.isFinite(loaded.offlineCap) || loaded.offlineCap <= 0) {
       loaded.offlineCap = 21600;
     }
@@ -123,12 +125,12 @@ export function hydrateSave(parsed: unknown): GameState | null {
     if (typeof loaded.rng !== "number" || !Number.isFinite(loaded.rng)) loaded.rng = loaded.seed || 1;
     if (typeof loaded.serial !== "number" || !Number.isFinite(loaded.serial)) loaded.serial = 1;
     if (typeof loaded.lastWall !== "number" || !Number.isFinite(loaded.lastWall)) loaded.lastWall = Date.now();
-    if (typeof loaded.company !== "string" || !loaded.company) loaded.company = "Droid Works";
+    if (typeof loaded.company !== "string" || !loaded.company) loaded.company = "Tavren Forge";
 
     if (!Array.isArray(loaded.storage)) loaded.storage = [];
     if (!Array.isArray(loaded.builds)) loaded.builds = [];
     if (!Array.isArray(loaded.fusionBuilds)) loaded.fusionBuilds = [];
-    if (!Array.isArray(loaded.droids)) loaded.droids = [];
+    if (!Array.isArray(loaded.bots)) loaded.bots = [];
     if (!loaded.shop || typeof loaded.shop !== "object") {
       loaded.shop = { offers: [], nextRefresh: 4, iconic: null, iconicUntil: 0 };
     }
@@ -215,7 +217,7 @@ export function hydrateSave(parsed: unknown): GameState | null {
     normalizeEventData(hydrated);
 
     hydrated = repairIds(hydrated);
-    hydrated = freeStuckDroids(hydrated);
+    hydrated = freeStuckBots(hydrated);
     restoreAchievements(hydrated);
     return hydrated;
   } catch {
@@ -259,8 +261,13 @@ export function decodeSaveInput(input: string): GameState | null {
   if (!trimmed) return null;
   try {
     let jsonText = trimmed;
-    if (trimmed.startsWith(SAVE_CODE_PREFIX)) {
-      const b64 = trimmed.slice(SAVE_CODE_PREFIX.length).replace(/\s+/g, "");
+    const matchedPrefix = trimmed.startsWith(SAVE_CODE_PREFIX)
+      ? SAVE_CODE_PREFIX
+      : trimmed.startsWith(LEGACY_SAVE_CODE_PREFIX)
+        ? LEGACY_SAVE_CODE_PREFIX
+        : null;
+    if (matchedPrefix) {
+      const b64 = trimmed.slice(matchedPrefix.length).replace(/\s+/g, "");
       if (!b64) return null;
       const bytes = base64ToBytes(b64);
       jsonText = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -272,12 +279,12 @@ export function decodeSaveInput(input: string): GameState | null {
   }
 }
 
-function openDb(): Promise<IDBDatabase> {
+function openDbByName(dbName: string): Promise<IDBDatabase> {
   if (typeof indexedDB === "undefined") {
     return Promise.reject(new Error("IndexedDB unavailable"));
   }
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = indexedDB.open(dbName, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains("save")) db.createObjectStore("save");
@@ -286,6 +293,57 @@ function openDb(): Promise<IDBDatabase> {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
+}
+
+function openDb(): Promise<IDBDatabase> {
+  return openDbByName(DB_NAME);
+}
+
+async function idbLoadLegacy(): Promise<string | null> {
+  try {
+    const db = await openDbByName(LEGACY_STORAGE.dbName);
+    if (!db.objectStoreNames.contains("save")) return null;
+    const primary = await new Promise<string | null>((resolve) => {
+      const tx = db.transaction("save", "readonly");
+      const get = tx.objectStore("save").get("game");
+      get.onsuccess = () => resolve((get.result as string) || null);
+      get.onerror = () => resolve(null);
+    });
+    if (primary) return primary;
+    return await idbLoadLegacy();
+  } catch {
+    return null;
+  }
+}
+
+async function idbReadLegacyBackups(): Promise<BackupEntry[]> {
+  try {
+    const db = await openDbByName(LEGACY_STORAGE.dbName);
+    if (!db.objectStoreNames.contains("backups")) return [];
+    return await new Promise((resolve) => {
+      const tx = db.transaction("backups", "readonly");
+      const store = tx.objectStore("backups");
+      const keys = [...ROTATING_SLOTS, DAILY_SLOT];
+      const found: BackupEntry[] = [];
+      let pending = keys.length;
+      if (pending === 0) return resolve([]);
+      for (const key of keys) {
+        const req = store.get(key);
+        req.onsuccess = () => {
+          const val = req.result as BackupEntry | undefined;
+          if (val && typeof val.raw === "string") found.push(val);
+          pending -= 1;
+          if (pending === 0) resolve(found);
+        };
+        req.onerror = () => {
+          pending -= 1;
+          if (pending === 0) resolve(found);
+        };
+      }
+    });
+  } catch {
+    return [];
+  }
 }
 
 async function idbLoad(): Promise<string | null> {
@@ -383,6 +441,14 @@ async function phoneLoad(): Promise<string | null> {
   } catch {
     /* ignore missing or non-native Preferences */
   }
+  try {
+    const legacyFile = await Filesystem.readFile({ path: LEGACY_STORAGE.file, directory: "DATA" });
+    if (typeof legacyFile.data === "string" && legacyFile.data) return legacyFile.data;
+  } catch { /* ignore */ }
+  try {
+    const legacyPref = await Preferences.get({ key: LEGACY_STORAGE.key });
+    if (legacyPref.value) return legacyPref.value;
+  } catch { /* ignore */ }
   return null;
 }
 
@@ -399,6 +465,14 @@ async function phoneLoadBackup(): Promise<string | null> {
   } catch {
     /* ignore missing phone backup preference */
   }
+  try {
+    const legacyFile = await Filesystem.readFile({ path: LEGACY_STORAGE.fileBak, directory: "DATA" });
+    if (typeof legacyFile.data === "string" && legacyFile.data) return legacyFile.data;
+  } catch { /* ignore */ }
+  try {
+    const legacyPref = await Preferences.get({ key: LEGACY_STORAGE.keyBak });
+    if (legacyPref.value) return legacyPref.value;
+  } catch { /* ignore */ }
   return null;
 }
 
@@ -568,7 +642,10 @@ export async function createBackupNow(): Promise<boolean> {
 export async function listBackups(): Promise<BackupEntry[]> {
   const valid: BackupEntry[] = [];
 
-  const idbEntries = await idbReadAllBackups();
+  const primaryIdb = await idbReadAllBackups();
+  const legacyIdb = await idbReadLegacyBackups();
+  const seenIds = new Set(primaryIdb.map((e) => e.id));
+  const idbEntries = [...primaryIdb, ...legacyIdb.filter((e) => !seenIds.has(e.id))];
   for (const entry of idbEntries) {
     const hydrated = validateBackupRaw(entry.raw);
     if (!hydrated) continue;
@@ -607,7 +684,7 @@ export async function listBackups(): Promise<BackupEntry[]> {
           (v) =>
             Math.abs(v.summary.lastWall - hydrated.lastWall) < 2000 &&
             v.summary.credits === hydrated.credits &&
-            v.summary.droids === hydrated.droids.length,
+            v.summary.bots === hydrated.bots.length,
         );
         if (!dup) {
           valid.push({
@@ -689,7 +766,7 @@ function persist(force = false) {
 }
 
 if (typeof window !== "undefined") {
-  (window as Window & { __flushDroidSave?: () => string }).__flushDroidSave = () => persist(true);
+  (window as Window & { __flushBotSave?: () => string }).__flushBotSave = () => persist(true);
 }
 
 function pickBestHydrated(candidates: string[]): GameState | null {
@@ -833,7 +910,7 @@ export async function bootGame() {
     const dbSave = await idbLoad();
     let localSave: string | null = null;
     try {
-      if (typeof localStorage !== "undefined") localSave = localStorage.getItem(KEY);
+      if (typeof localStorage !== "undefined") localSave = localStorage.getItem(KEY) || localStorage.getItem(LEGACY_STORAGE.key);
     } catch {
       /* ignore localStorage read failure */
     }
@@ -868,9 +945,9 @@ export async function bootGame() {
     } catch {
       state = hydrated;
     }
-    console.log("[save] loaded", state.credits, "credits", state.droids?.length, "droids");
+    console.log("[save] loaded", state.credits, "credits", state.bots?.length, "bots");
     state = repairIds(state);
-    state = freeStuckDroids(state);
+    state = freeStuckBots(state);
     // Drop the previous session's rebirth-shop ping and advance the belt for the time away.
     state = refreshShopAfterAway(state, away);
     restoreAchievements(state);
@@ -911,7 +988,7 @@ export function catchUpAfterBackground() {
     // Coming back from a short background should not pop the offline summary
     // unless the launch path would have shown one; keep whatever was pending.
     if (away <= 60) next.offlineEarned = before ?? 0;
-    state = freeStuckDroids(next);
+    state = freeStuckBots(next);
     notify();
     persist(true);
   } catch (err) {

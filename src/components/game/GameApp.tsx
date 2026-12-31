@@ -1,19 +1,19 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { TYPES, VARIANT_LABELS, findByName, findRecipe, nextRarity, ALL_DROIDS, ICONIC_DROIDS, FUSION_ONLY, FUSION_RECIPES, GACHA_DROIDS, CORRUPTION_DROIDS, CORRUPTION_INDEX_DROIDS, EXPEDITION_DROIDS, variantIncome, rarityIncome, rarityBuildTime } from "@/game/catalog";
+import { TYPES, VARIANT_LABELS, findByName, findRecipe, nextRarity, ALL_BOTS, ICONIC_BOTS, FUSION_ONLY, FUSION_RECIPES, GACHA_BOTS, CORRUPTION_BOTS, CORRUPTION_INDEX_BOTS, EXPEDITION_BOTS, variantIncome, rarityIncome, rarityBuildTime } from "@/game/catalog";
 import {
   buyOffer, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel,
-  claimDaily, clearOfflineNotice, completeTutorial, fuseDroids, reforge, reforgeRequirements,
-  sellDroid, scrapStorage, startBuild, superRebirth, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeDroid, dismissMissionNotice, chipCost, chipRange, sortDroids, lineRates, buyMultiTap, buyAutoTap, gachaPull, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, superRebirthPreview, SUPER_REBIRTH_CREDITS, SUPER_REBIRTH_MIN_REBIRTH,
-  buyCompanionSlot2, buyFusionInsurance, buyRebirthSkip, setRebirthSkipIndex, buyMutationUpgrade, mutationUpgradeBlocker, fusionInsuranceCount, isCompanionDroid,
+  claimDaily, clearOfflineNotice, completeTutorial, fuseBots, reforge, reforgeRequirements,
+  sellBot, scrapStorage, startBuild, coreReforging, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeBot, dismissMissionNotice, chipCost, chipRange, sortBots, lineRates, buyMultiTap, buyAutoTap, gachaPull, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, coreReforgingPreview, CORE_REFORGING_CREDITS, CORE_REFORGING_MIN_REBIRTH,
+  buyCompanionSlot2, buyFusionInsurance, buyRebirthSkip, setRebirthSkipIndex, buyMutationUpgrade, mutationUpgradeBlocker, fusionInsuranceCount, isCompanionBot,
   COMPANION_SLOT_2_COST, FUSION_INSURANCE_COST, REBIRTH_SKIP_COST, MUTATION_UPGRADE_COST, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus, ownsIconic, ownedIconicCount, OVERDRIVE_TAPS, OVERDRIVE_SECONDS, overdriveActive,
   INSTANT_FINISH_SHARDS, MISSION_PAYOUT_MULT, MISSION_CHIP_MULT, missionShardChance,
   INACTIVE_PRISM_INCOME, PRISM_ROLL_COST, PRISM_ROLL_ODDS, PRISM_REROLL_STEP, PRISM_PACK_SHARDS, PRISM_PACK_AMOUNT, rollPrismVariant, rerollPrismVariant, prismRerollCost, prismRerollCount, canRerollPrism,
-  VARIANT_BOOST_TARGETS, VARIANT_BOOST_COSTS, VARIANT_BOOST_DURATION, variantBoostName, buyVariantBoost, droidIndexProgress,
-  tapLevelCost, tapLevelBulkCost, tapLevelMaxCount, droidUpgradePity,
-  floorSynergies, markPatchNotesSeen, buildTickSpeed, MONEY_UPGRADE_STEP, REBIRTH_MULT_BASE, SUPER_REBIRTH_MULT_BASE,
-  indexCollectionBonus, droidEffectiveBaseIncome, upgradePityLimit, upgradeSuccessChance, missionRewardBasis,
+  VARIANT_BOOST_TARGETS, VARIANT_BOOST_COSTS, VARIANT_BOOST_DURATION, variantBoostName, buyVariantBoost, botIndexProgress,
+  tapLevelCost, tapLevelBulkCost, tapLevelMaxCount, botUpgradePity,
+  floorSynergies, markPatchNotesSeen, buildTickSpeed, MONEY_UPGRADE_STEP, REBIRTH_MULT_BASE, CORE_REFORGING_MULT_BASE,
+  indexCollectionBonus, botEffectiveBaseIncome, upgradePityLimit, upgradeSuccessChance, missionRewardBasis,
   effectiveFusionSlots, beltScrollSpeedPxPerSec, missionRewardMult, missionShardDropMult,
   hasIconicOverdrive, hasIconicPassive,
   COSMETIC_PULL_COST, COSMETIC_PULL_ODDS, cosmeticPull, equipCosmetic,
@@ -29,12 +29,12 @@ import {
   ARENA_MAX_SQUAD,
   computeArenaUnitStats,
   findArenaBoss,
-  getQualifyingArenaDroids,
+  getQualifyingArenaBots,
   isArenaBossUnlocked,
   startArenaBattle as simStartArenaBattle,
   actInArenaBattle as simActInArenaBattle,
   leaveArenaBattle as simLeaveArenaBattle,
-  EXPEDITION_ROUTES, EXPEDITION_MAX_BOOSTS, EXPEDITION_BOOST_COOLDOWN_SEC, findExpeditionRoute, isDroidOnExpedition, startExpedition, playExpeditionMinigame, claimExpedition,
+  EXPEDITION_ROUTES, EXPEDITION_MAX_BOOSTS, EXPEDITION_BOOST_COOLDOWN_SEC, findExpeditionRoute, isBotOnExpedition, startExpedition, playExpeditionMinigame, claimExpedition,
 } from "@/game/sim";
 import {
   WEEKLY_EVENT_TIERS, WEEKLY_RESET_LABEL, getCurrentWeeklyEvent, getWeekRemainingSec, isWeeklyEventActive,
@@ -52,7 +52,7 @@ import { commit, getGame, getSaveInfo, hardReset, subscribe, encodeSaveCode, dec
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
 import { createRebirthBanner, rebirthBannerPing, rebirthBannerDismiss, REBIRTH_BANNER_MS, type RebirthBannerState } from "@/game/rebirthBanner";
 import { unlockAudio, playSfx, getAudioSettings, setSfxVolume, setMusicVolume } from "@/game/sound";
-import type { GameState, TypeId, Rarity, StoredDroid, Droid, VariantBoostEvent, CosmeticSlot, CosmeticRarity, ExpeditionRouteId } from "@/game/types";
+import type { GameState, TypeId, Rarity, StoredBot, Bot, VariantBoostEvent, CosmeticSlot, CosmeticRarity, ExpeditionRouteId } from "@/game/types";
 
 const VARIANT_COLORS: Record<number, string> = {
   1: "#6b7280",
@@ -101,22 +101,22 @@ const RARITY_COLORS: Record<string, string> = {
 
 const photoCache = new Map<string, string>();
 
-function droidPhoto(name?: string, type?: string, rarity?: string) {
+function botPhoto(name?: string, type?: string, rarity?: string) {
   const key = `${name ?? ""}|${type ?? ""}|${rarity ?? ""}`;
   const cached = photoCache.get(key);
   if (cached) return cached;
-  const url = buildDroidPhoto(name, type, rarity);
+  const url = buildBotPhoto(name, type, rarity);
   photoCache.set(key, url);
   return url;
 }
 
-function buildDroidPhoto(name?: string, type?: string, rarity?: string) {
-  const seed = hashName(name || type || "droid");
+function buildBotPhoto(name?: string, type?: string, rarity?: string) {
+  const seed = hashName(name || type || "bot");
   const bg = RARITY_COLORS[rarity ?? "common"] ?? "#6b7280";
   const metal = `hsl(${seed % 360} 18% ${28 + (seed % 18)}%)`;
   const accent = `hsl(${(seed * 7) % 360} 70% 62%)`;
   const eye = `hsl(${(seed * 13) % 360} 80% 70%)`;
-  const kind = type === "astro" ? 0 : type === "building" ? 1 : 2;
+  const kind = type === "navigator" ? 0 : type === "building" ? 1 : 2;
   const head = 18 + (seed % 10);
   const bodyW = 28 + (seed % 16);
   const antenna = seed % 3;
@@ -213,7 +213,7 @@ function compact(n: number) {
 function eventBonusText(event: { kind: string; multiplier: number }) {
   switch (event.kind) {
     case "credits": return `Event: credits ×${(event.multiplier || 1.8).toFixed(1)} income`;
-    case "shop": return "Event: shop stocks more rare, epic & legendary droids";
+    case "shop": return "Event: shop stocks more rare, epic & legendary bots";
     case "build": return `Event: builds ×${(event.multiplier || 1.6).toFixed(1)} speed`;
     case "shards": return "Event: +1 shard every 20 taps";
     case "chips": return "Event: +1 chip every 10 taps";
@@ -268,8 +268,8 @@ function skipHiddenTab<P extends { active: boolean }>(prev: P, next: P) {
 
 export function GameApp() {
   const game = useSyncExternalStore(subscribe, getGame);
-  const [tab, setTab] = useState<"work" | "droids" | "shop" | "shards" | "index">("work");
-  const [openDroidReq, setOpenDroidReq] = useState<{ id: string; seq: number } | null>(null);
+  const [tab, setTab] = useState<"work" | "bots" | "shop" | "shards" | "index">("work");
+  const [openBotReq, setOpenBotReq] = useState<{ id: string; seq: number } | null>(null);
   const [tutorialStep, setTutorialStep] = useState(0);
   const [workMode, setWorkMode] = useState<"build" | "fuse">("build");
   const [marketMode, setMarketMode] = useState<"shop" | "pull">("shop");
@@ -329,7 +329,7 @@ export function GameApp() {
     const result = rebirthBannerPing(rebirthBanner.current, game?.rebirthPing ?? null, Date.now());
     rebirthBanner.current = result.state;
     if (result.action === "none") return;
-    setToast(`Rebirth droid just hit the shop: ${result.state.label ?? ""}`);
+    setToast(`Rebirth bot just hit the shop: ${result.state.label ?? ""}`);
     if (result.action === "update") return; // keep the original hide timer
     if (rebirthTimer.current !== null) window.clearTimeout(rebirthTimer.current);
     rebirthTimer.current = window.setTimeout(() => {
@@ -396,7 +396,7 @@ export function GameApp() {
               <span className="block h-0.5 w-4 bg-paper" />
             </button>
             <img src="/icon-only.png" alt="" className="h-6 w-6 shrink-0 rounded-sm object-cover" />
-            <span className="truncate">Droid Tycoon</span>
+            <span className="truncate">Tavren Forge</span>
           </span>
           <button
             type="button"
@@ -725,7 +725,7 @@ export function GameApp() {
               <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-md bg-raised/80 p-2">
                   <p className="text-base font-bold text-paper tabular-nums">{built}</p>
-                  <p className="text-[10px] text-mute">Droids built</p>
+                  <p className="text-[10px] text-mute">Bots built</p>
                 </div>
                 <div className="rounded-md bg-raised/80 p-2">
                   <p className="text-base font-bold text-paper tabular-nums">{mTotal}</p>
@@ -827,12 +827,12 @@ export function GameApp() {
                 key={n.id}
                 role="button"
                 tabIndex={0}
-                aria-label={(n.success ? "Mission succeeded" : "Mission failed") + ". Open droid"}
+                aria-label={(n.success ? "Mission succeeded" : "Mission failed") + ". Open bot"}
                 className={"pointer-events-auto flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm shadow-lg " + (n.success ? "border-steel/50 bg-panel/95 text-paper" : "border-rust/60 bg-panel/95 text-paper")}
                 onClick={() => {
-                  setTab("droids");
-                  if (n.droidId && game.droids.some((d) => d.id === n.droidId)) {
-                    setOpenDroidReq((prev) => ({ id: n.droidId!, seq: (prev?.seq ?? 0) + 1 }));
+                  setTab("bots");
+                  if (n.botId && game.bots.some((d) => d.id === n.botId)) {
+                    setOpenBotReq((prev) => ({ id: n.botId!, seq: (prev?.seq ?? 0) + 1 }));
                   }
                   commit(dismissMissionNotice(getGame(), n.id));
                 }}
@@ -852,10 +852,10 @@ export function GameApp() {
         </div>
       )}
       {(() => {
-        const companion = game.droids.find((d) => d.id === game.companion);
+        const companion = game.bots.find((d) => d.id === game.companion);
         if (!companion) return null;
         const boost = companionLabel(companion);
-        const photo = droidPhoto(companion.name, companion.type, companion.rarity);
+        const photo = botPhoto(companion.name, companion.type, companion.rarity);
         return (
           <>
             {companionOpen && (
@@ -885,8 +885,8 @@ export function GameApp() {
                     className="shrink-0 rounded-full bg-brass px-2.5 py-1 text-[11px] font-bold text-ink"
                     onClick={() => {
                       setCompanionOpen(false);
-                      setTab("droids");
-                      setOpenDroidReq((prev) => ({ id: companion.id, seq: (prev?.seq ?? 0) + 1 }));
+                      setTab("bots");
+                      setOpenBotReq((prev) => ({ id: companion.id, seq: (prev?.seq ?? 0) + 1 }));
                     }}
                   >
                     Info
@@ -919,19 +919,19 @@ export function GameApp() {
       })()}
       {(() => {
         if (!game.companionSlot2 || !game.companion2) return null;
-        const c2 = game.droids.find((d) => d.id === game.companion2);
+        const c2 = game.bots.find((d) => d.id === game.companion2);
         if (!c2) return null;
         const boost = companionLabel(c2);
         return (
           <button
             type="button"
             data-testid="companion2-avatar"
-            aria-label={`${c2.name} companion 2, ${boost}. Open droid`}
-            onClick={() => { setTab("droids"); setOpenDroidReq((prev) => ({ id: c2.id, seq: (prev?.seq ?? 0) + 1 })); }}
+            aria-label={`${c2.name} companion 2, ${boost}. Open bot`}
+            onClick={() => { setTab("bots"); setOpenBotReq((prev) => ({ id: c2.id, seq: (prev?.seq ?? 0) + 1 })); }}
             className="companion-avatar fixed right-2 z-[56] h-10 w-10 overflow-hidden rounded-full border border-steel/70 bg-panel shadow-lg ring-2 ring-steel/40"
             style={{ top: "calc(8.35rem + env(safe-area-inset-top))" }}
           >
-            <img src={droidPhoto(c2.name, c2.type, c2.rarity)} alt="" className="h-full w-full object-cover" />
+            <img src={botPhoto(c2.name, c2.type, c2.rarity)} alt="" className="h-full w-full object-cover" />
             <span aria-hidden="true" className="absolute bottom-0 right-0 rounded-full bg-steel px-1 text-[8px] font-bold leading-3 text-ink">2</span>
           </button>
         );
@@ -1040,7 +1040,7 @@ export function GameApp() {
           );
         })()}
         <div className="min-h-0 flex-1 overflow-hidden" style={{ display: tab === "work" ? "flex" : "none" }}><WorkHub game={game} mode={workMode} onMode={setWorkMode} active={tab === "work"} /></div>
-        <div style={{ display: tab === "droids" ? "block" : "none" }}><Droids game={game} active={tab === "droids"} openDroidReq={openDroidReq} /></div>
+        <div style={{ display: tab === "bots" ? "block" : "none" }}><Bots game={game} active={tab === "bots"} openBotReq={openBotReq} /></div>
         <div className="min-h-0 flex-1 overflow-hidden overscroll-none" style={{ display: tab === "shop" ? "flex" : "none", touchAction: marketMode === "shop" ? "none" : "auto" }}><MarketHub game={game} mode={marketMode} onMode={setMarketMode} active={tab === "shop"} onOpenCosmetics={() => setCosmeticsOpen(true)} /></div>
         <div style={{ display: tab === "shards" ? "block" : "none" }}><ShardShop game={game} active={tab === "shards"} onOpenCosmetics={() => setCosmeticsOpen(true)} /></div>
         <div style={{ display: tab === "index" ? "block" : "none" }}><Index game={game} active={tab === "index"} page={indexPage} onPage={setIndexPage} /></div>
@@ -1103,10 +1103,10 @@ export function GameApp() {
           const unclaimed = (game.achievements ?? []).some((id) => !(game.claimedAchievements ?? []).includes(id));
           const dailyReady = (game.daily?.nextAt ?? 0) <= Date.now();
           const rebirthReady = reforgeRequirements(game).met;
-          const superReady = game.rebirth >= SUPER_REBIRTH_MIN_REBIRTH && game.credits >= SUPER_REBIRTH_CREDITS;
+          const superReady = game.rebirth >= CORE_REFORGING_MIN_REBIRTH && game.credits >= CORE_REFORGING_CREDITS;
           const indexReady = unclaimed || dailyReady || rebirthReady || superReady;
           const dots: Record<string, boolean> = { work: workReady, index: indexReady };
-          return (["work", "droids", "shop", "shards", "index"] as const).map((t) => (
+          return (["work", "bots", "shop", "shards", "index"] as const).map((t) => (
             <button
               key={t}
               type="button"
@@ -1181,7 +1181,7 @@ function CosmeticsModal({ game, onClose }: { game: GameState; onClose: () => voi
           <div>
             <p className="text-lg font-semibold text-brass">Themes &amp; Cosmetics</p>
             <p className="text-xs text-mute">
-              Rare unlocks: {pullableOwned} / {PULLABLE_COSMETICS.length} · Kept across Rebirth &amp; Super Rebirth
+              Rare unlocks: {pullableOwned} / {PULLABLE_COSMETICS.length} · Kept across Rebirth &amp; Core Reforging
             </p>
           </div>
           <button type="button" className="rounded-full bg-raised px-3 py-1 text-xs font-semibold" onClick={onClose}>
@@ -1259,13 +1259,13 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
   const [confirmIconic, setConfirmIconic] = useState(false);
   const [confirmCosmetic, setConfirmCosmetic] = useState(false);
   const [confirmCorruption, setConfirmCorruption] = useState<1 | 5 | null>(null);
-  const [results, setResults] = useState<StoredDroid[]>([]);
-  const [reel, setReel] = useState<StoredDroid[]>([]);
+  const [results, setResults] = useState<StoredBot[]>([]);
+  const [reel, setReel] = useState<StoredBot[]>([]);
   const [spinning, setSpinning] = useState(false);
   const [shown, setShown] = useState(0);
   const [offset, setOffset] = useState(0);
-  const pullsRef = useRef<StoredDroid[]>([]);
-  const finish = (pulls: StoredDroid[], state: GameState) => {
+  const pullsRef = useRef<StoredBot[]>([]);
+  const finish = (pulls: StoredBot[], state: GameState) => {
     if (!pulls.length) return;
     playSfx(pulls.some((p) => p.rarity === "legendary" || p.iconic) ? "rebirth" : "buy");
     if (navigator.vibrate) navigator.vibrate(pulls.some((p) => p.rarity === "legendary" || p.rarity === "epic" || p.iconic) ? 40 : 18);
@@ -1277,9 +1277,9 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
     setSpinning(false);
     window.setTimeout(() => startReel(pulls[0], 0), 40);
   };
-  const startReel = (hit: StoredDroid, index = 0) => {
-    const pool = hit.iconic ? ICONIC_DROIDS : hit.id.startsWith("cp") ? [...CORRUPTION_DROIDS, ...ALL_DROIDS] : hit.id.startsWith("b") ? ALL_DROIDS : GACHA_DROIDS;
-    const cards: StoredDroid[] = [];
+  const startReel = (hit: StoredBot, index = 0) => {
+    const pool = hit.iconic ? ICONIC_BOTS : hit.id.startsWith("cp") ? [...CORRUPTION_BOTS, ...ALL_BOTS] : hit.id.startsWith("b") ? ALL_BOTS : GACHA_BOTS;
+    const cards: StoredBot[] = [];
     for (let i = 0; i < 28; i++) {
       const def = pool[Math.floor(Math.random() * pool.length)] ?? hit;
       cards.push({
@@ -1335,7 +1335,7 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
       <h2 className="text-base font-semibold text-brass">Pull</h2>
       <p className="text-xs text-mute">All pulls go to storage and still have to be built. Storage holds 100.</p>
       <Card title="Capsule">
-        <p className="text-xs text-mute">Gacha-only droids. Common 55% · Uncommon 26% · Rare 13% · Epic 5.5% · Legendary 0.5% · 4% Inactive Prism (20% during Prism Surge).</p>
+        <p className="text-xs text-mute">Gacha-only bots. Common 55% · Uncommon 26% · Rare 13% · Epic 5.5% · Legendary 0.5% · 4% Inactive Prism (20% during Prism Surge).</p>
         <button type="button" disabled={game.credits < GACHA_COST || game.storage.length >= 100} className="rounded-full bg-brass py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={() => pull(1)}>
           Pull 1 · {compact(GACHA_COST)}
         </button>
@@ -1351,10 +1351,10 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
           </span>
         </div>
         <p className="text-xs text-mute">
-          Guaranteed <span className="font-semibold text-rose-300">Corrupted</span> droids (9th variant). {Math.round(CORRUPTION_EXCLUSIVE_CHANCE * 100)}% chance for one of {CORRUPTION_DROIDS.length} pull-only Corrupted droids (Rare 60% · Epic 30% · Legendary 10%), 65% for a Corrupted catalog droid.
+          Guaranteed <span className="font-semibold text-rose-300">Corrupted</span> bots (9th variant). {Math.round(CORRUPTION_EXCLUSIVE_CHANCE * 100)}% chance for one of {CORRUPTION_BOTS.length} pull-only Corrupted bots (Rare 60% · Epic 30% · Legendary 10%), 65% for a Corrupted catalog bot.
         </p>
         <p className="text-[11px] text-faint">
-          Exclusives: {CORRUPTION_DROIDS.map((d) => d.name).join(" · ")}
+          Exclusives: {CORRUPTION_BOTS.map((d) => d.name).join(" · ")}
         </p>
         {corruptionActive ? (
           <div className="flex gap-2">
@@ -1377,14 +1377,14 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
           </div>
         ) : (
           <p className="rounded-md bg-raised/80 px-3 py-2 text-xs text-mute">
-            Corruption Pull unlocks during the Corruption event (Sunday–Tuesday). Previously obtained Corrupted droids and your Corruption Index stay permanently.
+            Corruption Pull unlocks during the Corruption event (Sunday–Tuesday). Previously obtained Corrupted bots and your Corruption Index stay permanently.
           </p>
         )}
       </Card>
       <Card title="Iconic pull">
-        <p className="text-xs text-mute">Spend shards for a random iconic you do not own. One of each. {ownedIconics}/{ICONIC_DROIDS.length} owned.</p>
-        <button type="button" disabled={game.shards < ICONIC_PULL_COST || ownedIconics >= ICONIC_DROIDS.length || game.storage.length >= 100} className="rounded-full bg-violet py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={() => setConfirmIconic(true)}>
-          {ownedIconics >= ICONIC_DROIDS.length ? "All iconics owned" : `Pull iconic · ${ICONIC_PULL_COST} shards`}
+        <p className="text-xs text-mute">Spend shards for a random iconic you do not own. One of each. {ownedIconics}/{ICONIC_BOTS.length} owned.</p>
+        <button type="button" disabled={game.shards < ICONIC_PULL_COST || ownedIconics >= ICONIC_BOTS.length || game.storage.length >= 100} className="rounded-full bg-violet py-3 text-sm font-bold text-ink disabled:opacity-40" onClick={() => setConfirmIconic(true)}>
+          {ownedIconics >= ICONIC_BOTS.length ? "All iconics owned" : `Pull iconic · ${ICONIC_PULL_COST} shards`}
         </button>
       </Card>
       {(() => {
@@ -1397,7 +1397,7 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
         return (
           <Card title="Cosmetic Pull">
             <p className="text-xs text-mute">
-              Rare themes, belt skins, droid card frames &amp; tap styles. Rare {Math.round(COSMETIC_PULL_ODDS.rare * 100)}% · Epic {Math.round(COSMETIC_PULL_ODDS.epic * 100)}% · Legendary {Math.round(COSMETIC_PULL_ODDS.legendary * 100)}%.
+              Rare themes, belt skins, bot card frames &amp; tap styles. Rare {Math.round(COSMETIC_PULL_ODDS.rare * 100)}% · Epic {Math.round(COSMETIC_PULL_ODDS.epic * 100)}% · Legendary {Math.round(COSMETIC_PULL_ODDS.legendary * 100)}%.
             </p>
             <p className="text-[11px] text-steel">
               No duplicates — always unlocks a new item · {pullableUnlocked} / {PULLABLE_COSMETICS.length} unlocked
@@ -1456,7 +1456,7 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
           </Card>
         );
       })()}
-      {game.storage.length >= 100 && <p className="text-xs text-rust">Storage full. Build or scrap droids first.</p>}
+      {game.storage.length >= 100 && <p className="text-xs text-rust">Storage full. Build or scrap bots first.</p>}
       {results.length > 0 && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4">
           <div className="w-full max-w-sm rounded-xl bg-panel p-4">
@@ -1466,7 +1466,7 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
               <div className="flex h-full items-center" style={{ transform: `translateX(calc(50% - 46px - ${offset}px))`, transition: spinning ? "transform 2.3s cubic-bezier(.12,.72,.12,1)" : "none" }}>
                 {reel.map((d) => (
                   <div key={d.id} className="mx-1 flex h-24 w-[84px] shrink-0 flex-col items-center justify-center rounded-sm p-1 text-[10px]" style={{ background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}55` }}>
-                    <img src={droidPhoto(d.name, d.type, d.rarity)} alt="" className="h-10 w-10 rounded-sm object-cover bg-ink" />
+                    <img src={botPhoto(d.name, d.type, d.rarity)} alt="" className="h-10 w-10 rounded-sm object-cover bg-ink" />
                     <span className="mt-1 w-full truncate text-center">{d.name}</span>
                   </div>
                 ))}
@@ -1496,7 +1496,7 @@ function Gacha({ game, onOpenCosmetics }: { game: GameState; onOpenCosmetics: ()
               Spend {confirmCorruption === 5 ? CORRUPTION_PULL_FIVE : CORRUPTION_PULL_COST} shards on {confirmCorruption}× Corruption Pull?
             </p>
             <p className="mt-2 text-sm text-mute">
-              Drops {confirmCorruption} guaranteed Corrupted droid{confirmCorruption === 5 ? "s" : ""} (35% pull-only exclusives, 65% Corrupted catalog). You have {game.shards} shards.
+              Drops {confirmCorruption} guaranteed Corrupted bot{confirmCorruption === 5 ? "s" : ""} (35% pull-only exclusives, 65% Corrupted catalog). You have {game.shards} shards.
             </p>
             <div className="mt-5 flex gap-2">
               <button type="button" className="flex-1 rounded-full bg-raised py-3 text-sm font-semibold" onClick={() => setConfirmCorruption(null)}>Cancel</button>
@@ -1582,7 +1582,7 @@ function downloadSaveFile() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "droid-tycoon-save.json";
+  a.download = "tavren-forge-save.json";
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -1593,11 +1593,11 @@ function SaveSummaryCard({ summary }: { summary: SaveSummary }) {
       <div className="grid grid-cols-2 gap-y-1.5">
         <span className="text-mute">Credits</span>
         <span className="text-right font-semibold tabular-nums text-brass">{compact(summary.credits)}</span>
-        <span className="text-mute">Droids</span>
-        <span className="text-right font-semibold tabular-nums">{summary.droids}</span>
+        <span className="text-mute">Bots</span>
+        <span className="text-right font-semibold tabular-nums">{summary.bots}</span>
         <span className="text-mute">Rebirths</span>
         <span className="text-right font-semibold tabular-nums">{summary.rebirth}</span>
-        <span className="text-mute">Super Rebirths</span>
+        <span className="text-mute">Core Reforgings</span>
         <span className="text-right font-semibold tabular-nums">{summary.archive}</span>
         <span className="text-mute">Saved</span>
         <span className="text-right tabular-nums text-paper/85">{formatSaveDateTime(summary.lastWall)}</span>
@@ -1678,7 +1678,7 @@ function ImportSaveModal({ onClose, onImported }: { onClose: () => void; onImpor
     reader.onload = () => {
       const hydrated = decodeSaveInput(String(reader.result ?? ""));
       if (!hydrated) {
-        setError("This file isn't a Droid Tycoon save.");
+        setError("This file isn't a Tavren Forge save.");
         return;
       }
       setPending(hydrated);
@@ -1691,7 +1691,7 @@ function ImportSaveModal({ onClose, onImported }: { onClose: () => void; onImpor
     setError(null);
     const hydrated = decodeSaveInput(text);
     if (!hydrated) {
-      setError("This file isn't a Droid Tycoon save.");
+      setError("This file isn't a Tavren Forge save.");
       return;
     }
     setPending(hydrated);
@@ -1741,7 +1741,7 @@ function ImportSaveModal({ onClose, onImported }: { onClose: () => void; onImpor
         ) : (
           <div>
             <p className="mb-3 text-xs text-mute">
-              Import from a .json save file or paste a DT1: save code (or raw JSON) below.
+              Import from a .json save file or paste a TF1: save code (or raw JSON) below.
             </p>
             <label className="mb-3 block w-full cursor-pointer rounded-sm bg-raised px-3 py-2.5 text-center text-sm font-semibold">
               Choose .json file
@@ -1763,7 +1763,7 @@ function ImportSaveModal({ onClose, onImported }: { onClose: () => void; onImpor
                 if (error) setError(null);
               }}
               rows={4}
-              placeholder="Paste DT1:... save code or JSON here"
+              placeholder="Paste TF1:... save code or JSON here"
               className="mb-2 w-full resize-none rounded-sm border border-line bg-ink p-2 font-mono text-[11px] text-paper"
             />
             {error && <p className="mb-2 text-xs font-medium text-rust">{error}</p>}
@@ -1859,7 +1859,7 @@ function RestoreBackupModal({ onClose, onRestored }: { onClose: () => void; onRe
                 </div>
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-paper/85">
                   <span>{compact(b.summary.credits)} cr</span>
-                  <span>{b.summary.droids} droids</span>
+                  <span>{b.summary.bots} bots</span>
                   <span>R{b.summary.rebirth}{b.summary.archive > 0 ? ` · SR${b.summary.archive}` : ""}</span>
                 </div>
               </button>
@@ -1873,13 +1873,13 @@ function RestoreBackupModal({ onClose, onRestored }: { onClose: () => void; onRe
 
 function Help({ onClose, onWalk }: { onClose: () => void; onWalk: () => void }) {
   const tips = [
-    { title: "Shop belt", body: "Droids scroll up. Buy before they leave the top. The type is after the name. The card color is the rarity." },
-    { title: "Build", body: "Bought droids wait in storage. Queue them if stations are full. Tapping speeds the build." },
-    { title: "Companion", body: "Set one droid as a companion. Worker speeds builds, Astro boosts credits, Battle boosts mission rewards." },
-    { title: "Missions", body: "Easy is free. Medium and hard cost credits, pay more, and can fail. Failed missions still return the droid." },
+    { title: "Shop belt", body: "Bots scroll up. Buy before they leave the top. The type is after the name. The card color is the rarity." },
+    { title: "Build", body: "Bought bots wait in storage. Queue them if stations are full. Tapping speeds the build." },
+    { title: "Companion", body: "Set one bot as a companion. Builder speeds builds, Navigator boosts credits, Vanguard boosts mission rewards." },
+    { title: "Missions", body: "Easy is free. Medium and hard cost credits, pay more, and can fail. Failed missions still return the bot." },
     { title: "Upgrade chips", body: "Spending chips has a 15% chance to raise the variant. A wheel shows the result." },
     { title: "Weekly events", body: "Corruption, Expedition, and Arena rotate each week and run only from Sunday 00:00 to Tuesday 23:59 in your local time. Wednesday–Saturday the game plays normally, and the banner shows which event starts next Sunday. Corruption Index tiers stay claimable any day, and an expedition already running can still finish and be claimed." },
-    { title: "Rebirth", body: "Rebirth alerts are free. Tap the banner to jump to the shop. Super rebirth opens at rebirth 9 and pays 30 shards, plus 3 for each extra rebirth, up to 60." },
+    { title: "Rebirth", body: "Rebirth alerts are free. Tap the banner to jump to the shop. Core Reforging opens at rebirth 9 and pays 30 shards, plus 3 for each extra rebirth, up to 60." },
   ];
   return (
     <div className="fixed inset-0 z-[75] overflow-y-auto bg-ink/95 p-4" style={{ paddingTop: "calc(1.5rem + env(safe-area-inset-top))", paddingBottom: "calc(6rem + env(safe-area-inset-bottom))" }}>
@@ -1907,17 +1907,17 @@ function StatsPanel({ game, onClose }: { game: GameState; onClose: () => void })
   const pct = (won: number, total: number) => (total > 0 ? `${Math.round((won / total) * 100)}%` : "—");
   const play = n(stats.playTimeSec);
   const playLabel = play >= 3600 ? `${Math.floor(play / 3600)}h ${Math.floor((play % 3600) / 60)}m` : `${Math.floor(play / 60)}m ${Math.floor(play % 60)}s`;
-  const regular = [...ALL_DROIDS, ...GACHA_DROIDS, ...FUSION_ONLY];
+  const regular = [...ALL_BOTS, ...GACHA_BOTS, ...FUSION_ONLY];
   const dexTotal = regular.length * 8;
-  const dexSeen = regular.reduce((sum, d) => sum + droidIndexProgress(game.seen?.[`${d.type}:${d.name}`]).count, 0);
-  const companion = game.droids.find((d) => d.id === game.companion);
+  const dexSeen = regular.reduce((sum, d) => sum + botIndexProgress(game.seen?.[`${d.type}:${d.name}`]).count, 0);
+  const companion = game.bots.find((d) => d.id === game.companion);
   const missionsWon = n(stats.missionsWon);
   const missionsFailed = n(stats.missionsFailed);
   const missionTotal = missionsWon + missionsFailed;
   const upgradesWon = n(stats.upgradesWon);
   const upgradesFailed = n(stats.upgradesFailed);
   const upgradeTotal = n(stats.upgradesAttempted) || upgradesWon + upgradesFailed;
-  const ownedHighest = Math.max(0, ...game.droids.map((d) => d.variant), ...game.storage.map((d) => d.variant));
+  const ownedHighest = Math.max(0, ...game.bots.map((d) => d.variant), ...game.storage.map((d) => d.variant));
   const highest = Math.max(n(stats.highestVariant), ownedHighest);
   const taps = n(stats.totalTaps);
 
@@ -1950,14 +1950,14 @@ function StatsPanel({ game, onClose }: { game: GameState; onClose: () => void })
       ],
     },
     {
-      title: "Droids & factory",
+      title: "Bots & factory",
       rows: [
-        ["Owned now", String(game.droids.length)],
+        ["Owned now", String(game.bots.length)],
         ["In storage", String(game.storage.length)],
-        ["Bought", compact(n(stats.droidsBought))],
-        ["Built", compact(n(stats.droidsBuilt))],
-        ["Sold", compact(n(stats.droidsSold))],
-        ["Scrapped", compact(n(stats.droidsScrapped))],
+        ["Bought", compact(n(stats.botsBought))],
+        ["Built", compact(n(stats.botsBuilt))],
+        ["Sold", compact(n(stats.botsSold))],
+        ["Scrapped", compact(n(stats.botsScrapped))],
         ["Pulls", compact(n(stats.pulls))],
         ["Fusions", compact(stats.fusions)],
         ["Highest variant", highest > 0 ? (VARIANT_LABELS[highest] ?? String(highest)) : "—"],
@@ -1974,7 +1974,7 @@ function StatsPanel({ game, onClose }: { game: GameState; onClose: () => void })
         ["Upgrades won", compact(upgradesWon)],
         ["Upgrades failed", compact(upgradesFailed)],
         ["Upgrade win rate", pct(upgradesWon, upgradeTotal)],
-        ["Droids with upgrade pity", String(game.droids.filter((d) => !d.iconic && !d.prismInactive && d.variant < 7 && droidUpgradePity(game, d.id) > 0).length)],
+        ["Bots with upgrade pity", String(game.bots.filter((d) => !d.iconic && !d.prismInactive && d.variant < 7 && botUpgradePity(game, d.id) > 0).length)],
       ],
     },
     {
@@ -1982,7 +1982,7 @@ function StatsPanel({ game, onClose }: { game: GameState; onClose: () => void })
       rows: [
         ["Current rebirth", String(game.rebirth)],
         ["Lifetime rebirths", compact(stats.rebirths)],
-        ["Super rebirths", String(game.archive ?? 0)],
+        ["Core Reforgings", String(game.archive ?? 0)],
         ["Index completion", `${dexSeen}/${dexTotal} · ${pct(dexSeen, dexTotal)}`],
         ["Achievements unlocked", `${achievements.length}/${Object.keys(ACHIEVEMENT_REWARDS).length}`],
         ["Companion", companion ? `${companion.name} · ${companionLabel(companion)}` : "None"],
@@ -2011,7 +2011,7 @@ function StatsPanel({ game, onClose }: { game: GameState; onClose: () => void })
           </div>
         ))}
         <div className="mb-3 rounded-xl border border-line/60 bg-panel/90 p-3">
-          <p className="mb-2 text-sm font-semibold text-brass">Income by super rebirth</p>
+          <p className="mb-2 text-sm font-semibold text-brass">Income by Core Reforging</p>
           {(stats.superIncome ?? []).length === 0 && <p className="text-sm text-mute">None yet</p>}
           {(stats.superIncome ?? []).map((v, i) => <p key={i} className="text-sm tabular-nums">Run {i + 1}: {compact(v)}</p>)}
         </div>
@@ -2027,20 +2027,20 @@ function UpgradeWheel({ id, name, success, at, onDone }: { id: string; name: str
   const [stopNote, setStopNote] = useState<string | null>(null);
   const [spins, setSpins] = useState(1);
   const land = result.success ? 1080 + 333 : 1080 + 180;
-  const droid = game.droids.find((d) => d.id === id);
-  const pity = droid ? droidUpgradePity(game, droid.id) : 0;
+  const bot = game.bots.find((d) => d.id === id);
+  const pity = bot ? botUpgradePity(game, bot.id) : 0;
   const pityLimit = upgradePityLimit(game);
   const guaranteed = pity >= pityLimit;
-  const maxed = !droid || !!droid.iconic || !!droid.prismInactive || droid.variant >= 7;
-  const cost = droid ? chipCost(droid.variant, droid.rarity) : 0;
-  const canAfford = !!droid && (game.chips ?? 0) >= cost;
+  const maxed = !bot || !!bot.iconic || !!bot.prismInactive || bot.variant >= 7;
+  const cost = bot ? chipCost(bot.variant, bot.rarity) : 0;
+  const canAfford = !!bot && (game.chips ?? 0) >= cost;
 
   const spinAgain = () => {
     const g = getGame();
-    const d = g.droids.find((x) => x.id === id);
+    const d = g.bots.find((x) => x.id === id);
     if (!d || d.iconic || d.prismInactive || d.variant >= 7) {
       setAuto(false);
-      setStopNote("This droid is at max chip-upgrade variant.");
+      setStopNote("This bot is at max chip-upgrade variant.");
       return false;
     }
     if ((g.chips ?? 0) < chipCost(d.variant, d.rarity)) {
@@ -2049,7 +2049,7 @@ function UpgradeWheel({ id, name, success, at, onDone }: { id: string; name: str
       return false;
     }
     const before = g.upgradeRoll;
-    commit(upgradeDroid(g, id));
+    commit(upgradeBot(g, id));
     const roll = getGame().upgradeRoll;
     if (!roll || roll === before) {
       setAuto(false);
@@ -2116,10 +2116,10 @@ function UpgradeWheel({ id, name, success, at, onDone }: { id: string; name: str
     </div>
   );
 }
-function PlayTutorial({ step, game, onStep, onTab, onWork, onDone }: { step: number; game: GameState; onStep: (n: number) => void; onTab: (t: "work" | "droids" | "shop" | "shards" | "index") => void; onWork: (m: "build" | "fuse") => void; onDone: () => void }) {
-  const commons = [...game.storage, ...game.droids].filter((d) => d.rarity === "common").length + game.builds.filter((b) => b.rarity === "common").length;
-  const fused = game.fusionBuilds.length > 0 || game.droids.some((d) => findByName(d.name)?.fusionOnly);
-  const missioned = (game.minigames ?? []).length > 0 || game.droids.some((d) => d.duty === "job");
+function PlayTutorial({ step, game, onStep, onTab, onWork, onDone }: { step: number; game: GameState; onStep: (n: number) => void; onTab: (t: "work" | "bots" | "shop" | "shards" | "index") => void; onWork: (m: "build" | "fuse") => void; onDone: () => void }) {
+  const commons = [...game.storage, ...game.bots].filter((d) => d.rarity === "common").length + game.builds.filter((b) => b.rarity === "common").length;
+  const fused = game.fusionBuilds.length > 0 || game.bots.some((d) => findByName(d.name)?.fusionOnly);
+  const missioned = (game.minigames ?? []).length > 0 || game.bots.some((d) => d.duty === "job");
   const reborn = (game.rebirth ?? 0) >= 1;
   const need = (game.rebirthNeed ?? []).map((n) => {
     const item = typeof n === "string" ? { name: n, variant: 1 } : n;
@@ -2127,8 +2127,8 @@ function PlayTutorial({ step, game, onStep, onTab, onWork, onDone }: { step: num
   }).join(", ");
   const steps: { title: string; body: string; progress: string; done: boolean; go: () => void }[] = [
     {
-      title: "Buy 3 common droids",
-      body: "On the shop belt, buy 3 gray common cards. Cards with a gold ring and a Rebirth badge are droids your next rebirth needs. Tap the TAP button if you need more credits. Bought droids go to Storage.",
+      title: "Buy 3 common bots",
+      body: "On the shop belt, buy 3 gray common cards. Cards with a gold ring and a Rebirth badge are bots your next rebirth needs. Tap the TAP button if you need more credits. Bought bots go to Storage.",
       progress: `${Math.min(3, commons)} / 3 commons`,
       done: commons >= 3,
       go: () => onTab("shop"),
@@ -2136,27 +2136,27 @@ function PlayTutorial({ step, game, onStep, onTab, onWork, onDone }: { step: num
     {
       title: "Build them",
       body: "Open Work, then Build. Tap Build on each common in Storage to put it on one of the 3 build stations side by side. Builds take a while, so tap the TAP button to shave time off every running build.",
-      progress: `${Math.min(3, game.droids.filter((d) => d.rarity === "common").length)} / 3 built`,
-      done: game.droids.filter((d) => d.rarity === "common").length >= 3,
+      progress: `${Math.min(3, game.bots.filter((d) => d.rarity === "common").length)} / 3 built`,
+      done: game.bots.filter((d) => d.rarity === "common").length >= 3,
       go: () => onWork("build"),
     },
     {
       title: "First mission",
-      body: "Open Droids and tap a finished droid to open its card. Start a mission there. It leaves the floor, then comes back with credits, chips, and sometimes shards. Do this before you fuse them away.",
+      body: "Open Bots and tap a finished bot to open its card. Start a mission there. It leaves the floor, then comes back with credits, chips, and sometimes shards. Do this before you fuse them away.",
       progress: missioned ? "Mission sent" : "No mission yet",
       done: missioned,
-      go: () => onTab("droids"),
+      go: () => onTab("bots"),
     },
     {
       title: "First fusion",
-      body: "Open Work, then Fuse. Pick the 3 commons. Three of the same rarity fuse into a random droid of the next rarity.",
+      body: "Open Work, then Fuse. Pick the 3 commons. Three of the same rarity fuse into a random bot of the next rarity.",
       progress: fused ? "Fusion started" : "No fusion yet",
       done: fused,
       go: () => onWork("fuse"),
     },
     {
       title: "First rebirth",
-      body: `Open Index. Rebirth asks for ${need || "3 commons"} and ${compact(Math.floor(1100 * Math.pow(1.88, game.rebirth)))} credits. Own those droids, then tap Rebirth.`,
+      body: `Open Index. Rebirth asks for ${need || "3 commons"} and ${compact(Math.floor(1100 * Math.pow(1.88, game.rebirth)))} credits. Own those bots, then tap Rebirth.`,
       progress: reborn ? "Rebirth done" : `${compact(game.credits)} credits`,
       done: reborn,
       go: () => onTab("index"),
@@ -2184,19 +2184,19 @@ function PlayTutorial({ step, game, onStep, onTab, onWork, onDone }: { step: num
   );
 }
 
-function Tutorial({ step, onNext, onBack, onTab, onDone }: { step: number; onNext: () => void; onBack: () => void; onTab: (t: "yard" | "build" | "droids" | "shop" | "shards" | "index") => void; onDone: () => void }) {
-  const steps: { title: string; body: string; tab?: "yard" | "build" | "droids" | "shop" | "shards" | "index" }[] = [
-    { title: "Welcome to Droid Tycoon", body: "This tour shows how the game works. It runs the first time you play, and you can replay it any time from Settings with Play walkthrough. Tap Next to move through each screen." },
-    { title: "Credits, shards, and chips", body: "The bar at the top is always there. Credits buy droids and Tap Levels. Shards buy shop upgrades. Chips are won on missions and spent on the upgrade wheel to raise one droid to its next variant." },
+function Tutorial({ step, onNext, onBack, onTab, onDone }: { step: number; onNext: () => void; onBack: () => void; onTab: (t: "yard" | "build" | "bots" | "shop" | "shards" | "index") => void; onDone: () => void }) {
+  const steps: { title: string; body: string; tab?: "yard" | "build" | "bots" | "shop" | "shards" | "index" }[] = [
+    { title: "Welcome to Tavren Forge", body: "This tour shows how the game works. It runs the first time you play, and you can replay it any time from Settings with Play walkthrough. Tap Next to move through each screen." },
+    { title: "Credits, shards, and chips", body: "The bar at the top is always there. Credits buy bots and Tap Levels. Shards buy shop upgrades. Chips are won on missions and spent on the upgrade wheel to raise one bot to its next variant." },
     { title: "The TAP button", body: "TAP sits above the tabs on every page. Each tap gives credits and takes time off every running build and fusion: a little flat time plus a share of the build's length. Tap Levels, crits, and combos make each tap stronger." },
-    { title: "Shop belt", body: "The shop is a moving belt. Buy a droid before it scrolls off. Price comes from that droid, its rarity, and its variant. Higher variants are rarer and cost more. A card with a gold ring and a Rebirth badge is a droid your next rebirth needs, so grab it when you see one.", tab: "shop" },
-    { title: "Storage and builds", body: "Bought droids wait in Storage. Tap Build to put one on a station, or Queue to line it up. Up to 3 build stations sit side by side. Builds are long, so keep tapping to speed them up, and Scrap sells a stored droid you do not want. Stored droids needed for rebirth show the gold ring too.", tab: "build" },
-    { title: "Droids and missions", body: "Finished droids earn credits every second on the floor. Iconic droids earn a fixed amount. Tap a droid to open its card: start or queue a mission for credits, chips, and sometimes shards, or set it as your companion. The companion avatar in the top-right corner shows its bonus.", tab: "droids" },
-    { title: "Upgrade wheel", body: "On a droid's card, spend chips to spin its upgrade wheel. Each spin has a 15% chance to raise that droid's variant. Every droid keeps its own pity count: after 10 failed spins on the same droid, its next spin is guaranteed. Two droids with the same name upgrade separately.", tab: "droids" },
-    { title: "Fuse", body: "Pick 3 droids. A recipe makes a unique droid. Three of the same name and variant raise that variant. Three of the same rarity make a random droid of the next rarity. If a fusion would use a droid your rebirth needs, it asks you to confirm first.", tab: "yard" },
+    { title: "Shop belt", body: "The shop is a moving belt. Buy a bot before it scrolls off. Price comes from that bot, its rarity, and its variant. Higher variants are rarer and cost more. A card with a gold ring and a Rebirth badge is a bot your next rebirth needs, so grab it when you see one.", tab: "shop" },
+    { title: "Storage and builds", body: "Bought bots wait in Storage. Tap Build to put one on a station, or Queue to line it up. Up to 3 build stations sit side by side. Builds are long, so keep tapping to speed them up, and Scrap sells a stored bot you do not want. Stored bots needed for rebirth show the gold ring too.", tab: "build" },
+    { title: "Bots and missions", body: "Finished bots earn credits every second on the floor. Iconic bots earn a fixed amount. Tap a bot to open its card: start or queue a mission for credits, chips, and sometimes shards, or set it as your companion. The companion avatar in the top-right corner shows its bonus.", tab: "bots" },
+    { title: "Upgrade wheel", body: "On a bot's card, spend chips to spin its upgrade wheel. Each spin has a 15% chance to raise that bot's variant. Every bot keeps its own pity count: after 10 failed spins on the same bot, its next spin is guaranteed. Two bots with the same name upgrade separately.", tab: "bots" },
+    { title: "Fuse", body: "Pick 3 bots. A recipe makes a unique bot. Three of the same name and variant raise that variant. Three of the same rarity make a random bot of the next rarity. If a fusion would use a bot your rebirth needs, it asks you to confirm first.", tab: "yard" },
     { title: "Shard Shop", body: "The Shard Shop is separate from the credit shop. Spend shards on crit chance, crit multiplier, money and shop boosts, fusion chambers, auto tap, and credit packs. Finish all builds costs 200 shards. Every shard purchase asks you to confirm first. Tap Level is paid in credits, and its bigger button can buy ×1, ×5, ×10, or Max levels at once. Iconics are pulled in the Pull tab.", tab: "shards" },
-    { title: "Index and rebirth", body: "The Index tracks every droid and variant you have owned. Rebirth is here too. It asks for specific droids and credits, then boosts your earnings. Super rebirth opens at rebirth 9. It is a bigger reset that pays at least 30 shards.", tab: "index" },
-    { title: "Achievements and daily quests", body: "Open Index, then Achievements. The daily shard reward can be claimed once every 24 hours. Daily quests ask you to tap, build or buy droids, and finish missions, and pay out as soon as they are done. Achievements show the next goal on each track, and a goal that is ready to claim moves to the top.", tab: "index" },
+    { title: "Index and rebirth", body: "The Index tracks every bot and variant you have owned. Rebirth is here too. It asks for specific bots and credits, then boosts your earnings. Core Reforging opens at rebirth 9. It is a bigger reset that pays at least 30 shards.", tab: "index" },
+    { title: "Achievements and daily quests", body: "Open Index, then Achievements. The daily shard reward can be claimed once every 24 hours. Daily quests ask you to tap, build or buy bots, and finish missions, and pay out as soon as they are done. Achievements show the next goal on each track, and a goal that is ready to claim moves to the top.", tab: "index" },
     { title: "Events and offline", body: "Events pop up and boost credits, shop odds, build speed, shards, or chips. The banner says what the active event boosts. Weekly events (Corruption, Expedition, Arena) rotate and run only Sunday–Tuesday in your local time; Wednesday–Saturday the game plays normally. The game keeps earning while it is closed." },
     { title: "You are ready", body: "Buy from the shop, build it, and let it earn. Fuse to climb rarities. Rebirth when you can afford the requirements. Have fun." },
   ];
@@ -2225,8 +2225,8 @@ function Tutorial({ step, onNext, onBack, onTab, onDone }: { step: number; onNex
 
 function WorkScene({ role, pct, name }: { role: string; pct: number; name?: string }) {
   const fill = Math.max(0, Math.min(100, pct));
-  const accent = role === "astro" ? "#7ee0ff" : role === "battle" ? "#ff7a8a" : "#ffc857";
-  const kind = role === "astro" ? "mission-astro" : role === "battle" ? "mission-battle" : "mission-worker";
+  const accent = role === "navigator" ? "#7ee0ff" : role === "vanguard" ? "#ff7a8a" : "#ffc857";
+  const kind = role === "navigator" ? "mission-astro" : role === "vanguard" ? "mission-battle" : "mission-worker";
   const uid = "ms-" + kind;
   return (
     <div className={"mission-scene " + kind + " relative h-[72px] w-full overflow-hidden rounded-sm bg-ink"}>
@@ -2239,15 +2239,15 @@ function WorkScene({ role, pct, name }: { role: string; pct: number; name?: stri
         </defs>
         <rect x="0" y="0" width="320" height="72" fill={"url(#" + uid + "bay)"} />
 
-        {role === "battle" && (
+        {role === "vanguard" && (
           <g>
             <g stroke="#33406a" strokeWidth="0.6" opacity="0.6">
               <path d="M0 58 H320 M0 66 H320" />
               <path d="M30 54 L14 72 M90 54 L80 72 M160 54 V72 M230 54 L240 72 M290 54 L306 72" />
               <path d="M0 20 H320 M0 38 H320" opacity="0.35" />
             </g>
-            {/* battle droid: armored chassis, visor, blaster arm */}
-            <g className="ms-battle-droid">
+            {/* Vanguard bot: armored chassis, visor, blaster arm */}
+            <g className="ms-battle-bot">
               <rect x="22" y="30" width="30" height="24" rx="4" fill="#2b355c" stroke="#ff7a8a" strokeWidth="1.3" />
               <path d="M24 34 H50 M24 50 H50" stroke="#ff7a8a" strokeWidth="0.8" opacity="0.6" />
               <rect x="27" y="16" width="20" height="14" rx="3" fill="#222a48" stroke="#ff7a8a" strokeWidth="1.3" />
@@ -2257,7 +2257,7 @@ function WorkScene({ role, pct, name }: { role: string; pct: number; name?: stri
               <rect x="28" y="54" width="6" height="8" rx="1.5" fill="#222a48" stroke="#8f9cc9" />
               <rect x="40" y="54" width="6" height="8" rx="1.5" fill="#222a48" stroke="#8f9cc9" />
               <rect x="14" y="34" width="8" height="12" rx="2" fill="#222a48" stroke="#8f9cc9" />
-              <g className="ms-blaster">
+              <g className="ms-pulse">
                 <rect x="52" y="36" width="20" height="6" rx="2" fill="#33406a" stroke="#ff7a8a" strokeWidth="1" />
                 <rect x="70" y="37" width="6" height="4" fill="#ffc857" />
               </g>
@@ -2278,7 +2278,7 @@ function WorkScene({ role, pct, name }: { role: string; pct: number; name?: stri
           </g>
         )}
 
-        {role === "astro" && (
+        {role === "navigator" && (
           <g>
             <g className="ms-stars" fill="#f7f4ef">
               <circle cx="20" cy="12" r="1" /><circle cx="70" cy="50" r="0.8" /><circle cx="120" cy="18" r="1.1" /><circle cx="170" cy="58" r="0.8" />
@@ -2298,8 +2298,8 @@ function WorkScene({ role, pct, name }: { role: string; pct: number; name?: stri
             </g>
             <circle cx="276" cy="26" r="2" fill="#ffc857" className="ms-beacon" />
             <circle cx="250" cy="48" r="1.6" fill="#b388ff" className="ms-beacon ms-beacon-b" />
-            {/* astromech: domed head, optic lens, utility panel */}
-            <g className="ms-astro-droid">
+            {/* navigator: domed head, optic lens, utility panel */}
+            <g className="ms-navigator-bot">
               <path d="M30 30 A20 20 0 0 1 70 30 Z" fill="#2b355c" stroke="#7ee0ff" strokeWidth="1.3" />
               <circle cx="50" cy="22" r="4" fill="#0c1020" stroke="#7ee0ff" strokeWidth="1" />
               <circle cx="50" cy="22" r="2" fill="#7ee0ff" className="ms-lens" />
@@ -2318,7 +2318,7 @@ function WorkScene({ role, pct, name }: { role: string; pct: number; name?: stri
           </g>
         )}
 
-        {role !== "battle" && role !== "astro" && (
+        {role !== "battle" && role !== "navigator" && (
           <g>
             <g stroke="#33406a" strokeWidth="0.6" opacity="0.6">
               <path d="M0 60 H320" />
@@ -2334,8 +2334,8 @@ function WorkScene({ role, pct, name }: { role: string; pct: number; name?: stri
               <rect x="206" y="50" width="52" height="6" fill="#ffc857" opacity="0.8" />
               <path d="M208 56 L214 50 M218 56 L224 50 M228 56 L234 50 M238 56 L244 50 M248 56 L254 50" stroke="#0c1020" strokeWidth="3" />
             </g>
-            {/* worker droid: boxy chassis, hazard stripe, dual clamp arms */}
-            <g className="ms-worker-droid">
+            {/* worker bot: boxy chassis, hazard stripe, dual clamp arms */}
+            <g className="ms-worker-bot">
               <rect x="30" y="26" width="40" height="30" rx="3" fill="#2b355c" stroke="#ffc857" strokeWidth="1.3" />
               <path d="M32 48 H68" stroke="#ffc857" strokeWidth="3" strokeDasharray="4 3" opacity="0.8" />
               <rect x="38" y="14" width="24" height="12" rx="2" fill="#222a48" stroke="#ffc857" strokeWidth="1.2" />
@@ -2406,7 +2406,7 @@ function BuildArms({ active, pct, name: _name, station, tap }: { active: boolean
         <rect x="118" y="72" width="84" height="6" rx="2" fill="#222a48" stroke="#33406a" />
         <ellipse cx="160" cy="72" rx="46" ry="5" fill={"url(#" + uid + "glow)"} className="arms-glow" />
 
-        <g className="arms-droid" opacity={active ? 0.35 + fill / 160 : 0.25}>
+        <g className="arms-bot" opacity={active ? 0.35 + fill / 160 : 0.25}>
           <rect x="146" y="40" width="28" height="24" rx="6" fill="#2b355c" stroke="#7ee0ff" strokeWidth="1.2" />
           <rect x="150" y="26" width="20" height="15" rx="5" fill="#222a48" stroke="#7ee0ff" strokeWidth="1.2" />
           <circle cx="156" cy="33" r="2" fill="#ffc857" className="arms-eye" />
@@ -2474,12 +2474,12 @@ function BuildArms({ active, pct, name: _name, station, tap }: { active: boolean
 }
 
 
-function PrismRerollCard({ game, droid }: { game: GameState; droid: Droid }) {
+function PrismRerollCard({ game, bot }: { game: GameState; bot: Bot }) {
   const [confirmCost, setConfirmCost] = useState<number | null>(null);
-  const cost = prismRerollCost(droid);
-  const count = prismRerollCount(droid);
+  const cost = prismRerollCost(bot);
+  const count = prismRerollCount(bot);
   const have = game.prisms ?? 0;
-  const away = isDroidOnExpedition(game, droid.id);
+  const away = isBotOnExpedition(game, bot.id);
   const short = have < cost;
   const disabled = short || away;
   const confirming = confirmCost !== null && confirmCost === cost;
@@ -2501,7 +2501,7 @@ function PrismRerollCard({ game, droid }: { game: GameState; droid: Droid }) {
       {confirming ? (
         <div className="mt-2" role="group" aria-label="Confirm Prism reroll">
           <p className="mb-1.5 text-paper">
-            Spend <span className="font-semibold">{cost} Prisms</span> to reroll {droid.name}? It may land on the same tier.
+            Spend <span className="font-semibold">{cost} Prisms</span> to reroll {bot.name}? It may land on the same tier.
           </p>
           <div className="flex gap-2">
             <button type="button" className="flex-1 rounded-full bg-raised py-1.5 text-xs font-semibold ring-1 ring-line" onClick={() => setConfirmCost(null)}>Cancel</button>
@@ -2511,10 +2511,10 @@ function PrismRerollCard({ game, droid }: { game: GameState; droid: Droid }) {
               className="flex-1 rounded-full bg-brass py-1.5 text-xs font-bold text-ink disabled:opacity-40"
               onClick={() => {
                 const current = getGame();
-                const live = current.droids.find((d) => d.id === droid.id);
+                const live = current.bots.find((d) => d.id === bot.id);
                 setConfirmCost(null);
                 if (!live || prismRerollCost(live) !== confirmCost) return;
-                const res = rerollPrismVariant(current, droid.id);
+                const res = rerollPrismVariant(current, bot.id);
                 if (res.rolled) {
                   playSfx("rebirth");
                   commit(res.state);
@@ -2552,7 +2552,7 @@ function Build({ game }: { game: GameState }) {
   const [storeFilter, setStoreFilter] = useState<"all" | TypeId>("all");
   const [storeRebirthOnly, setStoreRebirthOnly] = useState(false);
   const [storeSort, setStoreSort] = useState<"newest" | "rarity" | "variant" | "name">("newest");
-  const [askScrap, setAskScrap] = useState<StoredDroid | null>(null);
+  const [askScrap, setAskScrap] = useState<StoredBot | null>(null);
   const RARITY_RANK: Record<string, number> = { iconic: 6, legendary: 5, epic: 4, rare: 3, uncommon: 2, common: 1 };
   const isStoreFiltered = storeFilter !== "all" || storeRebirthOnly;
   const stored = game.storage
@@ -2581,7 +2581,7 @@ function Build({ game }: { game: GameState }) {
           const b = locked ? undefined : game.builds[i];
           const pct = b ? Math.max(0, 100 - (b.left / b.total) * 100) : 0;
           return (
-            <div key={i} className={`${b ? "droid-card " : ""}relative flex min-w-0 flex-col overflow-hidden rounded-md border border-steel/30 bg-ink/80 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] ${b?.prismInactive ? "prism-inactive" : ""}`}>
+            <div key={i} className={`${b ? "bot-card " : ""}relative flex min-w-0 flex-col overflow-hidden rounded-md border border-steel/30 bg-ink/80 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] ${b?.prismInactive ? "prism-inactive" : ""}`}>
               {locked ? (
                 <div className="flex h-full min-h-[90px] flex-col items-center justify-center gap-0.5 px-1.5 text-center text-[10px] leading-tight text-faint">
                   <span className="text-sm">🔒</span>
@@ -2631,7 +2631,7 @@ function Build({ game }: { game: GameState }) {
         <QueueChips
           label="Queued"
           ids={game.buildQueue ?? []}
-          nameOf={(id) => game.storage.find((s) => s.id === id)?.name ?? "droid"}
+          nameOf={(id) => game.storage.find((s) => s.id === id)?.name ?? "bot"}
           onFront={(id) => commit(moveBuildQueueFront(getGame(), id))}
           onRemove={(id) => commit(removeBuildQueue(getGame(), id))}
           onClear={() => commit(clearBuildQueue(getGame()))}
@@ -2644,9 +2644,9 @@ function Build({ game }: { game: GameState }) {
           >
             Rebirth
           </button>
-          {(["all", "battle", "astro", "building"] as const).map((t) => (
+          {(["all", "vanguard", "navigator", "building"] as const).map((t) => (
             <button key={t} type="button" className={"rounded-full px-2 py-1 text-xs capitalize " + (storeFilter === t ? "bg-steel text-ink" : "bg-raised text-mute")} onClick={() => setStoreFilter(t)}>
-              {t === "building" ? "worker" : t}
+              {t === "building" ? "builder" : t}
             </button>
           ))}
         </div>
@@ -2664,17 +2664,17 @@ function Build({ game }: { game: GameState }) {
           ))}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-1 pt-1 pb-1">
-          {stored.length === 0 && <p className="text-xs text-faint">No droids waiting</p>}
+          {stored.length === 0 && <p className="text-xs text-faint">No bots waiting</p>}
           {stored.map((item) => {
             const baseOut = findByName(item.name ?? "")?.output ?? 5;
             const raw = rarityBuildTime(item.rarity, item.variant, baseOut);
             const speed = (1 + (game.rebirth ?? 0) * 0.25) * buildTickSpeed(game);
             const eta = Math.floor(raw / speed);
             return (
-            <div key={item.id} className={`droid-card relative mb-1 flex items-center gap-2 rounded-sm bg-raised px-2 py-2 text-sm ${item.prismInactive ? "prism-inactive border border-slate-300/70 " : isCorruptedVariant(item.variant) ? "corrupted-card border border-rose-500/80 " : ""}${isRebirthNeeded(game, item.name, item.variant) ? "ring-2 ring-brass" : ""}`}>
-              <img src={droidPhoto(item.name, item.type, item.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover bg-ink" />
+            <div key={item.id} className={`bot-card relative mb-1 flex items-center gap-2 rounded-sm bg-raised px-2 py-2 text-sm ${item.prismInactive ? "prism-inactive border border-slate-300/70 " : isCorruptedVariant(item.variant) ? "corrupted-card border border-rose-500/80 " : ""}${isRebirthNeeded(game, item.name, item.variant) ? "ring-2 ring-brass" : ""}`}>
+              <img src={botPhoto(item.name, item.type, item.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover bg-ink" />
               <span className="min-w-0 flex-1 truncate">{item.name ?? item.type}{item.prismInactive && <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-ink">◇ Inactive Prism</span>}{!item.prismInactive && isCorruptedVariant(item.variant) && <span className="ml-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold text-ink">◈ Corrupted</span>}{isRebirthNeeded(game, item.name, item.variant) && <span className="ml-1 rounded-full bg-brass px-1.5 py-0.5 text-[9px] font-bold text-ink">Rebirth</span>}<br /><span className="text-xs text-mute">{item.prismInactive ? <span className="text-slate-200">Inactive Prism</span> : <VariantTag v={item.variant} />} · {formatTime(eta)}</span></span>
-              <button className="shrink-0 rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink disabled:opacity-40" disabled={game.droids.filter((d) => d.type === item.type).length >= 20} onClick={() => { playSfx("build"); commit(startBuild(getGame(), item.id, 0)); }}>Build</button>
+              <button className="shrink-0 rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink disabled:opacity-40" disabled={game.bots.filter((d) => d.type === item.type).length >= 20} onClick={() => { playSfx("build"); commit(startBuild(getGame(), item.id, 0)); }}>Build</button>
               <button className="shrink-0 rounded-sm bg-raised px-3 py-2 text-sm font-medium" onClick={() => commit(queueBuild(getGame(), item.id))}>Queue</button>
               {!item.iconic && <button className="shrink-0 rounded-sm bg-rust px-3 py-2 text-sm font-medium text-paper" onClick={() => setAskScrap(item)}>Scrap</button>}
             </div>
@@ -2702,24 +2702,24 @@ const MissionScene = React.memo(function MissionScene({ role, pct }: { role: str
   return <WorkScene role={role} pct={Math.round(pct)} />;
 });
 
-const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameState; active: boolean; openDroidReq: { id: string; seq: number } | null }) {
+const Bots = React.memo(function Bots({ game, openBotReq }: { game: GameState; active: boolean; openBotReq: { id: string; seq: number } | null }) {
   const total = lineRates(game);
   const syn = floorSynergies(game);
   const [idleOnly, setIdleOnly] = useState(false);
   const [rebirthOnly, setRebirthOnly] = useState(false);
   const [roleFilter, setRoleFilter] = useState<"all" | TypeId>("all");
-  const [droidSort, setDroidSort] = useState<"output" | "rarity" | "variant" | "name">("output");
-  const [askSell, setAskSell] = useState<Droid | null>(null);
+  const [botSort, setBotSort] = useState<"output" | "rarity" | "variant" | "name">("output");
+  const [askSell, setAskSell] = useState<Bot | null>(null);
   const [wheel, setWheel] = useState<{ id: string; name: string; success: boolean; at: number } | null>(null);
-  const [picked, setPicked] = useState<Droid | null>(null);
+  const [picked, setPicked] = useState<Bot | null>(null);
   useEffect(() => {
-    if (!openDroidReq) return;
-    const target = game.droids.find((d) => d.id === openDroidReq.id);
+    if (!openBotReq) return;
+    const target = game.bots.find((d) => d.id === openBotReq.id);
     if (target) setPicked(target);
-  }, [openDroidReq]);
-  const selected = picked ? game.droids.find((d) => d.id === picked.id) ?? null : null;
-  const companion = game.droids.find((d) => d.id === game.companion);
-  const missionPreview = (d: Droid) => {
+  }, [openBotReq]);
+  const selected = picked ? game.bots.find((d) => d.id === picked.id) ?? null : null;
+  const companion = game.bots.find((d) => d.id === game.companion);
+  const missionPreview = (d: Bot) => {
     const def = findByName(d.name);
     const pull = !!def?.gachaOnly;
     const r2Mult = missionRewardMult(game);
@@ -2727,7 +2727,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
       missionRewardBasis(game, d) *
         12 *
         MISSION_PAYOUT_MULT *
-        (companion?.type === "battle" && !companion.iconic ? companionBonus(companion) : 1) *
+        (companion?.type === "vanguard" && !companion.iconic ? companionBonus(companion) : 1) *
         r2Mult
     );
     const chips = chipRange(d.rarity)
@@ -2736,8 +2736,8 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
       .join("–");
     const shardChance = Math.round(missionShardChance(game, d.type, pull) * 100);
     const shardMult = missionShardDropMult(game);
-    const shardAmount = pull ? `${2 * shardMult}–${4 * shardMult}` : d.type === "astro" ? String(2 * shardMult) : String(1 * shardMult);
-    const noFail = hasIconicOverdrive(game, "WG-22");
+    const shardAmount = pull ? `${2 * shardMult}–${4 * shardMult}` : d.type === "navigator" ? String(2 * shardMult) : String(1 * shardMult);
+    const noFail = hasIconicOverdrive(game, "MERCURY-31");
     return [
       { tier: "easy" as const, cost: 0, pay: base, fail: noFail ? 0 : 2, chips, shardChance, shardAmount },
       { tier: "medium" as const, cost: 8000, pay: Math.floor(base * 1.6), fail: noFail ? 0 : 8, chips, shardChance, shardAmount },
@@ -2745,14 +2745,14 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
     ];
   };
   return (
-    <Card title="Droids">
+    <Card title="Bots">
       <p className="text-sm font-medium text-brass">Total +{compact(total)} credits/s</p>
       <div className="rounded-sm border border-line/60 bg-raised/80 p-2.5 text-xs">
         <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-steel">Floor Synergies</p>
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between gap-2">
             <span className={syn.balancedBonus > 0 ? "font-medium text-brass" : "text-mute"}>
-              Balanced Squad ({syn.battleCount}B · {syn.astroCount}A · {syn.workerCount}W)
+              Balanced Squad ({syn.vanguardCount}V · {syn.navigatorCount}N · {syn.builderCount}B)
             </span>
             <span className={syn.balancedBonus > 0 ? "shrink-0 rounded-full bg-brass/20 px-2 py-0.5 text-[11px] font-semibold text-brass" : "shrink-0 text-[11px] text-faint"}>
               {syn.balancedBonus > 0 ? Math.min(5, syn.minRoleCount) + "/5 · +" + Number((syn.balancedBonus * 100).toFixed(1)) + "% inc" : "1+ each → +15%–25%"}
@@ -2779,7 +2779,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
       <QueueChips
         label="Build queue"
         ids={game.buildQueue ?? []}
-        nameOf={(id) => game.storage.find((s) => s.id === id)?.name ?? "droid"}
+        nameOf={(id) => game.storage.find((s) => s.id === id)?.name ?? "bot"}
         onFront={(id) => commit(moveBuildQueueFront(getGame(), id))}
         onRemove={(id) => commit(removeBuildQueue(getGame(), id))}
         onClear={() => commit(clearBuildQueue(getGame()))}
@@ -2787,19 +2787,19 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
       <QueueChips
         label="Mission queue"
         ids={game.missionQueue ?? []}
-        nameOf={(id) => game.droids.find((d) => d.id === id)?.name ?? "droid"}
+        nameOf={(id) => game.bots.find((d) => d.id === id)?.name ?? "bot"}
         onFront={(id) => commit(moveMissionQueueFront(getGame(), id))}
         onRemove={(id) => commit(removeMissionQueue(getGame(), id))}
         onClear={() => commit(clearMissionQueue(getGame()))}
       />
       {(game.minigames ?? []).map((m) => {
-        const droid = game.droids.find((d) => m.assigned.includes(d.id));
+        const bot = game.bots.find((d) => m.assigned.includes(d.id));
         const pct = Math.max(0, 100 - (m.left / m.total) * 100);
         return (
           <div key={m.id} className="mb-2 overflow-hidden rounded-sm bg-raised p-3 text-sm">
             <MissionScene role={m.role} pct={pct} />
-            <p className="mt-2">{m.title} · {droid?.name ?? m.role}</p>
-            <p className="text-xs text-mute">{formatTime(m.left)} · pays {compact(m.reward)} · chips {chipRange(droid?.rarity ?? "common")} · fail {Math.round((m.fail ?? 0) * 100)}%</p>
+            <p className="mt-2">{m.title} · {bot?.name ?? m.role}</p>
+            <p className="text-xs text-mute">{formatTime(m.left)} · pays {compact(m.reward)} · chips {chipRange(bot?.rarity ?? "common")} · fail {Math.round((m.fail ?? 0) * 100)}%</p>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink">
               <div className="h-full bg-steel" style={{ width: `${Math.min(100, pct)}%` }} />
             </div>
@@ -2810,7 +2810,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
       {(() => {
         const RARITY_RANK: Record<string, number> = { iconic: 6, legendary: 5, epic: 4, rare: 3, uncommon: 2, common: 1 };
         const isFiltered = idleOnly || rebirthOnly || roleFilter !== "all";
-        const filteredDroids = game.droids
+        const filteredBots = game.bots
           .filter((d) => {
             if (idleOnly && d.duty !== "floor") return false;
             if (rebirthOnly && !isRebirthNeeded(game, d.name, d.variant)) return false;
@@ -2819,15 +2819,15 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
           })
           .slice()
           .sort((a, b) => {
-            if (droidSort === "output") return droidEffectiveBaseIncome(game, b) - droidEffectiveBaseIncome(game, a);
-            if (droidSort === "rarity") return (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0) || b.variant - a.variant;
-            if (droidSort === "variant") return b.variant - a.variant || (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0);
+            if (botSort === "output") return botEffectiveBaseIncome(game, b) - botEffectiveBaseIncome(game, a);
+            if (botSort === "rarity") return (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0) || b.variant - a.variant;
+            if (botSort === "variant") return b.variant - a.variant || (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0);
             return a.name.localeCompare(b.name);
           });
         const sections = [
-          { title: "Battle", type: "battle" as TypeId },
-          { title: "Astromech", type: "astro" as TypeId },
-          { title: "Worker", type: "building" as TypeId },
+          { title: "Vanguard", type: "battle" as TypeId },
+          { title: "Navigator", type: "navigator" as TypeId },
+          { title: "Builder", type: "building" as TypeId },
         ].filter((sec) => roleFilter === "all" || sec.type === roleFilter);
         return (
           <>
@@ -2847,14 +2847,14 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                 >
                   Rebirth
                 </button>
-                {(["all", "battle", "astro", "building"] as const).map((r) => (
+                {(["all", "vanguard", "navigator", "building"] as const).map((r) => (
                   <button
                     key={r}
                     type="button"
                     className={"rounded-full px-2 py-1 text-xs capitalize " + (roleFilter === r ? "bg-steel text-ink" : "bg-raised text-mute")}
                     onClick={() => setRoleFilter(r)}
                   >
-                    {r === "building" ? "worker" : r}
+                    {r === "building" ? "builder" : r}
                   </button>
                 ))}
               </div>
@@ -2870,10 +2870,10 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                     <button
                       key={opt.id}
                       type="button"
-                      className={"rounded-full px-2 py-0.5 text-[11px] " + (droidSort === opt.id ? "bg-brass/90 font-semibold text-ink" : "bg-raised text-mute")}
+                      className={"rounded-full px-2 py-0.5 text-[11px] " + (botSort === opt.id ? "bg-brass/90 font-semibold text-ink" : "bg-raised text-mute")}
                       onClick={() => {
-                        setDroidSort(opt.id);
-                        commit(sortDroids(getGame(), opt.id));
+                        setBotSort(opt.id);
+                        commit(sortBots(getGame(), opt.id));
                       }}
                     >
                       {opt.label}
@@ -2881,22 +2881,22 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                   ))}
                 </div>
                 <span className="text-[11px] tabular-nums text-mute">
-                  {isFiltered ? filteredDroids.length + " / " + game.droids.length + " droids" : game.droids.length + " droids"}
+                  {isFiltered ? filteredBots.length + " / " + game.bots.length + " bots" : game.bots.length + " bots"}
                 </span>
               </div>
             </div>
             <div className="flex flex-col gap-4">
               {sections.map((section) => {
-                const totalInRole = game.droids.filter((d) => d.type === section.type).length;
-                const list = filteredDroids.filter((d) => d.type === section.type);
+                const totalInRole = game.bots.filter((d) => d.type === section.type).length;
+                const list = filteredBots.filter((d) => d.type === section.type);
           return (
             <div key={section.title} className="rounded-sm bg-raised p-3">
               <p className="mb-2 text-xs uppercase tracking-wider text-mute">{section.title} · {isFiltered ? list.length + " shown (" + totalInRole + "/20)" : totalInRole + "/20"}</p>
               <div className="grid grid-cols-2 gap-2">
               {list.map((d) => {
-                const perSec = droidEffectiveBaseIncome(game, d);
+                const perSec = botEffectiveBaseIncome(game, d);
                 const isCompanion = game.companion === d.id;
-                const isOnExpedition = isDroidOnExpedition(game, d.id);
+                const isOnExpedition = isBotOnExpedition(game, d.id);
                 const isMutated = !!d.mutated;
                 const isRelic = d.expeditionMutation === "relic";
                 const isInactivePrism = !!d.prismInactive;
@@ -2904,7 +2904,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                 <button
                   key={d.id}
                   type="button"
-                  className={`droid-card relative flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px] ${isMutated ? "mutated-card " : isInactivePrism ? "prism-inactive " : prismCardClass(d.variant)}${isRelic ? "relic-mutated " : ""}${isRebirthNeeded(game, d.name, d.variant) ? "ring-2 ring-brass" : ""}`}
+                  className={`bot-card relative flex flex-col gap-0.5 rounded-sm p-1 text-left text-[11px] ${isMutated ? "mutated-card " : isInactivePrism ? "prism-inactive " : prismCardClass(d.variant)}${isRelic ? "relic-mutated " : ""}${isRebirthNeeded(game, d.name, d.variant) ? "ring-2 ring-brass" : ""}`}
                   style={{
                     background: `${RARITY_COLORS[d.rarity] ?? "#6b7280"}33`,
                     border: `3px solid ${isInactivePrism ? "#cbd5e1" : (VARIANT_COLORS[d.variant] ?? "#6b7280")}`,
@@ -2919,7 +2919,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                   {!isMutated && !isInactivePrism && !isCorruptedVariant(d.variant) && isRelic && <span className="absolute left-1 top-1 rounded-full bg-sky-400 px-1.5 py-0.5 text-[9px] font-bold text-ink">✦ Relic</span>}
                   {isOnExpedition && <span className="absolute right-1 top-1 rounded-full bg-sky-500 px-1.5 py-0.5 text-[9px] font-bold text-ink">Away</span>}
                   {!isOnExpedition && isRebirthNeeded(game, d.name, d.variant) && <span className="absolute right-1 top-1 rounded-full bg-brass px-1.5 py-0.5 text-[9px] font-bold text-ink">Rebirth</span>}
-                  <img src={droidPhoto(d.name, d.type, d.rarity)} alt="" className="mx-auto h-10 w-10 rounded-sm object-cover bg-ink" />
+                  <img src={botPhoto(d.name, d.type, d.rarity)} alt="" className="mx-auto h-10 w-10 rounded-sm object-cover bg-ink" />
                   <span className="truncate font-medium leading-tight">{d.name}</span>
                   <span className="truncate text-[10px] capitalize text-mute">{d.rarity} · {isInactivePrism ? <span className="font-semibold text-slate-200">◇ Inactive Prism</span> : <VariantTag v={d.variant} />}</span>
                   <span className="truncate text-[10px] text-brass">+{compact(perSec)}/s{isOnExpedition ? " · expedition" : isCompanion ? " · companion" : isRelic ? " · ✦ Relic" : ""}</span>
@@ -2927,7 +2927,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                 );
               })}
               </div>
-              {list.length === 0 && <p className="text-xs text-faint">No matching droids</p>}
+              {list.length === 0 && <p className="text-xs text-faint">No matching bots</p>}
             </div>
           );
         })}
@@ -2939,15 +2939,15 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 p-3" style={{ paddingBottom: "calc(11rem + env(safe-area-inset-bottom))" }} onClick={() => setPicked(null)}>
           <div className="max-h-[60dvh] w-full max-w-sm overflow-y-auto rounded-xl bg-panel p-4" onClick={(e) => e.stopPropagation()}>
             <div className="mb-2 flex items-center gap-2">
-              <img src={droidPhoto(selected.name, selected.type, selected.rarity)} alt="" className="h-12 w-12 rounded-sm object-cover" />
+              <img src={botPhoto(selected.name, selected.type, selected.rarity)} alt="" className="h-12 w-12 rounded-sm object-cover" />
               <div>
                 <p className="font-medium">
                   {selected.name}{" "}
                   {selected.mutated && <span className="ml-1 rounded-full bg-steel px-1.5 py-0.5 text-[10px] font-bold text-ink">✦ Mutated · 2×</span>}
                   {selected.expeditionMutation === "relic" && <span className="ml-1 rounded-full bg-sky-400 px-1.5 py-0.5 text-[10px] font-bold text-ink">✦ Relic · +35%</span>}
-                  {isDroidOnExpedition(game, selected.id) && <span className="ml-1 rounded-full bg-sky-500 px-1.5 py-0.5 text-[10px] font-bold text-ink">On Expedition</span>}
+                  {isBotOnExpedition(game, selected.id) && <span className="ml-1 rounded-full bg-sky-500 px-1.5 py-0.5 text-[10px] font-bold text-ink">On Expedition</span>}
                 </p>
-                <p className="text-xs capitalize text-mute">{selected.rarity} · {selected.prismInactive ? <span className="font-semibold text-slate-200">◇ Inactive Prism</span> : <VariantTag v={selected.variant} />} · +{compact(droidEffectiveBaseIncome(game, selected))}/s</p>
+                <p className="text-xs capitalize text-mute">{selected.rarity} · {selected.prismInactive ? <span className="font-semibold text-slate-200">◇ Inactive Prism</span> : <VariantTag v={selected.variant} />} · +{compact(botEffectiveBaseIncome(game, selected))}/s</p>
               </div>
             </div>
             {game.prismRoll?.id === selected.id && Date.now() - game.prismRoll.at < 20_000 && (
@@ -2955,7 +2955,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                 <p className="font-bold text-paper">{game.prismRoll.reroll ? (game.prismRoll.previousVariant === game.prismRoll.variant ? "◆ Prism Rerolled · Same Tier" : "◆ Prism Rerolled!") : "◆ Prism Awakened!"}</p>
                 <p className="mt-0.5 text-mute">
                   {game.prismRoll.reroll && game.prismRoll.previousVariant ? <><VariantTag v={game.prismRoll.previousVariant} /> → </> : "Rolled "}
-                  <span className="font-semibold"><VariantTag v={game.prismRoll.variant} /></span> · now earning +{compact(droidEffectiveBaseIncome(game, selected))}/s base!
+                  <span className="font-semibold"><VariantTag v={game.prismRoll.variant} /></span> · now earning +{compact(botEffectiveBaseIncome(game, selected))}/s base!
                 </p>
               </div>
             )}
@@ -2965,7 +2965,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                   <p className="font-semibold text-slate-100">◇ Prism Awakening</p>
                   <span className="rounded-full bg-slate-200/90 px-2 py-0.5 text-[10px] font-bold text-ink">◆ {compact(game.prisms ?? 0)} Prisms</span>
                 </div>
-                <p className="mt-1 text-mute">Currently an <span className="font-semibold text-paper">Inactive Prism</span> droid ({compact(INACTIVE_PRISM_INCOME)}/s base). Spend Prisms to roll a random Prism variant:</p>
+                <p className="mt-1 text-mute">Currently an <span className="font-semibold text-paper">Inactive Prism</span> bot ({compact(INACTIVE_PRISM_INCOME)}/s base). Spend Prisms to roll a random Prism variant:</p>
                 <p className="mt-1.5 text-[11px] font-medium text-paper">
                   {PRISM_ROLL_ODDS.map((o, idx) => (
                     <span key={o.variant}>{idx > 0 ? " · " : ""}<VariantTag v={o.variant} /> ({Math.round(o.weight * 100)}%)</span>
@@ -2989,9 +2989,9 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                 </button>
               </div>
             )}
-            {canRerollPrism(selected) && <PrismRerollCard key={selected.id} game={game} droid={selected} />}
+            {canRerollPrism(selected) && <PrismRerollCard key={selected.id} game={game} bot={selected} />}
             {(selected.iconic || selected.rarity === "iconic") && (() => {
-              const def = ICONIC_DROIDS.find((x) => x.name === selected.name);
+              const def = ICONIC_BOTS.find((x) => x.name === selected.name);
               const isOd = game.companion === selected.id;
               if (!def) return null;
               return (
@@ -3024,7 +3024,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
             {selected.duty !== "floor" && <p className="mb-2 text-sm text-mute">On a mission</p>}
             {!selected.iconic && !selected.prismInactive && selected.variant < 7 && (() => {
               const lim = upgradePityLimit(game);
-              const cur = droidUpgradePity(game, selected.id);
+              const cur = botUpgradePity(game, selected.id);
               const chancePct = Math.round(upgradeSuccessChance(game) * 100);
               return (
                 <>
@@ -3033,7 +3033,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
                   </p>
                   <button className="mb-2 w-full rounded-sm bg-violet px-3 py-2 text-sm font-semibold text-ink disabled:opacity-40" disabled={(game.chips ?? 0) < chipCost(selected.variant, selected.rarity)} onClick={() => {
                     const before = getGame().upgradeRoll;
-                    commit(upgradeDroid(getGame(), selected.id));
+                    commit(upgradeBot(getGame(), selected.id));
                     const roll = getGame().upgradeRoll;
                     if (roll && roll !== before) setWheel({ id: selected.id, name: roll.name, success: roll.success, at: roll.at });
                     setPicked(null);
@@ -3056,7 +3056,7 @@ const Droids = React.memo(function Droids({ game, openDroidReq }: { game: GameSt
             <p className="mt-2 text-sm text-mute">This removes it from your yard for a partial refund.</p>
             <div className="mt-5 flex gap-2">
               <button type="button" className="flex-1 rounded-full bg-raised py-3 text-sm font-semibold" onClick={() => setAskSell(null)}>Cancel</button>
-              <button type="button" className="flex-1 rounded-full bg-rust py-3 text-sm font-semibold text-paper" onClick={() => { playSfx("ui"); commit(sellDroid(getGame(), askSell.id)); setAskSell(null); }}>Sell</button>
+              <button type="button" className="flex-1 rounded-full bg-rust py-3 text-sm font-semibold text-paper" onClick={() => { playSfx("ui"); commit(sellBot(getGame(), askSell.id)); setAskSell(null); }}>Sell</button>
             </div>
           </div>
         </div>
@@ -3137,7 +3137,7 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
       ) : typeof game.variantBoostCooldown === "number" && game.variantBoostCooldown > 0 ? (
         <p className="mb-1 shrink-0 text-[11px] text-mute">Next variant boost event in {formatTime(game.variantBoostCooldown)} · or buy one in Shard Shop</p>
       ) : null}
-      {game.storage.length >= 100 && <p className="text-xs text-rust">Storage full. Build or scrap droids first.</p>}
+      {game.storage.length >= 100 && <p className="text-xs text-rust">Storage full. Build or scrap bots first.</p>}
       <div ref={beltRef} className="belt-track relative min-h-[320px] flex-1 overflow-hidden rounded-xl border border-line/70 bg-panel/80">
         {offers.map((offer, i) => {
           const top = i * ITEM_H - y;
@@ -3152,7 +3152,7 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
               type="button"
               disabled={game.credits < offer.price}
               onClick={() => { playSfx("buy"); commit(buyOffer(getGame(), offer.id, { ...offer, boughtAt: Date.now() })); }}
-              className={`droid-card absolute left-0 right-0 mx-1 flex items-center gap-3 rounded-sm p-2 text-left text-xs disabled:opacity-50 ${isInactivePrism ? "prism-inactive " : prismCardClass(offer.variant)}${isRebirth ? "ring-2 ring-brass" : ""}`}
+              className={`bot-card absolute left-0 right-0 mx-1 flex items-center gap-3 rounded-sm p-2 text-left text-xs disabled:opacity-50 ${isInactivePrism ? "prism-inactive " : prismCardClass(offer.variant)}${isRebirth ? "ring-2 ring-brass" : ""}`}
               style={{
                 top: 0,
                 transform: `translateY(${top}px)`,
@@ -3162,9 +3162,9 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
                 boxShadow: `0 0 0 1px #000, ${VARIANT_GLOW[offer.variant]}`,
               }}
             >
-              <img src={droidPhoto(offer.name, offer.type, offer.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover" />
+              <img src={botPhoto(offer.name, offer.type, offer.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover" />
               <div className="flex-1 min-w-0">
-                <div className="truncate">{offer.name} · {offer.type === "astro" ? "Astro" : offer.type === "battle" ? "Battle" : "Worker"}</div>
+                <div className="truncate">{offer.name} · {offer.type === "navigator" ? "Navigator" : offer.type === "vanguard" ? "Vanguard" : "Builder"}</div>
                 <div>{isInactivePrism ? <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-ink">◇ Inactive Prism</span> : <VariantTag v={offer.variant} />} · {offer.rarity}</div>
                 <div className="text-brass">+{compact(perSec)}/s</div>
               </div>
@@ -3312,7 +3312,7 @@ const ShardShop = React.memo(function ShardShop({ game, onOpenCosmetics }: { gam
           </span>
         </div>
         <p className="mb-2.5 text-xs text-mute">
-          Extend how long your factory earns while away (up to 24h) and boost base offline efficiency (25% → 35% → 50%). Kept across Rebirth &amp; Super Rebirth.
+          Extend how long your factory earns while away (up to 24h) and boost base offline efficiency (25% → 35% → 50%). Kept across Rebirth &amp; Core Reforging.
         </p>
         <div className="flex flex-col gap-2">
           {(() => {
@@ -3350,7 +3350,7 @@ const ShardShop = React.memo(function ShardShop({ game, onOpenCosmetics }: { gam
           <p className="text-xs font-semibold uppercase tracking-wider text-cyan-200">◆ Prisms</p>
           <span className="text-[11px] font-semibold text-cyan-200">◆ {compact(game.prisms ?? 0)} owned</span>
         </div>
-        <p className="mb-2.5 text-xs text-mute">Buy Inactive Prism droids on the Shop belt or Capsule pulls, then spend Prisms in their info card to roll Solar, Nova, or Radiant Prism. Also earned from missions, Rebirth (+3), and Super Rebirth (+15).</p>
+        <p className="mb-2.5 text-xs text-mute">Buy Inactive Prism bots on the Shop belt or Capsule pulls, then spend Prisms in their info card to roll Solar, Nova, or Radiant Prism. Also earned from missions, Rebirth (+3), and Core Reforging (+15).</p>
         <Button onClick={() => tryBuy(PRISM_PACK_SHARDS, () => commit(buyShardPack(getGame(), "prisms")), "shards", `${PRISM_PACK_AMOUNT} Prisms`)}>
           <span>◆ {PRISM_PACK_AMOUNT} Prisms</span>
           <span className="text-brass">{PRISM_PACK_SHARDS} shards</span>
@@ -3391,7 +3391,7 @@ const ShardShop = React.memo(function ShardShop({ game, onOpenCosmetics }: { gam
         </div>
       </div>
       <div className="mt-4 rounded-sm bg-raised p-3">
-        <p className="mb-1 text-xs uppercase tracking-wider text-mute">Iconic droids</p>
+        <p className="mb-1 text-xs uppercase tracking-wider text-mute">Iconic bots</p>
         <p className="text-sm text-mute">Iconics are pulled in the Pull tab for {ICONIC_PULL_COST} shards. You get a random one you do not own.</p>
       </div>
       <div className="mt-4 rounded-sm bg-raised p-3">
@@ -3418,22 +3418,22 @@ const ShardShop = React.memo(function ShardShop({ game, onOpenCosmetics }: { gam
             >
               {game.companionSlot2 ? "2nd Companion Slot · owned" : `2nd Companion Slot · ${COMPANION_SLOT_2_COST} shards`}
             </Button>
-            <p className="mt-1 text-[11px] text-mute">One-time purchase. Lets 2 companions be active at once; both bonuses apply and stack. Pick the second one from a droid's card. Kept across Rebirth and Super Rebirth.</p>
+            <p className="mt-1 text-[11px] text-mute">One-time purchase. Lets 2 companions be active at once; both bonuses apply and stack. Pick the second one from a bot's card. Kept across Rebirth and Core Reforging.</p>
           </div>
           <div>
             <Button onClick={() => tryBuy(FUSION_INSURANCE_COST, () => commit(buyFusionInsurance(getGame())), "shards", "Fusion Insurance")}>
               Fusion Insurance · {FUSION_INSURANCE_COST} shards · {fusionInsuranceCount(game)} owned
             </Button>
-            <p className="mt-1 text-[11px] text-mute">One charge per insured fusion. Turn on Fusion Insurance in Fuse: the 3 input droids are returned and you still get the fused droid. Normal fusion requirements and credit cost still apply.</p>
+            <p className="mt-1 text-[11px] text-mute">One charge per insured fusion. Turn on Fusion Insurance in Fuse: the 3 input bots are returned and you still get the fused bot. Normal fusion requirements and credit cost still apply.</p>
           </div>
           <div>
             <Button
               disabled={!!game.rebirthSkip}
-              onClick={() => tryBuy(REBIRTH_SKIP_COST, () => commit(buyRebirthSkip(getGame())), "shards", "Rebirth Droid Skip")}
+              onClick={() => tryBuy(REBIRTH_SKIP_COST, () => commit(buyRebirthSkip(getGame())), "shards", "Rebirth Bot Skip")}
             >
-              {game.rebirthSkip ? "Rebirth Droid Skip · active" : `Rebirth Droid Skip · ${REBIRTH_SKIP_COST} shards`}
+              {game.rebirthSkip ? "Rebirth Bot Skip · active" : `Rebirth Bot Skip · ${REBIRTH_SKIP_COST} shards`}
             </Button>
-            <p className="mt-1 text-[11px] text-mute">Waives exactly 1 required droid for your next rebirth. It auto-covers the first missing droid; choose a different one in Index → Goals. Limit 1 per rebirth, used up on rebirth. Never covers credits.</p>
+            <p className="mt-1 text-[11px] text-mute">Waives exactly 1 required bot for your next rebirth. It auto-covers the first missing bot; choose a different one in Index → Goals. Limit 1 per rebirth, used up on rebirth. Never covers credits.</p>
             {game.rebirthSkip && (() => {
               const rq = reforgeRequirements(game);
               return (
@@ -3461,17 +3461,17 @@ const ShardShop = React.memo(function ShardShop({ game, onOpenCosmetics }: { gam
               Mutation upgrade · {MUTATION_UPGRADE_COST} shards
             </Button>
             <select
-              aria-label="Droid to mutate"
+              aria-label="Bot to mutate"
               className="mt-1 w-full rounded-sm bg-panel px-2 py-1.5 text-xs text-paper"
               value={mutationTarget}
               onChange={(e) => setMutationTarget(e.target.value)}
             >
-              <option value="">Choose a droid…</option>
-              {game.droids.filter((d) => !mutationUpgradeBlocker(game, d.id)).map((d) => (
+              <option value="">Choose a bot…</option>
+              {game.bots.filter((d) => !mutationUpgradeBlocker(game, d.id)).map((d) => (
                 <option key={d.id} value={d.id}>{d.name} · {d.prismInactive ? "Inactive Prism" : VARIANT_LABELS[d.variant] ?? ""}{d.expeditionMutation === "relic" ? " · Relic" : ""}</option>
               ))}
             </select>
-            <p className="mt-1 text-[11px] text-mute">Makes the chosen droid Shiny (×2 base income), the same mutation that rarely appears on builds. Works on Prism, Corrupted and Relic droids. Not for Iconics, Inactive Prisms, or droids that are already Shiny.</p>
+            <p className="mt-1 text-[11px] text-mute">Makes the chosen bot Shiny (×2 base income), the same mutation that rarely appears on builds. Works on Prism, Corrupted and Relic bots. Not for Iconics, Inactive Prisms, or bots that are already Shiny.</p>
           </div>
         </div>
       </div>
@@ -3513,7 +3513,7 @@ function Fuse({ game }: { game: GameState }) {
   const [fuseWarn, setFuseWarn] = useState<string[] | null>(null);
   const [sortBy, setSortBy] = useState<"name" | "rarity" | "variant">("name");
   const [typeFilter, setTypeFilter] = useState<"all" | TypeId>("all");
-  const selected = slots.map((id) => game.droids.find((d) => d.id === id)).filter(Boolean);
+  const selected = slots.map((id) => game.bots.find((d) => d.id === id)).filter(Boolean);
   const names = selected.map((d) => d!.name);
   const recipe = names.length === 3 ? findRecipe(names) : null;
   const rarityOf = (d: { rarity?: string; name: string }) => d.rarity || findByName(d.name)?.rarity || "common";
@@ -3528,7 +3528,7 @@ function Fuse({ game }: { game: GameState }) {
   const cost = selected.reduce((sum, d) => sum + fusionPriceOf(d!), 0);
   const rank: Record<string, number> = { common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5 };
   const seen = new Set<string>();
-  const list = game.droids.filter((d) => {
+  const list = game.bots.filter((d) => {
     if (d.iconic || seen.has(d.id)) return false;
     seen.add(d.id);
     return typeFilter === "all" || d.type === typeFilter;
@@ -3543,7 +3543,7 @@ function Fuse({ game }: { game: GameState }) {
 
   const runFuse = (ids: string[]) => {
     const before = getGame().fusionBuilds.length;
-    commit(fuseDroids(getGame(), ids as [string, string, string], useInsurance));
+    commit(fuseBots(getGame(), ids as [string, string, string], useInsurance));
     playSfx("fuse");
     if (getGame().fusionBuilds.length > before) setSlots([null, null, null]);
   };
@@ -3563,13 +3563,13 @@ function Fuse({ game }: { game: GameState }) {
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden">
       <h2 className="shrink-0 text-base font-semibold text-brass">Fuse</h2>
-      <p className="shrink-0 text-xs text-mute">Shop and gacha fuse together if they share a rarity. Cost uses each droid's own price.</p>
+      <p className="shrink-0 text-xs text-mute">Shop and gacha fuse together if they share a rarity. Cost uses each bot's own price.</p>
       <div className="flex shrink-0 gap-2">
         {slots.map((id, i) => {
-          const d = game.droids.find((x) => x.id === id);
+          const d = game.bots.find((x) => x.id === id);
           return (
             <div key={i} className="flex min-w-0 flex-1 items-center gap-1 truncate rounded-sm border border-dashed border-line bg-raised p-1 text-center text-[11px]" onClick={() => clear(i)}>
-              {d ? <><img src={droidPhoto(d.name, d.type, d.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover bg-ink" /><span className="truncate">{d.name}<br />{VARIANT_LABELS[d.variant] ?? "Default"}</span></> : `Slot ${i + 1}`}
+              {d ? <><img src={botPhoto(d.name, d.type, d.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover bg-ink" /><span className="truncate">{d.name}<br />{VARIANT_LABELS[d.variant] ?? "Default"}</span></> : `Slot ${i + 1}`}
             </div>
           );
         })}
@@ -3596,8 +3596,8 @@ function Fuse({ game }: { game: GameState }) {
         const ids = slots.filter(Boolean) as string[];
         if (ids.length !== 3) return;
         const needed = ids
-          .map((id) => game.droids.find((d) => d.id === id))
-          .filter((d): d is Droid => !!d && isRebirthNeeded(game, d.name, d.variant))
+          .map((id) => game.bots.find((d) => d.id === id))
+          .filter((d): d is Bot => !!d && isRebirthNeeded(game, d.name, d.variant))
           .map((d) => `${d.name} ${VARIANT_LABELS[d.variant] ?? ""}`.trim());
         if (needed.length && !useInsurance) {
           setFuseWarn(needed);
@@ -3610,9 +3610,9 @@ function Fuse({ game }: { game: GameState }) {
       {fuseWarn && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-6">
           <div className="w-full max-w-sm rounded-xl border border-brass/40 bg-panel p-6 text-center shadow-lg">
-            <p className="text-lg font-semibold text-brass">Rebirth droid in this fusion</p>
+            <p className="text-lg font-semibold text-brass">Rebirth bot in this fusion</p>
             <p className="mt-2 text-sm text-mute">
-              {fuseWarn.length === 1 ? "Uses a droid needed for your next rebirth: " : "Uses droids needed for your next rebirth: "}
+              {fuseWarn.length === 1 ? "Uses a bot needed for your next rebirth: " : "Uses bots needed for your next rebirth: "}
               {fuseWarn.join(", ")}. Fuse anyway?
             </p>
             <div className="mt-5 flex gap-2">
@@ -3639,9 +3639,9 @@ function Fuse({ game }: { game: GameState }) {
         })}
       </div>
       <div className="flex shrink-0 flex-wrap gap-1">
-        {(["all", "battle", "astro", "building"] as const).map((t) => (
+        {(["all", "vanguard", "navigator", "building"] as const).map((t) => (
           <button key={t} className={`rounded-full px-2 py-1 text-xs capitalize ${typeFilter === t ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => setTypeFilter(t)}>
-            {t === "building" ? "worker" : t}
+            {t === "building" ? "builder" : t}
           </button>
         ))}
         {(["name", "rarity", "variant"] as const).map((by) => (
@@ -3666,7 +3666,7 @@ function Fuse({ game }: { game: GameState }) {
               }}
             >
               {rebirth && <span className="absolute right-1 top-1 rounded-full bg-brass px-1.5 py-0.5 text-[9px] font-bold text-ink">Rebirth</span>}
-              <img src={droidPhoto(d.name, d.type, d.rarity)} alt="" className="mx-auto h-12 w-12 shrink-0 rounded-sm object-cover bg-ink" />
+              <img src={botPhoto(d.name, d.type, d.rarity)} alt="" className="mx-auto h-12 w-12 shrink-0 rounded-sm object-cover bg-ink" />
               <span className="truncate font-medium leading-tight">{d.name}</span>
               <span className="truncate text-[11px] capitalize text-mute">{d.rarity}</span>
               <span className="truncate text-[11px] text-brass">{VARIANT_LABELS[d.variant] ?? "Default"}</span>
@@ -3680,7 +3680,7 @@ function Fuse({ game }: { game: GameState }) {
 
 const Index = React.memo(function Index({ game, page, onPage }: { game: GameState; active: boolean; page: "index" | "corruption" | "achievements"; onPage: (p: "index" | "corruption" | "achievements") => void }) {
   const setPage = onPage;
-  const regular = [...ALL_DROIDS, ...FUSION_ONLY];
+  const regular = [...ALL_BOTS, ...FUSION_ONLY];
   const rarityOrder = ["common", "uncommon", "rare", "epic", "legendary"];
   const grouped = rarityOrder.map((rarity) => ({
     rarity,
@@ -3692,7 +3692,7 @@ const Index = React.memo(function Index({ game, page, onPage }: { game: GameStat
     fuse_1: "1 fusion", fuse_5: "5 fusions", fuse_10: "10 fusions", fuse_25: "25 fusions", fuse_50: "50 fusions", fuse_100: "100 fusions",
     mission_1: "1 mission", mission_10: "10 missions", mission_25: "25 missions", mission_50: "50 missions", mission_100: "100 missions",
     rebirth_1: "1 rebirth", rebirth_5: "5 rebirths", rebirth_10: "10 rebirths", rebirth_25: "25 rebirths",
-    super_1: "1 super rebirth", super_5: "5 super rebirths",
+    super_1: "1 Core Reforging", super_5: "5 Core Reforgings",
     dex_10: "10 dex entries", dex_25: "25 dex", dex_50: "50 dex", dex_100: "100 dex", dex_150: "150 dex", dex_300: "300 dex",
   };
   return (
@@ -3710,14 +3710,14 @@ const Index = React.memo(function Index({ game, page, onPage }: { game: GameStat
         <WeeklyEventCard game={game} />
         <WeeklyGoalsCard game={game} />
         <Card title="Achievements">
-          <p className="text-xs text-mute">Permanent. Each one is claimed once and stays claimed through rebirth and super rebirth.</p>
+          <p className="text-xs text-mute">Permanent. Each one is claimed once and stays claimed through rebirth and Core Reforging.</p>
           {(() => {
             const tracks: { title: string; ids: string[]; value: number; unit: string }[] = [
               { title: "Credits earned", ids: ["credits_1k", "credits_10k", "credits_100k", "credits_1m", "credits_100m", "credits_1b", "credits_1t"], value: game.stats?.lifetimeCredits ?? 0, unit: "credits" },
               { title: "Fusions", ids: ["fuse_1", "fuse_5", "fuse_10", "fuse_25", "fuse_50", "fuse_100"], value: game.stats?.fusions ?? 0, unit: "fusions" },
               { title: "Missions", ids: ["mission_1", "mission_10", "mission_25", "mission_50", "mission_100"], value: game.stats?.missions ?? 0, unit: "missions" },
               { title: "Rebirths", ids: ["rebirth_1", "rebirth_5", "rebirth_10", "rebirth_25"], value: game.stats?.rebirths ?? 0, unit: "rebirths" },
-              { title: "Super rebirths", ids: ["super_1", "super_5"], value: game.archive ?? 0, unit: "super rebirths" },
+              { title: "Core Reforgings", ids: ["super_1", "super_5"], value: game.archive ?? 0, unit: "Core Reforgings" },
               { title: "Index", ids: ["dex_10", "dex_25", "dex_50", "dex_100", "dex_150", "dex_300"], value: Object.values(game.seen ?? {}).reduce((n, v) => n + v.length, 0), unit: "entries" },
             ];
             const goalOf = (id: string) => {
@@ -3783,11 +3783,11 @@ const Index = React.memo(function Index({ game, page, onPage }: { game: GameStat
       {page === "index" && <>
       <Card title="Rebirth">
         <p className="text-sm text-mute">
-          Rebirth {game.rebirth} (×{Math.pow(REBIRTH_MULT_BASE, game.rebirth).toFixed(2)} income) · Super Rebirth {game.archive} (×{Math.pow(SUPER_REBIRTH_MULT_BASE, game.archive).toFixed(2)} income)
+          Rebirth {game.rebirth} (×{Math.pow(REBIRTH_MULT_BASE, game.rebirth).toFixed(2)} income) · Core Reforging {game.archive} (×{Math.pow(CORE_REFORGING_MULT_BASE, game.archive).toFixed(2)} income)
         </p>
         <div className="flex flex-col gap-1">
           {req.need.map((n, i) => {
-            const owned = game.droids.some((d) => d.name === n.name && d.variant >= n.variant);
+            const owned = game.bots.some((d) => d.name === n.name && d.variant >= n.variant);
             const skipped = req.skipIndex === i;
             return (
               <div key={i} className="flex items-center justify-between gap-2">
@@ -3808,19 +3808,19 @@ const Index = React.memo(function Index({ game, page, onPage }: { game: GameStat
           })}
           {game.rebirthSkip && (
             <p className="text-[11px] text-mute">
-              Rebirth Droid Skip active: {req.skipIndex >= 0 ? "covers the marked droid" : "no missing droid to cover"}. {typeof game.rebirthSkipIndex === "number" ? "" : "Auto-covers the first missing droid unless you pick one. "}Used up when you rebirth.
+              Rebirth Bot Skip active: {req.skipIndex >= 0 ? "covers the marked bot" : "no missing bot to cover"}. {typeof game.rebirthSkipIndex === "number" ? "" : "Auto-covers the first missing bot unless you pick one. "}Used up when you rebirth.
             </p>
           )}
         </div>
         <p className="text-sm text-mute">Have {req.have.length}/{req.need.length} · {compact(game.credits)}/{compact(req.creditNeed)} credits</p>
         <Button variant="danger" disabled={!req.met} onClick={() => { playSfx("rebirth"); commit(reforge(getGame())); }}>Rebirth</Button>
         <div className="mt-3 rounded-sm bg-raised p-3 text-sm">
-          <p>Super Rebirth</p>
+          <p>Core Reforging</p>
           <p className="text-xs text-mute">
-            Opens at rebirth {SUPER_REBIRTH_MIN_REBIRTH} and {SUPER_REBIRTH_CREDITS.toLocaleString("en-US")} credits. Each Super Rebirth grants ×1.5 permanent income and pays {compact(superRebirthPreview(game))} shards. Starts at 30 shards at rebirth 9 and grows by 3 per extra rebirth, up to 60.
+            Opens at rebirth {CORE_REFORGING_MIN_REBIRTH} and {CORE_REFORGING_CREDITS.toLocaleString("en-US")} credits. Each Core Reforging grants ×1.5 permanent income and pays {compact(coreReforgingPreview(game))} shards. Starts at 30 shards at rebirth 9 and grows by 3 per extra rebirth, up to 60.
           </p>
-          <Button variant="danger" disabled={game.rebirth < SUPER_REBIRTH_MIN_REBIRTH || game.credits < SUPER_REBIRTH_CREDITS} onClick={() => commit(superRebirth(getGame()))}>
-            Super Rebirth · {compact(superRebirthPreview(game))} shards
+          <Button variant="danger" disabled={game.rebirth < CORE_REFORGING_MIN_REBIRTH || game.credits < CORE_REFORGING_CREDITS} onClick={() => commit(coreReforging(getGame()))}>
+            Core Reforging · {compact(coreReforgingPreview(game))} shards
           </Button>
         </div>
       </Card>
@@ -3840,11 +3840,11 @@ const Index = React.memo(function Index({ game, page, onPage }: { game: GameStat
         })}
       </Card>
       <Card title="Gacha Pool">
-        <p className="text-xs text-mute">These droids only come from Pull. They have all 8 variants (7 standard + Prism, with Solar/Nova/Radiant sub-variants counting) and can arrive as Inactive Prism.</p>
-        {GACHA_DROIDS.map((d) => {
+        <p className="text-xs text-mute">These bots only come from Pull. They have all 8 variants (7 standard + Prism, with Solar/Nova/Radiant sub-variants counting) and can arrive as Inactive Prism.</p>
+        {GACHA_BOTS.map((d) => {
           const key = `${d.type}:${d.name}`;
           const seen = game.seen[key] ?? [];
-          const prog = droidIndexProgress(seen);
+          const prog = botIndexProgress(seen);
           const highestPrism = prog.prismSubVariants[prog.prismSubVariants.length - 1];
           const prismTitle = prog.hasPrism
             ? `Prism (${prog.prismSubVariants.map((v) => VARIANT_LABELS[v]).join(", ")})`
@@ -3886,7 +3886,7 @@ const Index = React.memo(function Index({ game, page, onPage }: { game: GameStat
       </Card>
       <Card title="Iconics">
         <p className="text-xs text-mute">Each Iconic earns 15% of your combined non-Iconic floor income, gives an Always-On Passive when owned, and upgrades to Companion Overdrive when equipped.</p>
-        {ICONIC_DROIDS.map((d) => {
+        {ICONIC_BOTS.map((d) => {
           const owned = ownsIconic(game, d.name);
           const onFloor = hasIconicPassive(game, d.name);
           const isOd = hasIconicOverdrive(game, d.name);
@@ -3917,7 +3917,7 @@ const Index = React.memo(function Index({ game, page, onPage }: { game: GameStat
           );
         })}
       </Card>
-      <Card title="Droid Index">
+      <Card title="Bot Index">
         {(() => {
           const cb = indexCollectionBonus(game);
           return (
@@ -3939,7 +3939,7 @@ const Index = React.memo(function Index({ game, page, onPage }: { game: GameStat
             {list.map((d) => {
               const key = `${d.type}:${d.name}`;
               const seen = game.seen[key] ?? [];
-              const prog = droidIndexProgress(seen);
+              const prog = botIndexProgress(seen);
               const highestPrism = prog.prismSubVariants[prog.prismSubVariants.length - 1];
               const prismTitle = prog.hasPrism
                 ? `Prism (${prog.prismSubVariants.map((v) => VARIANT_LABELS[v]).join(", ")})`
@@ -4035,17 +4035,17 @@ function QueueChips({ label, ids, nameOf, onFront, onRemove, onClear }: {
 
 function NextGoalsCard({ game }: { game: GameState }) {
   const rbReq = reforgeRequirements(game);
-  const canSuper = (game.rebirth ?? 0) >= SUPER_REBIRTH_MIN_REBIRTH;
+  const canSuper = (game.rebirth ?? 0) >= CORE_REFORGING_MIN_REBIRTH;
   const rbPct = rbReq.creditNeed > 0 ? Math.min(100, Math.round((game.credits / rbReq.creditNeed) * 100)) : 100;
-  const srPct = Math.min(100, Math.round((game.credits / SUPER_REBIRTH_CREDITS) * 100));
+  const srPct = Math.min(100, Math.round((game.credits / CORE_REFORGING_CREDITS) * 100));
 
   // Closest Index 8/8 set (non-iconic)
   const seen = game.seen ?? {};
-  const catalogEntries = [...ALL_DROIDS, ...GACHA_DROIDS, ...FUSION_ONLY];
+  const catalogEntries = [...ALL_BOTS, ...GACHA_BOTS, ...FUSION_ONLY];
   let bestSet: { name: string; count: number } | null = null;
   for (const def of catalogEntries) {
     const key = `${def.type}:${def.name}`;
-    const prog = droidIndexProgress(seen[key]);
+    const prog = botIndexProgress(seen[key]);
     if (prog.complete) continue;
     if (!bestSet || prog.count > bestSet.count) {
       bestSet = { name: def.name, count: prog.count };
@@ -4078,12 +4078,12 @@ function NextGoalsCard({ game }: { game: GameState }) {
         <div className="rounded-md bg-raised/70 p-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold text-brass">
-              {canSuper ? "Super Rebirth" : `Rebirth ${game.rebirth + 1}`}
+              {canSuper ? "Core Reforging" : `Rebirth ${game.rebirth + 1}`}
             </span>
             <span className="tabular-nums text-mute">
               {canSuper
-                ? `${compact(game.credits)} / ${compact(SUPER_REBIRTH_CREDITS)}`
-                : `${compact(game.credits)} / ${compact(rbReq.creditNeed)} · ${rbReq.have.length}/${rbReq.need.length} droids`}
+                ? `${compact(game.credits)} / ${compact(CORE_REFORGING_CREDITS)}`
+                : `${compact(game.credits)} / ${compact(rbReq.creditNeed)} · ${rbReq.have.length}/${rbReq.need.length} bots`}
             </span>
           </div>
           <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink">
@@ -4237,7 +4237,7 @@ function DailyRewardCard({ game }: { game: GameState }) {
 /** Shared per-event UI panel slot so Corruption (v1.3.0), Expedition (v1.4.0), and Arena (v1.5.0) plug into WeeklyEventCard cleanly. */
 
 function ExpeditionPanel({ game, activeWeek }: { game: GameState; activeWeek: boolean }) {
-  const [routeId, setRouteId] = useState<ExpeditionRouteId>("outer_rim");
+  const [routeId, setRouteId] = useState<ExpeditionRouteId>("drift_belt");
   const [pickedIds, setPickedIds] = useState<string[]>([]);
   const [cursorPos, setCursorPos] = useState(50);
   const [lastBoostMsg, setLastBoostMsg] = useState<string | null>(null);
@@ -4262,13 +4262,13 @@ function ExpeditionPanel({ game, activeWeek }: { game: GameState; activeWeek: bo
   }, [canBoost]);
 
   const selectedRoute = findExpeditionRoute(routeId) ?? EXPEDITION_ROUTES[0]!;
-  const availableDroids = game.droids.filter((d) => d.duty === "floor" && !isCompanionDroid(game, d.id));
-  const validPicked = pickedIds.filter((id) => availableDroids.some((d) => d.id === id)).slice(0, selectedRoute.slots);
-  const discovered = new Set(exp?.discoveredDroids ?? []);
+  const availableBots = game.bots.filter((d) => d.duty === "floor" && !isCompanionBot(game, d.id));
+  const validPicked = pickedIds.filter((id) => availableBots.some((d) => d.id === id)).slice(0, selectedRoute.slots);
+  const discovered = new Set(exp?.discoveredBots ?? []);
 
   const togglePick = (id: string) => {
     setPickedIds((prev) => {
-      const clean = prev.filter((x) => availableDroids.some((d) => d.id === x));
+      const clean = prev.filter((x) => availableBots.some((d) => d.id === x));
       if (clean.includes(id)) return clean.filter((x) => x !== id);
       if (clean.length >= selectedRoute.slots) return [...clean.slice(1), id];
       return [...clean, id];
@@ -4289,7 +4289,7 @@ function ExpeditionPanel({ game, activeWeek }: { game: GameState; activeWeek: bo
     <div className="flex flex-col gap-2 rounded-md border border-sky-400/50 bg-sky-950/30 p-2.5 text-xs">
       <div className="flex items-center justify-between gap-2">
         <span className="font-semibold text-sky-300">✦ Expedition Command</span>
-        <span className="tabular-nums text-mute">{discovered.size}/{EXPEDITION_DROIDS.length} Exclusives · {exp?.completed ?? 0} runs</span>
+        <span className="tabular-nums text-mute">{discovered.size}/{EXPEDITION_BOTS.length} Exclusives · {exp?.completed ?? 0} runs</span>
       </div>
 
       {active && activeRoute ? (
@@ -4301,7 +4301,7 @@ function ExpeditionPanel({ game, activeWeek }: { game: GameState; activeWeek: bo
             </span>
           </div>
           <p className="text-[11px] text-mute">
-            Squad: {active.droidIds.map((id) => game.droids.find((d) => d.id === id)?.name ?? id).join(", ")}
+            Squad: {active.botIds.map((id) => game.bots.find((d) => d.id === id)?.name ?? id).join(", ")}
           </p>
           <div className="h-1.5 overflow-hidden rounded-full bg-raised">
             <div
@@ -4368,23 +4368,23 @@ function ExpeditionPanel({ game, activeWeek }: { game: GameState; activeWeek: bo
             ))}
           </div>
           <div className="rounded-md bg-ink/50 px-2.5 py-2 text-[11px]">
-            <p className="font-semibold text-paper">{selectedRoute.name} · {Math.round(selectedRoute.durationSec / 60)} min ({selectedRoute.slots} droid{selectedRoute.slots > 1 ? "s" : ""})</p>
+            <p className="font-semibold text-paper">{selectedRoute.name} · {Math.round(selectedRoute.durationSec / 60)} min ({selectedRoute.slots} bot{selectedRoute.slots > 1 ? "s" : ""})</p>
             <p className="mt-0.5 text-mute">
               Guaranteed: +{selectedRoute.shards} shards{selectedRoute.prisms ? ` + ${selectedRoute.prisms} Prism${selectedRoute.prisms > 1 ? "s" : ""}` : ""} · +{selectedRoute.eventPoints} pts
             </p>
             <p className="text-sky-300">
-              {Math.round(selectedRoute.mutationChance * 100)}% Relic Mutation (+35% inc) · {Math.round(selectedRoute.droidChance * 100)}% Event Droid
+              {Math.round(selectedRoute.mutationChance * 100)}% Relic Mutation (+35% inc) · {Math.round(selectedRoute.botChance * 100)}% Event Bot
             </p>
           </div>
           <div>
             <p className="mb-1 text-[11px] text-mute">
-              Select {validPicked.length}/{selectedRoute.slots} idle floor droid{selectedRoute.slots > 1 ? "s" : ""} (locked while away):
+              Select {validPicked.length}/{selectedRoute.slots} idle floor bot{selectedRoute.slots > 1 ? "s" : ""} (locked while away):
             </p>
-            {availableDroids.length === 0 ? (
-              <p className="text-[11px] text-faint">No idle floor droids available (companions &amp; mission droids cannot depart).</p>
+            {availableBots.length === 0 ? (
+              <p className="text-[11px] text-faint">No idle floor bots available (companions &amp; mission bots cannot depart).</p>
             ) : (
               <div className="grid max-h-28 grid-cols-2 gap-1 overflow-y-auto pr-0.5">
-                {availableDroids.slice(0, 12).map((d) => {
+                {availableBots.slice(0, 12).map((d) => {
                   const chosen = validPicked.includes(d.id);
                   return (
                     <button
@@ -4417,12 +4417,12 @@ function ExpeditionPanel({ game, activeWeek }: { game: GameState; activeWeek: bo
 
       {exp?.lastResult && (
         <p className="rounded-md bg-ink/50 px-2 py-1.5 text-[10px] text-paper/90">
-          Last run: +{exp.lastResult.shards} shards{exp.lastResult.prisms ? ` + ${exp.lastResult.prisms} Prisms` : ""}{exp.lastResult.mutatedDroidName ? ` · ✦ Relic on ${exp.lastResult.mutatedDroidName}` : ""}{exp.lastResult.droppedDroidName ? ` · Found ${exp.lastResult.droppedDroidName}` : ""}
+          Last run: +{exp.lastResult.shards} shards{exp.lastResult.prisms ? ` + ${exp.lastResult.prisms} Prisms` : ""}{exp.lastResult.mutatedBotName ? ` · ✦ Relic on ${exp.lastResult.mutatedBotName}` : ""}{exp.lastResult.droppedBotName ? ` · Found ${exp.lastResult.droppedBotName}` : ""}
         </p>
       )}
 
       <div className="flex flex-wrap gap-1 pt-0.5">
-        {EXPEDITION_DROIDS.map((d) => {
+        {EXPEDITION_BOTS.map((d) => {
           const found = discovered.has(d.name);
           return (
             <span
@@ -4464,7 +4464,7 @@ function ArenaPanel({ game }: { game: GameState }) {
   const claimedIds = arena?.claimedBossIds ?? [];
   const battle = arena?.activeBattle ?? null;
 
-  const qualifying = getQualifyingArenaDroids(game);
+  const qualifying = getQualifyingArenaBots(game);
 
   // Default to the highest unlocked un-cleared boss
   const defaultBossId = (ARENA_BOSSES.find((b) => isArenaBossUnlocked(game, b.id) && !clearedIds.includes(b.id)) ?? ARENA_BOSSES[0]!).id;
@@ -4481,7 +4481,7 @@ function ArenaPanel({ game }: { game: GameState }) {
   const validSelected = selectedIds.filter((id) => qualifying.some((d) => d.id === id)).slice(0, ARENA_MAX_SQUAD);
   const selectedBoss = findArenaBoss(selectedBossId) ?? ARENA_BOSSES[0]!;
 
-  const toggleDroid = (id: string) => {
+  const toggleBot = (id: string) => {
     setSelectedIds((prev) => {
       const cleaned = prev.filter((x) => qualifying.some((d) => d.id === x));
       if (cleaned.includes(id)) return cleaned.filter((x) => x !== id);
@@ -4668,11 +4668,11 @@ function ArenaPanel({ game }: { game: GameState }) {
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between text-[11px] text-mute">
               <span>Battle Squad ({validSelected.length}/{ARENA_MAX_SQUAD}) · No floor lock</span>
-              <span className="text-[10px]">Battle droids only</span>
+              <span className="text-[10px]">Vanguard bots only</span>
             </div>
             {qualifying.length === 0 ? (
               <div className="rounded border border-line/50 bg-ink/40 px-2 py-1.5 text-[11px] text-mute">
-                No qualifying battle droids on floor. Build or pull a Battle droid to enter!
+                No qualifying Vanguard bots on floor. Build or pull a Vanguard bot to enter!
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-1 max-h-32 overflow-y-auto pr-0.5">
@@ -4683,7 +4683,7 @@ function ArenaPanel({ game }: { game: GameState }) {
                     <button
                       key={d.id}
                       type="button"
-                      onClick={() => toggleDroid(d.id)}
+                      onClick={() => toggleBot(d.id)}
                       className={`rounded border px-2 py-1 text-left text-[10px] ${
                         chosen
                           ? "border-amber-400 bg-amber-500/20 text-paper font-semibold"
@@ -4755,7 +4755,7 @@ function WeeklyEventPanelSlot({ game, ev }: { game: GameState; ev: ActiveWeeklyE
       <div className="rounded-md border border-rose-500/50 bg-rose-950/30 px-3 py-2 text-xs">
         <div className="flex items-center justify-between gap-2">
           <span className="font-semibold text-rose-300">◈ Corruption Status</span>
-          <span className="tabular-nums text-mute">{seenCount}/{CORRUPTION_INDEX_DROIDS.length} Corrupted</span>
+          <span className="tabular-nums text-mute">{seenCount}/{CORRUPTION_INDEX_BOTS.length} Corrupted</span>
         </div>
         <p className="mt-1 text-[11px] text-paper/85">
           8% Belt · 8% Capsule · 5% Build Corrupted odds · Event-only <span className="font-semibold text-rose-300">Corruption Pull</span> open in the Pull tab.
@@ -4776,7 +4776,7 @@ function WeeklyEventPanelSlot({ game, ev }: { game: GameState; ev: ActiveWeeklyE
 function CorruptionIndexTiersCard({ game, compact = false }: { game: GameState; compact?: boolean }) {
   const claimed = new Set(game.eventData?.corruption?.claimedIndexTiers ?? []);
   const count = corruptionIndexProgress(game);
-  const total = CORRUPTION_INDEX_DROIDS.length;
+  const total = CORRUPTION_INDEX_BOTS.length;
   const voidTheme = findCosmetic("theme-corrupted-void");
   return (
     <Card title="Corruption Index Completion">
@@ -4839,20 +4839,20 @@ function CorruptionIndexPanel({ game }: { game: GameState }) {
   const seenSet = new Set(c?.seen ?? []);
   const claimedSet = new Set(c?.claimedEntries ?? []);
   const claimedMilestones = new Set(c?.claimedMilestones ?? []);
-  const totalCount = CORRUPTION_INDEX_DROIDS.length;
+  const totalCount = CORRUPTION_INDEX_BOTS.length;
   const seenCount = seenSet.size;
   const unclaimedNames = Array.from(seenSet).filter((n) => !claimedSet.has(n));
   const unclaimedShards = unclaimedNames.reduce((sum, n) => sum + corruptionEntryRewardFor(n), 0);
   const active = isWeeklyEventActive("corruption");
   const rarityOrder: Exclude<Rarity, "iconic">[] = ["common", "uncommon", "rare", "epic", "legendary"];
-  const catalogDroids = [...ALL_DROIDS, ...FUSION_ONLY];
+  const catalogBots = [...ALL_BOTS, ...FUSION_ONLY];
 
   return (
     <div className="flex flex-col gap-3">
       <Card title="Corruption Index">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-mute">
-            Discovered <span className="font-semibold text-paper tabular-nums">{seenCount}/{totalCount}</span> Corrupted droids · Persists permanently
+            Discovered <span className="font-semibold text-paper tabular-nums">{seenCount}/{totalCount}</span> Corrupted bots · Persists permanently
           </p>
           <span className={"shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold " + (active ? "bg-rose-500/25 text-rose-300 border border-rose-500/60" : "bg-raised text-mute")}>
             {active ? "Event Active" : "Inactive"}
@@ -4910,10 +4910,10 @@ function CorruptionIndexPanel({ game }: { game: GameState }) {
         </div>
       </Card>
 
-      <Card title="Pull-Only Corrupted Droids">
+      <Card title="Pull-Only Corrupted Bots">
         <p className="text-xs text-mute">Exclusive to the Corruption Pull during the Corruption event (Sunday–Tuesday).</p>
         <div className="grid grid-cols-2 gap-2">
-          {CORRUPTION_DROIDS.map((d) => {
+          {CORRUPTION_BOTS.map((d) => {
             const unlocked = seenSet.has(d.name);
             const claimed = claimedSet.has(d.name);
             const reward = corruptionEntryRewardFor(d.name);
@@ -4924,7 +4924,7 @@ function CorruptionIndexPanel({ game }: { game: GameState }) {
               >
                 <div className="flex items-center gap-2">
                   <img
-                    src={droidPhoto(d.name, d.type, d.rarity)}
+                    src={botPhoto(d.name, d.type, d.rarity)}
                     alt=""
                     className={"h-8 w-8 shrink-0 rounded-sm object-cover " + (unlocked ? "" : "brightness-0 opacity-40")}
                   />
@@ -4951,7 +4951,7 @@ function CorruptionIndexPanel({ game }: { game: GameState }) {
       </Card>
 
       {rarityOrder.map((rar) => {
-        const list = catalogDroids.filter((d) => d.rarity === rar);
+        const list = catalogBots.filter((d) => d.rarity === rar);
         const foundInRar = list.filter((d) => seenSet.has(d.name)).length;
         return (
           <Card key={rar} title={`${rar.charAt(0).toUpperCase() + rar.slice(1)} Corrupted (${foundInRar}/${list.length})`}>

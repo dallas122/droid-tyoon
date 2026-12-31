@@ -1,12 +1,12 @@
 /**
  * Rebirth banner state machine.
  *
- * The shop conveyor rewrites `rebirthPing` (label + timestamp) whenever a droid
+ * The shop conveyor rewrites `rebirthPing` (label + timestamp) whenever a bot
  * matching the rebirth requirement is added. The old banner effect cleared its
  * hide timer whenever the ping string changed, so repeated rewrites kept the
  * banner on screen. This machine treats each ping once, never restarts or
  * extends the hide timer while the banner is visible, and suppresses repeats of
- * the same droid for a short cooldown after it was shown.
+ * the same bot for a short cooldown after it was shown.
  */
 export const REBIRTH_BANNER_MS = 6000;
 export const REBIRTH_BANNER_COOLDOWN_MS = 30000;

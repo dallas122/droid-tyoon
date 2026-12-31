@@ -1,6 +1,8 @@
 type Kind = "tap" | "buy" | "build" | "fuse" | "mission" | "rebirth" | "ui";
 
-const KEY = "droid-audio";
+import { LEGACY_STORAGE } from "./legacyMigration";
+
+const KEY = "tavren-forge-audio";
 let ctx: AudioContext | null = null;
 let musicOn = false;
 let musicNodes: { stop: () => void } | null = null;
@@ -8,7 +10,14 @@ const settings = load();
 
 function load() {
   try {
-    const raw = localStorage.getItem(KEY);
+    let raw = localStorage.getItem(KEY);
+    if (!raw) {
+      const legacy = localStorage.getItem(LEGACY_STORAGE.audioKey);
+      if (legacy) {
+        raw = legacy;
+        try { localStorage.setItem(KEY, legacy); } catch { /* ignore */ }
+      }
+    }
     if (raw) return { sfx: 0.7, music: 0.35, ...JSON.parse(raw) };
   } catch { /* ignore storage read error */ }
   return { sfx: 0.7, music: 0.35 };

@@ -1,7 +1,8 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { UPDATE } from "./update-config";
+import { LEGACY_STORAGE } from "./legacyMigration";
 
-const VERSION_KEY = "droid-bundle-version";
+const VERSION_KEY = "tavren-forge-bundle-version";
 
 const CapacitorUpdater = registerPlugin<{
   notifyAppReady: () => Promise<void>;
@@ -19,7 +20,7 @@ const Preferences = registerPlugin<{
 export type UpdateOffer = { version: string; url: string; checksum: string };
 
 function bundledVersion() {
-  return "1.6.0";
+  return "1.7.0";
 }
 
 function phonePlatform() {
@@ -35,7 +36,13 @@ function phonePlatform() {
 async function currentVersion() {
   try {
     const got = await Preferences.get({ key: VERSION_KEY });
-    return got.value || bundledVersion();
+    if (got.value) return got.value;
+    const legacy = await Preferences.get({ key: LEGACY_STORAGE.bundleVersionKey }).catch(() => ({ value: null }));
+    if (legacy.value) {
+      await Preferences.set({ key: VERSION_KEY, value: legacy.value }).catch(() => {});
+      return legacy.value;
+    }
+    return bundledVersion();
   } catch {
     return bundledVersion();
   }

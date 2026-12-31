@@ -11,13 +11,13 @@ import {
   claimWeeklyEventTier,
   computeArenaUnitStats,
   createGame,
-  getQualifyingArenaDroids,
+  getQualifyingArenaBots,
   isArenaBossUnlocked,
   leaveArenaBattle,
   reforge,
   startArenaBattle,
   startExpedition,
-  superRebirth,
+  coreReforging,
   syncWeeklyEvent,
 } from "../src/game/sim.ts";
 import {
@@ -27,16 +27,16 @@ import {
 } from "../src/game/weeklyEvents.ts";
 import { findCosmetic, PULLABLE_COSMETICS } from "../src/game/cosmetics.ts";
 import { hydrateSave } from "../src/game/store.ts";
-import type { Droid, GameState } from "../src/game/types.ts";
+import type { Bot, GameState } from "../src/game/types.ts";
 
 const CORRUPTION_MS = WEEK_EPOCH_MS + 3600_000;
 const EXPEDITION_MS = WEEK_EPOCH_MS + WEEK_MS + 3600_000;
 const ARENA_MS = WEEK_EPOCH_MS + 2 * WEEK_MS + 3600_000;
 const NEXT_CORRUPTION_MS = WEEK_EPOCH_MS + 3 * WEEK_MS + 3600_000;
 
-function makeBattleDroid(overrides: Partial<Droid> & { id: string; name: string }): Droid {
+function makeVanguardBot(overrides: Partial<Bot> & { id: string; name: string }): Bot {
   return {
-    type: "battle",
+    type: "vanguard",
     variant: 1,
     rarity: "common",
     condition: 100,
@@ -73,35 +73,35 @@ describe("v1.5.0 Arena Weekly Event", () => {
     assert.equal(e2.exclusiveCosmeticId, "theme-colosseum-gold");
   });
 
-  it("Arena is only playable during Arena weeks and does not lock floor droids", () => {
+  it("Arena is only playable during Arena weeks and does not lock floor bots", () => {
     const s = createGame(150, "ArenaCo");
-    s.droids = [makeBattleDroid({ id: "b1", name: "B1 Battle", rarity: "rare", variant: 4 })];
+    s.bots = [makeVanguardBot({ id: "b1", name: "KORV-10", rarity: "rare", variant: 4 })];
     assert.equal(startArenaBattle(s, "boss_1", ["b1"], CORRUPTION_MS, 777), s);
     assert.equal(startArenaBattle(s, "boss_1", ["b1"], EXPEDITION_MS, 777), s);
     const started = startArenaBattle(s, "boss_1", ["b1"], ARENA_MS, 777);
     assert.ok(started.eventData?.arena?.activeBattle);
     assert.equal(started.eventData!.arena!.activeBattle!.status, "ongoing");
-    assert.equal(started.droids[0]!.duty, "floor");
+    assert.equal(started.bots[0]!.duty, "floor");
   });
 
-  it("only battle droids qualify (incl. Iconic, Corrupted, Prism, Shiny, Relic, pull-only, expedition-only) and on-expedition droids are excluded", () => {
+  it("only Vanguard bots qualify (incl. Iconic, Corrupted, Prism, Shiny, Relic, pull-only, expedition-only) and on-expedition bots are excluded", () => {
     const s = createGame(151, "QualCo");
-    const std = makeBattleDroid({ id: "b_std", name: "B1 Battle", rarity: "common", variant: 1 });
-    const iconic = makeBattleDroid({ id: "b_ico", name: "IG-88", rarity: "iconic", iconic: true, variant: 3 });
-    const corrupted = makeBattleDroid({ id: "b_cor", name: "VOID-WEAVER", rarity: "legendary", variant: 11 });
-    const prism = makeBattleDroid({ id: "b_pri", name: "BX Commando", rarity: "epic", variant: 9, mutated: true });
-    const relicExp = makeBattleDroid({ id: "b_rel", name: "HORIZON-X", rarity: "legendary", variant: 4, expeditionMutation: "relic" });
-    const astro: Droid = { id: "a1", name: "R2", type: "astro", variant: 5, rarity: "rare", condition: 100, duty: "floor", jobId: null };
-    const worker: Droid = { id: "w1", name: "ROVER-K2", type: "building", variant: 3, rarity: "rare", condition: 100, duty: "floor", jobId: null };
-    s.droids = [std, iconic, corrupted, prism, relicExp, astro, worker];
+    const std = makeVanguardBot({ id: "b_std", name: "KORV-10", rarity: "common", variant: 1 });
+    const iconic = makeVanguardBot({ id: "b_ico", name: "VANTA-JUDGE", rarity: "iconic", iconic: true, variant: 3 });
+    const corrupted = makeVanguardBot({ id: "b_cor", name: "VOID-WEAVER", rarity: "legendary", variant: 11 });
+    const prism = makeVanguardBot({ id: "b_pri", name: "BX Commando", rarity: "epic", variant: 9, mutated: true });
+    const relicExp = makeVanguardBot({ id: "b_rel", name: "HORIZON-X", rarity: "legendary", variant: 4, expeditionMutation: "relic" });
+    const astro: Bot = { id: "a1", name: "R2", type: "navigator", variant: 5, rarity: "rare", condition: 100, duty: "floor", jobId: null };
+    const worker: Bot = { id: "w1", name: "ROVER-M7", type: "building", variant: 3, rarity: "rare", condition: 100, duty: "floor", jobId: null };
+    s.bots = [std, iconic, corrupted, prism, relicExp, astro, worker];
 
-    const qualIds = getQualifyingArenaDroids(s).map((d) => d.id);
+    const qualIds = getQualifyingArenaBots(s).map((d) => d.id);
     assert.deepEqual(qualIds, ["b_std", "b_ico", "b_cor", "b_pri", "b_rel"]);
     assert.equal(startArenaBattle(s, "boss_1", ["a1"], ARENA_MS, 10), s);
     assert.equal(startArenaBattle(s, "boss_1", ["w1"], ARENA_MS, 10), s);
 
-    const onExp = startExpedition(s, "outer_rim", ["b_std"], EXPEDITION_MS);
-    assert.ok(!getQualifyingArenaDroids(onExp).some((d) => d.id === "b_std"));
+    const onExp = startExpedition(s, "drift_belt", ["b_std"], EXPEDITION_MS);
+    assert.ok(!getQualifyingArenaBots(onExp).some((d) => d.id === "b_std"));
 
     const baseSt = computeArenaUnitStats(std, { tap: 0, money: 0 });
     const upgSt = computeArenaUnitStats(std, { tap: 5, money: 5 });
@@ -114,9 +114,9 @@ describe("v1.5.0 Arena Weekly Event", () => {
 
   it("combat is deterministic with a seed and always resolves (no infinite loops)", () => {
     const s = createGame(152, "DetCo");
-    s.droids = [
-      makeBattleDroid({ id: "b1", name: "HORIZON-X", rarity: "legendary", variant: 8, expeditionMutation: "relic" }),
-      makeBattleDroid({ id: "b2", name: "VOID-WEAVER", rarity: "legendary", variant: 11, mutated: true }),
+    s.bots = [
+      makeVanguardBot({ id: "b1", name: "HORIZON-X", rarity: "legendary", variant: 8, expeditionMutation: "relic" }),
+      makeVanguardBot({ id: "b2", name: "VOID-WEAVER", rarity: "legendary", variant: 11, mutated: true }),
     ];
     const runA = playToFinish(startArenaBattle(s, "boss_1", ["b1", "b2"], ARENA_MS, 99991), ARENA_MS);
     const runB = playToFinish(startArenaBattle(s, "boss_1", ["b1", "b2"], ARENA_MS, 99991), ARENA_MS);
@@ -125,7 +125,7 @@ describe("v1.5.0 Arena Weekly Event", () => {
     assert.equal(runA.state.eventData!.arena!.activeBattle!.status, "win");
 
     const weak = createGame(153, "WeakCo");
-    weak.droids = [makeBattleDroid({ id: "w", name: "B1 Battle", rarity: "common", variant: 1 })];
+    weak.bots = [makeVanguardBot({ id: "w", name: "KORV-10", rarity: "common", variant: 1 })];
     const weakRun = playToFinish(startArenaBattle(weak, "boss_1", ["w"], ARENA_MS, 1234), ARENA_MS, ["guard"]);
     assert.notEqual(weakRun.state.eventData!.arena!.activeBattle!.status, "ongoing");
     assert.ok(weakRun.state.eventData!.arena!.activeBattle!.round <= ARENA_MAX_ROUNDS + 1);
@@ -146,10 +146,10 @@ describe("v1.5.0 Arena Weekly Event", () => {
 
     let s = createGame(154, "LadderCo");
     s.upgrades = { tap: 10, money: 10, shop: 2, slots: 2, fusionSlots: 1 };
-    s.droids = [
-      makeBattleDroid({ id: "b1", name: "HORIZON-X", rarity: "legendary", variant: 9, mutated: true, expeditionMutation: "relic" }),
-      makeBattleDroid({ id: "b2", name: "VOID-WEAVER", rarity: "legendary", variant: 11, mutated: true }),
-      makeBattleDroid({ id: "b3", name: "IG-88", rarity: "iconic", iconic: true, variant: 8, mutated: true }),
+    s.bots = [
+      makeVanguardBot({ id: "b1", name: "HORIZON-X", rarity: "legendary", variant: 9, mutated: true, expeditionMutation: "relic" }),
+      makeVanguardBot({ id: "b2", name: "VOID-WEAVER", rarity: "legendary", variant: 11, mutated: true }),
+      makeVanguardBot({ id: "b3", name: "VANTA-JUDGE", rarity: "iconic", iconic: true, variant: 8, mutated: true }),
     ];
 
     assert.equal(isArenaBossUnlocked(s, "boss_1", ARENA_MS), true);
@@ -176,7 +176,7 @@ describe("v1.5.0 Arena Weekly Event", () => {
 
   it("attempt limits enforced and regenerate over time; ladder resets at weekly rollover", () => {
     let s = createGame(155, "AttemptCo");
-    s.droids = [makeBattleDroid({ id: "b1", name: "B1 Battle", rarity: "rare", variant: 4 })];
+    s.bots = [makeVanguardBot({ id: "b1", name: "KORV-10", rarity: "rare", variant: 4 })];
     syncWeeklyEvent(s, ARENA_MS);
 
     for (let i = 0; i < ARENA_MAX_ATTEMPTS; i++) {
@@ -189,7 +189,7 @@ describe("v1.5.0 Arena Weekly Event", () => {
     advanceArenaRegen(s, ARENA_ATTEMPT_REGEN_SEC, ARENA_MS);
     assert.equal(s.eventData!.arena!.attempts, 1);
 
-    s.droids = [makeBattleDroid({ id: "b1", name: "HORIZON-X", rarity: "legendary", variant: 9, expeditionMutation: "relic" })];
+    s.bots = [makeVanguardBot({ id: "b1", name: "HORIZON-X", rarity: "legendary", variant: 9, expeditionMutation: "relic" })];
     s = playToFinish(startArenaBattle(s, "boss_1", ["b1"], ARENA_MS, 55), ARENA_MS).state;
     assert.equal(s.eventData!.arena!.clearedBossIds.includes("boss_1"), true);
     assert.equal(s.eventData!.arena!.totalWins, 1);
@@ -217,7 +217,7 @@ describe("v1.5.0 Arena Weekly Event", () => {
     assert.ok(s.shards >= 0);
   });
 
-  it("v1.4.0 save fixture (in-flight expedition + Relic droid) hydrates cleanly and survives offline + rebirth", () => {
+  it("v1.4.0 save fixture (in-flight expedition + Relic bot) hydrates cleanly and survives offline + rebirth", () => {
     const v140Fixture = {
       version: 5,
       company: "Legacy140",
@@ -235,9 +235,9 @@ describe("v1.5.0 Arena Weekly Event", () => {
       tick: 500,
       speed: 1,
       sound: false,
-      droids: [
-        { id: "d1", name: "HORIZON-X", type: "battle", variant: 4, rarity: "legendary", condition: 100, duty: "floor", jobId: null, expeditionMutation: "relic" },
-        { id: "d2", name: "ATLAS-7", type: "astro", variant: 2, rarity: "rare", condition: 100, duty: "job", jobId: "exp1" },
+      bots: [
+        { id: "d1", name: "HORIZON-X", type: "vanguard", variant: 4, rarity: "legendary", condition: 100, duty: "floor", jobId: null, expeditionMutation: "relic" },
+        { id: "d2", name: "ATLAS-7", type: "navigator", variant: 2, rarity: "rare", condition: 100, duty: "job", jobId: "exp1" },
       ],
       storage: [],
       shop: { offers: [], nextRefresh: 3, iconic: null, iconicUntil: 0 },
@@ -259,7 +259,7 @@ describe("v1.5.0 Arena Weekly Event", () => {
       offlineEarned: 0,
       lastWall: EXPEDITION_MS,
       lesson: 0,
-      maxDroids: 12,
+      maxBots: 12,
       offlineCap: 25200,
       notifiedRebirth: false,
       notifiedIconic: false,
@@ -269,8 +269,8 @@ describe("v1.5.0 Arena Weekly Event", () => {
         expedition: {
           active: {
             id: "exp1",
-            routeId: "outer_rim",
-            droidIds: ["d2"],
+            routeId: "drift_belt",
+            botIds: ["d2"],
             left: 600,
             total: 1200,
             startedAt: EXPEDITION_MS - 600_000,
@@ -279,7 +279,7 @@ describe("v1.5.0 Arena Weekly Event", () => {
             boostCooldownLeft: 0,
           },
           completed: 2,
-          discoveredDroids: ["HORIZON-X", "ATLAS-7"],
+          discoveredBots: ["HORIZON-X", "ATLAS-7"],
           mutationsEarned: 1,
         },
       },
@@ -287,19 +287,19 @@ describe("v1.5.0 Arena Weekly Event", () => {
 
     const hydrated = hydrateSave(v140Fixture);
     assert.ok(hydrated);
-    assert.equal(hydrated!.droids[0]!.expeditionMutation, "relic");
+    assert.equal(hydrated!.bots[0]!.expeditionMutation, "relic");
     assert.equal(hydrated!.eventData?.expedition?.active?.id, "exp1");
     assert.ok(hydrated!.eventData?.arena);
     assert.equal(hydrated!.eventData!.arena!.attempts, ARENA_MAX_ATTEMPTS);
 
     const afterOff = applyOffline(hydrated!, 7 * 24 * 3600, ARENA_MS);
     assert.equal(afterOff.eventData!.expedition!.active!.left, 0);
-    assert.equal(afterOff.droids[0]!.expeditionMutation, "relic");
+    assert.equal(afterOff.bots[0]!.expeditionMutation, "relic");
 
     const a = startArenaBattle(afterOff, "boss_1", ["d1"], ARENA_MS, 88);
     a.credits = 1e18;
-    a.rebirth = 9; // v1.5.5: Super Rebirth opens at rebirth 9; the fixture remains an old save at rebirth 5.
-    const afterSuper = superRebirth(a);
+    a.rebirth = 9; // v1.5.5: Core Reforging opens at rebirth 9; the fixture remains an old save at rebirth 5.
+    const afterSuper = coreReforging(a);
     assert.equal(afterSuper.eventData?.arena?.activeBattle, null);
     assert.ok(afterSuper.eventData?.arena);
     const afterRef = reforge({ ...afterSuper, credits: 1e18, rebirthNeed: [] });

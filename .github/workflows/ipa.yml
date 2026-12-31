@@ -35,8 +35,8 @@ jobs:
           rm -rf Payload
           mkdir Payload
           cp -R "$APP" Payload/App.app
-          zip -r DroidTycoon.ipa Payload
+          zip -r TavrenForge.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: DroidTycoon-ipa
-          path: DroidTycoon.ipa
+          name: TavrenForge-ipa
+          path: TavrenForge.ipa

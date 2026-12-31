@@ -1,10 +1,10 @@
-# Droid Tycoon redesign — implementation notes
+# Tavren Forge redesign — implementation notes
 
 ## What landed in /workspace/artifacts/
 
-- **types.ts** — version 2, 3 pure types + 3 hybrids (striker/breacher/assembler), Droid has type/variant/rarity, Shop type, Tab includes "shop" | "fuse", queue removed.
-- **catalog.ts** — TYPES base stats, VARIANT_CURVE, full 21 pure droids (names/prices/outputs from your sheet) + 21 hybrid variants, SHOP_ODDS / refresh / reroll constants, helpers.
-- **sim.ts** — shop refresh/buy/reroll, fuseDroids (same-type → next variant; mixed → hybrid next variant), output uses variant multipliers, createGame starts with one random Common pure droid + fresh shop, capacity still uses berths, promote kept, many old functions stubbed so the existing GameApp still type-checks.
+- **types.ts** — version 2, 3 pure types + 3 hybrids (striker/breacher/assembler), Bot has type/variant/rarity, Shop type, Tab includes "shop" | "fuse", queue removed.
+- **catalog.ts** — TYPES base stats, VARIANT_CURVE, full 21 pure bots (names/prices/outputs from your sheet) + 21 hybrid variants, SHOP_ODDS / refresh / reroll constants, helpers.
+- **sim.ts** — shop refresh/buy/reroll, fuseBots (same-type → next variant; mixed → hybrid next variant), output uses variant multipliers, createGame starts with one random Common pure bot + fresh shop, capacity still uses berths, promote kept, many old functions stubbed so the existing GameApp still type-checks.
 
 ## Hybrid fusion rule
 
@@ -17,10 +17,10 @@
 
 1. **GameApp.tsx**
    - Add Shop screen (list offers, buy, show next refresh timer, reroll button).
-   - Add Fuse screen (select two droids of same variant, show result preview, fuse button).
+   - Add Fuse screen (select two bots of same variant, show result preview, fuse button).
    - Add both to MORE / ALL nav.
    - Replace the old build panel on Yard with a “go to shop” prompt or capacity meter.
-   - Show type / variant / rarity on droid cards and the droid sheet.
+   - Show type / variant / rarity on bot cards and the bot sheet.
    - Update lessons.ts text that talks about building.
 
 2. **store.ts**

@@ -15,7 +15,7 @@ import {
   __resetStoreForTests,
 } from "../src/game/store.ts";
 import { createGame } from "../src/game/sim.ts";
-import { ALL_DROIDS } from "../src/game/catalog.ts";
+import { ALL_BOTS } from "../src/game/catalog.ts";
 
 // Lightweight in-memory localStorage + IndexedDB mocks for Node tests
 function installMockStorage() {
@@ -88,15 +88,15 @@ function installMockStorage() {
 
 describe("Save hydration & v1.0.77 compatibility", () => {
   it("hydrates an old/partial save with defaults, repairs duplicate IDs, frees stuck duties, and prunes queues", () => {
-    const def = ALL_DROIDS[0]!;
+    const def = ALL_BOTS[0]!;
     const partial = {
       credits: 12345,
-      droids: [
+      bots: [
         { id: "d1", name: def.name, type: def.type, rarity: def.rarity, variant: 1, output: def.output, cost: def.cost, duty: "job", jobId: "ghost_job" },
         { id: "d1", name: def.name, type: def.type, rarity: def.rarity, variant: 2, output: def.output, cost: def.cost, duty: "floor", jobId: null },
       ],
       buildQueue: ["missing_storage_item"],
-      missionQueue: ["missing_droid_id"],
+      missionQueue: ["missing_bot_id"],
     };
 
     const hydrated = hydrateSave(partial);
@@ -107,18 +107,18 @@ describe("Save hydration & v1.0.77 compatibility", () => {
     assert.ok(Array.isArray(hydrated.storage));
     assert.ok(Array.isArray(hydrated.boughtOffers));
     assert.ok(hydrated.equippedCosmetics?.theme);
-    assert.equal(new Set(hydrated.droids.map((d) => d.id)).size, 2, "Duplicate IDs should be repaired");
-    assert.equal(hydrated.droids[0]!.duty, "floor", "Stuck job duty should be freed");
+    assert.equal(new Set(hydrated.bots.map((d) => d.id)).size, 2, "Duplicate IDs should be repaired");
+    assert.equal(hydrated.bots[0]!.duty, "floor", "Stuck job duty should be freed");
     assert.equal(hydrated.buildQueue.length, 0, "Stale buildQueue IDs should be pruned");
     assert.equal(hydrated.missionQueue.length, 0, "Stale missionQueue IDs should be pruned");
   });
 
   it("loads a realistic v1.0.77 save fixture with identical progress", () => {
-    const d0 = ALL_DROIDS[0]!;
-    const d1 = ALL_DROIDS[1]!;
+    const d0 = ALL_BOTS[0]!;
+    const d1 = ALL_BOTS[1]!;
     const v1077Save = {
       version: 5,
-      company: "Ahi Droid Works",
+      company: "Ahi Tavren Forge",
       seed: 77777,
       rng: 918273,
       credits: 9876543,
@@ -127,7 +127,7 @@ describe("Save hydration & v1.0.77 compatibility", () => {
       prisms: 19,
       rebirth: 4,
       archive: 1,
-      maxDroids: 18,
+      maxBots: 18,
       offlineCap: 25200,
       serial: 55,
       lastWall: 1766980000000,
@@ -147,10 +147,10 @@ describe("Save hydration & v1.0.77 compatibility", () => {
       quests: {
         day: "2026-12-28",
         easy: { id: "easy", text: "Tap 40 times", kind: "tap", target: 40, progress: 27, rewardCredits: 200, claimed: false },
-        medium: { id: "medium", text: "Build or buy 3 droids", kind: "build", target: 3, progress: 1, rewardCredits: 2000, claimed: false },
+        medium: { id: "medium", text: "Build or buy 3 bots", kind: "build", target: 3, progress: 1, rewardCredits: 2000, claimed: false },
         hard: { id: "hard", text: "Finish 2 missions", kind: "mission", target: 2, progress: 1, rewardShards: 8, claimed: false },
       },
-      droids: [
+      bots: [
         { id: "d10", name: d0.name, type: d0.type, rarity: d0.rarity, variant: 3, output: d0.output, cost: d0.cost, duty: "floor", jobId: null },
         { id: "d11", name: d1.name, type: d1.type, rarity: d1.rarity, variant: 8, prismTier: "nova", output: d1.output, cost: d1.cost, duty: "floor", jobId: null },
       ],
@@ -168,7 +168,7 @@ describe("Save hydration & v1.0.77 compatibility", () => {
       boughtOffers: ["offer_old_1"],
       buildQueue: [],
       missionQueue: [],
-      ownedIconics: ["R2-D2"],
+      ownedIconics: ["ORRIN-STAR"],
       prismTier: 1,
       companion: "d10",
       rebirthNeed: [d0.name],
@@ -180,8 +180,8 @@ describe("Save hydration & v1.0.77 compatibility", () => {
       equippedCosmetics: { theme: "neon-grid", belt: "belt-prism-rail", frame: "frame-gilded-crest", tap: "tap-nova-burst" },
       variantBoost: { target: "gold", left: 95, duration: 120, source: "auto" },
       variantBoostCooldown: 1800,
-      achievements: ["first_droid"],
-      claimedAchievements: ["first_droid"],
+      achievements: ["first_bot"],
+      claimedAchievements: ["first_bot"],
       missionNotices: [],
       stats: { lifetimeCredits: 50000000, periodIncome: 1200000, superIncome: [4000000], rebirths: 4, fusions: 2, missions: 15 },
     };
@@ -195,8 +195,8 @@ describe("Save hydration & v1.0.77 compatibility", () => {
     assert.equal(hydrated.rebirth, 4);
     assert.equal(hydrated.archive, 1);
     assert.equal(hydrated.offlineCap, 25200);
-    assert.equal(hydrated.droids.length, 2);
-    assert.equal(hydrated.droids[1]!.prismTier, "nova");
+    assert.equal(hydrated.bots.length, 2);
+    assert.equal(hydrated.bots[1]!.prismTier, "nova");
     assert.equal(hydrated.storage[0]!.prismInactive, true);
     assert.equal(hydrated.quests?.easy.progress, 27);
     assert.equal(hydrated.upgradePityById?.d10, 3);
@@ -205,7 +205,7 @@ describe("Save hydration & v1.0.77 compatibility", () => {
     assert.equal(hydrated.variantBoost?.left, 95);
   });
 
-  it("rejects junk in hydrateSave and decodeSaveInput, and round-trips DT1: save codes", () => {
+  it("rejects junk in hydrateSave and decodeSaveInput, and round-trips TF1: save codes", () => {
     assert.equal(hydrateSave(null), null);
     assert.equal(hydrateSave("hello"), null);
     assert.equal(hydrateSave([1, 2, 3]), null);
@@ -214,8 +214,8 @@ describe("Save hydration & v1.0.77 compatibility", () => {
     assert.equal(decodeSaveInput(""), null);
     assert.equal(decodeSaveInput("not json at all"), null);
     assert.equal(decodeSaveInput('{"hello":"world"}'), null);
-    assert.equal(decodeSaveInput("DT1:!!!not-base64!!!"), null);
-    assert.equal(decodeSaveInput("DT1:" + btoa('{"not":"a save"}')), null);
+    assert.equal(decodeSaveInput("TF1:!!!not-base64!!!"), null);
+    assert.equal(decodeSaveInput("TF1:" + btoa('{"not":"a save"}')), null);
 
     const game = createGame(4242, "Star Forge");
     game.credits = 54321;
@@ -225,7 +225,7 @@ describe("Save hydration & v1.0.77 compatibility", () => {
     assert.ok(code.startsWith(SAVE_CODE_PREFIX));
 
     const decoded = decodeSaveInput(code);
-    assert.ok(decoded, "DT1: save code must decode cleanly");
+    assert.ok(decoded, "TF1: save code must decode cleanly");
     assert.equal(decoded.credits, 54321);
     assert.equal(decoded.shards, 99);
     assert.equal(decoded.rebirth, 2);
@@ -285,7 +285,7 @@ describe("Rolling backups & failed-load protection", () => {
   it("never overwrites an existing corrupted save on boot and enters recovery mode", async () => {
     const { ls } = installMockStorage();
     const corrupt = "{ this is a corrupted save !!!";
-    ls.set("droid-tycoon", corrupt);
+    ls.set("tavren-forge", corrupt);
 
     await bootGame();
 
@@ -293,6 +293,6 @@ describe("Rolling backups & failed-load protection", () => {
     const rec = getRecoveryState();
     assert.ok(rec && rec.active);
     assert.equal(rec.rawCandidates[0], corrupt);
-    assert.equal(ls.get("droid-tycoon"), corrupt, "Corrupted save in localStorage must NOT be overwritten");
+    assert.equal(ls.get("tavren-forge"), corrupt, "Corrupted save in localStorage must NOT be overwritten");
   });
 });

@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/droid-tyoon.iml" filepath="$PROJECT_DIR$/.idea/droid-tyoon.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/tavren-forge.iml" filepath="$PROJECT_DIR$/.idea/tavren-forge.iml" />
     </modules>
   </component>
 </project>

@@ -63,7 +63,7 @@ function RecoveryScreen({
       const raw = String(reader.result ?? "");
       const hydrated = decodeSaveInput(raw);
       if (!hydrated) {
-        setImportError("This file isn't a Droid Tycoon save.");
+        setImportError("This file isn't a Tavren Forge save.");
         return;
       }
       setPendingImport({ raw, state: hydrated });
@@ -76,7 +76,7 @@ function RecoveryScreen({
     setImportError(null);
     const hydrated = decodeSaveInput(importText);
     if (!hydrated) {
-      setImportError("This file isn't a Droid Tycoon save.");
+      setImportError("This file isn't a Tavren Forge save.");
       return;
     }
     setPendingImport({ raw: importText, state: hydrated });
@@ -96,7 +96,7 @@ function RecoveryScreen({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "droid-tycoon-unreadable-save.txt";
+    a.download = "tavren-forge-unreadable-save.txt";
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -175,7 +175,7 @@ function RecoveryScreen({
                     <p className="font-semibold text-brass">{selectedBackup.label}</p>
                     <p className="mt-1 text-mute">Saved {formatRecoveryTime(selectedBackup.savedAt)}</p>
                     <p className="mt-1 text-paper">
-                      {Math.floor(selectedBackup.summary.credits).toLocaleString()} credits · {selectedBackup.summary.droids} droids · R{selectedBackup.summary.rebirth}
+                      {Math.floor(selectedBackup.summary.credits).toLocaleString()} credits · {selectedBackup.summary.bots} bots · R{selectedBackup.summary.rebirth}
                       {selectedBackup.summary.archive > 0 ? ` · SR${selectedBackup.summary.archive}` : ""}
                     </p>
                   </div>
@@ -212,7 +212,7 @@ function RecoveryScreen({
                         <span className="text-[11px] text-mute">{formatRecoveryTime(b.savedAt)}</span>
                       </div>
                       <p className="mt-1 text-[11px] text-paper/85">
-                        {Math.floor(b.summary.credits).toLocaleString()} cr · {b.summary.droids} droids · R{b.summary.rebirth}
+                        {Math.floor(b.summary.credits).toLocaleString()} cr · {b.summary.bots} bots · R{b.summary.rebirth}
                       </p>
                     </button>
                   ))}
@@ -245,7 +245,7 @@ function RecoveryScreen({
                     <div className="flex flex-col gap-3">
                       <div className="rounded-sm border border-line bg-raised p-3 text-xs">
                         <p className="text-paper">
-                          {Math.floor(s.credits).toLocaleString()} credits · {s.droids} droids · R{s.rebirth}
+                          {Math.floor(s.credits).toLocaleString()} credits · {s.bots} bots · R{s.rebirth}
                           {s.archive > 0 ? ` · SR${s.archive}` : ""}
                         </p>
                         <p className="mt-1 text-mute">Saved {formatRecoveryTime(s.lastWall)}</p>
@@ -292,7 +292,7 @@ function RecoveryScreen({
                       if (importError) setImportError(null);
                     }}
                     rows={4}
-                    placeholder="Paste DT1:... save code or JSON"
+                    placeholder="Paste TF1:... save code or JSON"
                     className="w-full resize-none rounded-sm border border-line bg-ink p-2 font-mono text-[11px] text-paper"
                   />
                   {importError && <p className="text-xs font-medium text-rust">{importError}</p>}
@@ -379,8 +379,8 @@ function Gate() {
         const game = getGame();
         const status = getSaveStatus();
         setSaveLine(
-          game && (game.droids.length > 0 || game.credits > 120 || game.rebirth > 0)
-            ? `Save loaded · ${Math.floor(game.credits)} credits · ${game.droids.length} droids`
+          game && (game.bots.length > 0 || game.credits > 120 || game.rebirth > 0)
+            ? `Save loaded · ${Math.floor(game.credits)} credits · ${game.bots.length} bots`
             : status === "saved"
               ? "New save ready"
               : `Save: ${status}`,
@@ -451,7 +451,7 @@ function Gate() {
   return (
     <div className="fixed inset-0 flex flex-col items-center justify-center gap-6 bg-ink px-6 text-center text-paper">
       <img src="/icon-only.png" alt="" className="h-24 w-24 rounded-2xl object-cover" />
-      <h1 className="font-display text-3xl">Droid Tycoon</h1>
+      <h1 className="font-display text-3xl">Tavren Forge</h1>
       <div className="w-full max-w-sm rounded-xl border border-line bg-panel p-4 text-sm">
         <p className="text-brass">{saveLine}</p>
         <p className="mt-2 text-mute">{updateLine}</p>

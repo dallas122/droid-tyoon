@@ -5,21 +5,21 @@ import {
   createGame,
   inactivePrismOfferPrice,
   offerPriceFor,
-  superRebirth,
-  superRebirthPreview,
-  superRebirthShardsFor,
-  SUPER_REBIRTH_CREDITS,
+  coreReforging,
+  coreReforgingPreview,
+  coreReforgingShardsFor,
+  CORE_REFORGING_CREDITS,
 } from "../src/game/sim.ts";
-import { ALL_DROIDS, VARIANT_INCOME, VARIANT_MULTIPLIER } from "../src/game/catalog.ts";
+import { ALL_BOTS, VARIANT_INCOME, VARIANT_MULTIPLIER } from "../src/game/catalog.ts";
 import { hydrateSave } from "../src/game/store.ts";
 import { nextSubTabIndex, swipeSubTabDirection } from "../src/game/swipe.ts";
 import type { Variant } from "../src/game/types.ts";
 
 describe("v1.5.4 Inactive Prism pricing", () => {
-  it("prices Inactive Prism belt offers above the Obsidian (v7) price for the same droid across rarities", () => {
+  it("prices Inactive Prism belt offers above the Obsidian (v7) price for the same bot across rarities", () => {
     assert.equal(INACTIVE_PRISM_PRICE_FACTOR, 1.25);
     const rarities = new Set<string>();
-    for (const def of ALL_DROIDS) {
+    for (const def of ALL_BOTS) {
       rarities.add(def.rarity);
       const obsidian = offerPriceFor(def, 7, false);
       const prism = inactivePrismOfferPrice(def);
@@ -40,19 +40,19 @@ describe("v1.5.4 Nova/Radiant multipliers", () => {
     assert.ok(VARIANT_MULTIPLIER[8]! < VARIANT_MULTIPLIER[9]! && VARIANT_MULTIPLIER[9]! < VARIANT_MULTIPLIER[10]! && VARIANT_MULTIPLIER[10]! < VARIANT_MULTIPLIER[11]!);
     assert.equal(VARIANT_MULTIPLIER[9], 39);
     assert.equal(VARIANT_MULTIPLIER[10], 58);
-    const d = ALL_DROIDS.find((x) => x.rarity === "common")!;
+    const d = ALL_BOTS.find((x) => x.rarity === "common")!;
     const p = (v: number) => offerPriceFor(d, v as Variant, false);
     assert.ok(p(8) < p(9) && p(9) < p(10) && p(10) < p(11), "shop prices climb gradually");
   });
 });
 
-describe("v1.5.4 Super Rebirth shards", () => {
+describe("v1.5.4 Core Reforging shards", () => {
   it("v1.5.5: refuses rebirth 8, opens at rebirth 9 paying 30, rises gradually, caps at 60", () => {
-    assert.equal(superRebirthShardsFor(9), 30);
+    assert.equal(coreReforgingShardsFor(9), 30);
     let prev = 0;
     const table: number[] = [];
     for (let r = 9; r <= 40; r++) {
-      const v = superRebirthShardsFor(r);
+      const v = coreReforgingShardsFor(r);
       table.push(v);
       assert.ok(v >= prev, "monotonic at " + r);
       assert.ok(v <= 60);
@@ -61,22 +61,22 @@ describe("v1.5.4 Super Rebirth shards", () => {
     assert.deepEqual(table.slice(0, 12), [30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 60]);
     const s = createGame(1540);
     s.archive = 6;
-    s.credits = SUPER_REBIRTH_CREDITS;
+    s.credits = CORE_REFORGING_CREDITS;
     for (const r of [5, 6, 7, 8]) {
       const early = { ...s, rebirth: r };
-      assert.strictEqual(superRebirth(early), early, "Super Rebirth refused at rebirth " + r);
+      assert.strictEqual(coreReforging(early), early, "Core Reforging refused at rebirth " + r);
     }
     s.rebirth = 9;
-    assert.equal(superRebirthPreview(s), 30, "archive does not multiply shards");
+    assert.equal(coreReforgingPreview(s), 30, "archive does not multiply shards");
     const prisms = s.prisms ?? 0;
     const shards = s.shards;
-    const after = superRebirth(s);
+    const after = coreReforging(s);
     assert.notStrictEqual(after, s);
     assert.equal(after.archive, 7);
     assert.equal(after.shards, shards + 30);
     assert.equal(after.prisms, prisms + 15);
 
-    const high = superRebirth({ ...s, rebirth: 30 });
+    const high = coreReforging({ ...s, rebirth: 30 });
     assert.equal(high.shards, shards + 60);
     assert.equal(high.prisms, prisms + 15);
   });

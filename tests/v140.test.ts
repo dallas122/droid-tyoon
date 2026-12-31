@@ -5,25 +5,25 @@ import {
   step,
   applyOffline,
   lineRates,
-  droidBaseIncome,
-  droidIndexProgress,
+  botBaseIncome,
+  botIndexProgress,
   startMiniGame,
-  sellDroid,
-  upgradeDroid,
-  fuseDroids,
+  sellBot,
+  upgradeBot,
+  fuseBots,
   setCompanion,
-  freeStuckDroids,
+  freeStuckBots,
   reforge,
   reforgeRequirements,
-  superRebirth,
-  SUPER_REBIRTH_CREDITS,
+  coreReforging,
+  CORE_REFORGING_CREDITS,
   syncWeeklyEvent,
   claimWeeklyEventTier,
   equipCosmetic,
   startExpedition,
   playExpeditionMinigame,
   claimExpedition,
-  isDroidOnExpedition,
+  isBotOnExpedition,
   EXPEDITION_ROUTES,
   EXPEDITION_MAX_BOOSTS,
   EXPEDITION_BOOST_COOLDOWN_SEC,
@@ -39,17 +39,17 @@ import {
   isWeeklyEventActive,
 } from "../src/game/weeklyEvents.ts";
 import {
-  ALL_DROIDS,
-  GACHA_DROIDS,
-  CORRUPTION_DROIDS,
-  EXPEDITION_DROIDS,
+  ALL_BOTS,
+  GACHA_BOTS,
+  CORRUPTION_BOTS,
+  EXPEDITION_BOTS,
 } from "../src/game/catalog.ts";
 import { PULLABLE_COSMETICS, findCosmetic } from "../src/game/cosmetics.ts";
 import { hydrateSave } from "../src/game/store.ts";
-import type { Droid, GameState, Variant } from "../src/game/types.ts";
+import type { Bot, GameState, Variant } from "../src/game/types.ts";
 
-function makeDroid(id: string, overrides: Partial<Droid> = {}): Droid {
-  const def = ALL_DROIDS[0]!;
+function makeBot(id: string, overrides: Partial<Bot> = {}): Bot {
+  const def = ALL_BOTS[0]!;
   return {
     id,
     name: def.name,
@@ -68,10 +68,10 @@ function readyForRebirth(base: GameState): GameState {
   const req = reforgeRequirements(s);
   s.credits = Math.max(s.credits, req.creditNeed + 10_000);
   for (const need of s.rebirthNeed ?? []) {
-    if (!s.droids.some((d) => d.name === need.name && d.variant >= need.variant)) {
-      const def = ALL_DROIDS.find((x) => x.name === need.name) ?? ALL_DROIDS[0]!;
-      s.droids.push(
-        makeDroid("rb_" + s.droids.length + "_" + need.name.replace(/\W/g, ""), {
+    if (!s.bots.some((d) => d.name === need.name && d.variant >= need.variant)) {
+      const def = ALL_BOTS.find((x) => x.name === need.name) ?? ALL_BOTS[0]!;
+      s.bots.push(
+        makeBot("rb_" + s.bots.length + "_" + need.name.replace(/\W/g, ""), {
           name: def.name,
           type: def.type,
           rarity: def.rarity,
@@ -106,68 +106,68 @@ describe("v1.4.0 Expedition Event Activation & Rotation", () => {
   it("allows starting expeditions ONLY during Expedition weeks", () => {
     const s = createGame(1401);
     s.tutorialDone = true;
-    s.droids = [makeDroid("e1"), makeDroid("e2")];
+    s.bots = [makeBot("e1"), makeBot("e2")];
 
-    assert.strictEqual(startExpedition(s, "outer_rim", ["e1"], CORRUPT_MS), s);
-    assert.strictEqual(startExpedition(s, "outer_rim", ["e1"], ARENA_MS), s);
+    assert.strictEqual(startExpedition(s, "drift_belt", ["e1"], CORRUPT_MS), s);
+    assert.strictEqual(startExpedition(s, "drift_belt", ["e1"], ARENA_MS), s);
 
-    const started = startExpedition(s, "outer_rim", ["e1"], EXP_MS);
+    const started = startExpedition(s, "drift_belt", ["e1"], EXP_MS);
     assert.notStrictEqual(started, s);
     assert.ok(started.eventData?.expedition?.active);
-    assert.equal(started.eventData!.expedition!.active!.routeId, "outer_rim");
+    assert.equal(started.eventData!.expedition!.active!.routeId, "drift_belt");
     assert.equal(started.eventData!.expedition!.active!.left, EXPEDITION_ROUTES[0]!.durationSec);
     // Cannot start a second expedition while one is active
-    assert.strictEqual(startExpedition(started, "outer_rim", ["e2"], EXP_MS), started);
+    assert.strictEqual(startExpedition(started, "drift_belt", ["e2"], EXP_MS), started);
   });
 });
 
-describe("v1.4.0 Droid Locking While on Expedition", () => {
-  it("locks assigned droids from income, missions, selling, upgrading, fusing, and companion until claimed", () => {
+describe("v1.4.0 Bot Locking While on Expedition", () => {
+  it("locks assigned bots from income, missions, selling, upgrading, fusing, and companion until claimed", () => {
     let s = createGame(1402);
     s.tutorialDone = true;
     s.chips = 5000;
     s.credits = 1e8;
-    s.droids = [
-      makeDroid("ex1", { variant: 2 }),
-      makeDroid("ex2", { variant: 2 }),
-      makeDroid("ex3", { variant: 2 }),
-      makeDroid("idle1", { variant: 2 }),
+    s.bots = [
+      makeBot("ex1", { variant: 2 }),
+      makeBot("ex2", { variant: 2 }),
+      makeBot("ex3", { variant: 2 }),
+      makeBot("idle1", { variant: 2 }),
     ];
     const rateBefore = lineRates(s, EXP_MS);
 
-    s = startExpedition(s, "outer_rim", ["ex1"], EXP_MS);
-    assert.equal(isDroidOnExpedition(s, "ex1"), true);
-    assert.equal(s.droids.find((d) => d.id === "ex1")?.duty, "job");
+    s = startExpedition(s, "drift_belt", ["ex1"], EXP_MS);
+    assert.equal(isBotOnExpedition(s, "ex1"), true);
+    assert.equal(s.bots.find((d) => d.id === "ex1")?.duty, "job");
 
     // 1. No floor income while away
     const rateDuring = lineRates(s, EXP_MS);
-    assert.ok(rateDuring < rateBefore, "Assigned droid must not earn floor income while away");
+    assert.ok(rateDuring < rateBefore, "Assigned bot must not earn floor income while away");
 
     // 2. Cannot go on missions, be sold, upgraded, fused, or set as companion
-    assert.strictEqual(startMiniGame(s, "battle", "ex1", "easy"), s);
-    assert.strictEqual(sellDroid(s, "ex1"), s);
-    assert.strictEqual(upgradeDroid(s, "ex1"), s);
-    assert.strictEqual(fuseDroids(s, ["ex1", "ex2", "ex3"]), s);
+    assert.strictEqual(startMiniGame(s, "vanguard", "ex1", "easy"), s);
+    assert.strictEqual(sellBot(s, "ex1"), s);
+    assert.strictEqual(upgradeBot(s, "ex1"), s);
+    assert.strictEqual(fuseBots(s, ["ex1", "ex2", "ex3"]), s);
     assert.strictEqual(setCompanion(s, "ex1"), s);
 
-    // 3. freeStuckDroids does NOT release an active expedition droid
-    const afterSanitize = freeStuckDroids(s);
-    assert.equal(afterSanitize.droids.find((d) => d.id === "ex1")?.duty, "job");
+    // 3. freeStuckBots does NOT release an active expedition bot
+    const afterSanitize = freeStuckBots(s);
+    assert.equal(afterSanitize.bots.find((d) => d.id === "ex1")?.duty, "job");
 
     // 4. Cannot send the active companion on an expedition
     const withComp = setCompanion(s, "idle1");
     assert.equal(withComp.companion, "idle1");
     const s2 = createGame(1403);
-    s2.droids = [makeDroid("c1")];
+    s2.bots = [makeBot("c1")];
     s2.companion = "c1";
-    assert.strictEqual(startExpedition(s2, "outer_rim", ["c1"], EXP_MS), s2);
+    assert.strictEqual(startExpedition(s2, "drift_belt", ["c1"], EXP_MS), s2);
 
-    // 5. After finishing and claiming, droid is freed back to floor and income is restored
+    // 5. After finishing and claiming, bot is freed back to floor and income is restored
     s = applyOffline(s, EXPEDITION_ROUTES[0]!.durationSec + 10, EXP_MS + (EXPEDITION_ROUTES[0]!.durationSec + 10) * 1000);
     assert.equal(s.eventData!.expedition!.active!.left, 0);
     s = claimExpedition(s, EXP_MS + (EXPEDITION_ROUTES[0]!.durationSec + 10) * 1000);
-    assert.equal(isDroidOnExpedition(s, "ex1"), false);
-    assert.equal(s.droids.find((d) => d.id === "ex1")?.duty, "floor");
+    assert.equal(isBotOnExpedition(s, "ex1"), false);
+    assert.equal(s.bots.find((d) => d.id === "ex1")?.duty, "floor");
     assert.ok(lineRates(s, EXP_MS) >= rateBefore);
   });
 });
@@ -178,7 +178,7 @@ describe("v1.4.0 Offline Rollover, Exact-Once Claim & Signal Boost Minigame", ()
     const startMs = boundaryMs - 600_000; // 10 min before rollover
     let s = createGame(1410);
     s.tutorialDone = true;
-    s.droids = [makeDroid("r1"), makeDroid("r2")];
+    s.bots = [makeBot("r1"), makeBot("r2")];
     syncWeeklyEvent(s, startMs);
 
     s = startExpedition(s, "nebula_vault", ["r1", "r2"], startMs);
@@ -197,7 +197,7 @@ describe("v1.4.0 Offline Rollover, Exact-Once Claim & Signal Boost Minigame", ()
     assert.equal(s.shards >= shardsBefore + route.shards, true);
     assert.equal(s.prisms, prismsBefore + route.prisms);
     assert.equal(s.weeklyEvent!.points, arenaPtsBefore, "Post-rollover claim must not add points to Arena track");
-    assert.equal(s.droids.every((d) => d.duty === "floor"), true);
+    assert.equal(s.bots.every((d) => d.duty === "floor"), true);
 
     // Exact-once claim: second call is a no-op
     assert.strictEqual(claimExpedition(s, endMs), s);
@@ -207,8 +207,8 @@ describe("v1.4.0 Offline Rollover, Exact-Once Claim & Signal Boost Minigame", ()
   it("bounds Signal Boost minigame to 3 uses with 60s cooldown and capped time reduction", () => {
     let s = createGame(1411);
     s.tutorialDone = true;
-    s.droids = [makeDroid("b1")];
-    s = startExpedition(s, "outer_rim", ["b1"], EXP_MS);
+    s.bots = [makeBot("b1")];
+    s = startExpedition(s, "drift_belt", ["b1"], EXP_MS);
     const total = EXPEDITION_ROUTES[0]!.durationSec; // 1200s
 
     // Boost 1 (sweet spot -> 10% = 120s)
@@ -248,22 +248,22 @@ describe("v1.4.0 Offline Rollover, Exact-Once Claim & Signal Boost Minigame", ()
   });
 });
 
-describe("v1.4.0 Event-Only Droids, Relic Mutation, Exclusive Theme & Persistence", () => {
-  it("grants Expedition-only droids and Relic (+35%) mutations only from expeditions and preserves them across Rebirth", () => {
-    const expNames = new Set(EXPEDITION_DROIDS.map((d) => d.name));
+describe("v1.4.0 Event-Only Bots, Relic Mutation, Exclusive Theme & Persistence", () => {
+  it("grants Expedition-only bots and Relic (+35%) mutations only from expeditions and preserves them across Rebirth", () => {
+    const expNames = new Set(EXPEDITION_BOTS.map((d) => d.name));
     assert.equal(expNames.size, 5);
-    for (const d of [...ALL_DROIDS, ...GACHA_DROIDS, ...CORRUPTION_DROIDS]) {
-      assert.equal(expNames.has(d.name), false, `${d.name} must not appear outside EXPEDITION_DROIDS`);
+    for (const d of [...ALL_BOTS, ...GACHA_BOTS, ...CORRUPTION_BOTS]) {
+      assert.equal(expNames.has(d.name), false, `${d.name} must not appear outside EXPEDITION_BOTS`);
     }
 
-    // Run Deep Void Trench (50% mutation, 50% droid drop) multiple times to verify both drop cleanly
+    // Run Deep Void Trench (50% mutation, 50% bot drop) multiple times to verify both drop cleanly
     let s = createGame(1420);
     s.tutorialDone = true;
     s.offlineCap = 86400;
-    s.droids = Array.from({ length: 12 }, (_, i) => makeDroid(`dd${i}`, { variant: 3 }));
+    s.bots = Array.from({ length: 12 }, (_, i) => makeBot(`dd${i}`, { variant: 3 }));
     let t = EXP_MS;
     let sawRelic = false;
-    let sawDroid = false;
+    let sawBot = false;
 
     for (let run = 0; run < 12; run += 1) {
       const picks = [`dd${(run * 3) % 12}`, `dd${(run * 3 + 1) % 12}`, `dd${(run * 3 + 2) % 12}`];
@@ -271,33 +271,33 @@ describe("v1.4.0 Event-Only Droids, Relic Mutation, Exclusive Theme & Persistenc
       t += 5500 * 1000;
       s = applyOffline(s, 5500, t);
       s = claimExpedition(s, t);
-      if (s.eventData?.expedition?.lastResult?.mutatedDroidName) sawRelic = true;
-      if (s.eventData?.expedition?.lastResult?.droppedDroidName) sawDroid = true;
+      if (s.eventData?.expedition?.lastResult?.mutatedBotName) sawRelic = true;
+      if (s.eventData?.expedition?.lastResult?.droppedBotName) sawBot = true;
     }
 
     assert.ok(sawRelic, "Expected at least one Relic mutation across 12 Deep Trench runs");
-    assert.ok(sawDroid, "Expected at least one Expedition-only droid drop across 12 Deep Trench runs");
+    assert.ok(sawBot, "Expected at least one Expedition-only bot drop across 12 Deep Trench runs");
 
     // Verify Relic mutation gives exact 1.35x base income without disturbing normal 8/8 Index
-    const plain = makeDroid("m_plain", { variant: 3 });
-    const relic = makeDroid("m_relic", { variant: 3, expeditionMutation: "relic" });
-    assert.ok(Math.abs(droidBaseIncome(relic) - droidBaseIncome(plain) * RELIC_MUTATION_MULT) < 1e-6);
-    assert.equal(droidIndexProgress([1, 2, 3]).count, 3);
+    const plain = makeBot("m_plain", { variant: 3 });
+    const relic = makeBot("m_relic", { variant: 3, expeditionMutation: "relic" });
+    assert.ok(Math.abs(botBaseIncome(relic) - botBaseIncome(plain) * RELIC_MUTATION_MULT) < 1e-6);
+    assert.equal(botIndexProgress([1, 2, 3]).count, 3);
 
-    // Verify persistence across Rebirth and Super Rebirth
-    const discoveredBefore = s.eventData!.expedition!.discoveredDroids.length;
+    // Verify persistence across Rebirth and Core Reforging
+    const discoveredBefore = s.eventData!.expedition!.discoveredBots.length;
     const mutationsBefore = s.eventData!.expedition!.mutationsEarned;
     s = readyForRebirth(s);
     const afterRb = reforge(s);
-    assert.equal(afterRb.eventData?.expedition?.discoveredDroids.length, discoveredBefore);
+    assert.equal(afterRb.eventData?.expedition?.discoveredBots.length, discoveredBefore);
     assert.equal(afterRb.eventData?.expedition?.mutationsEarned, mutationsBefore);
-    assert.ok(afterRb.droids.some((d) => d.expeditionMutation === "relic"));
+    assert.ok(afterRb.bots.some((d) => d.expeditionMutation === "relic"));
 
     const sr = structuredClone(afterRb);
     sr.rebirth = 9;
-    sr.credits = SUPER_REBIRTH_CREDITS + 10_000;
-    const afterSr = superRebirth(sr);
-    assert.equal(afterSr.eventData?.expedition?.discoveredDroids.length, discoveredBefore);
+    sr.credits = CORE_REFORGING_CREDITS + 10_000;
+    const afterSr = coreReforging(sr);
+    assert.equal(afterSr.eventData?.expedition?.discoveredBots.length, discoveredBefore);
     assert.equal(afterSr.eventData?.expedition?.mutationsEarned, mutationsBefore);
   });
 
@@ -328,7 +328,7 @@ describe("v1.4.0 Event-Only Droids, Relic Mutation, Exclusive Theme & Persistenc
 });
 
 describe("v1.4.0 Backward Compatibility (v1.3.0 Save Fixture)", () => {
-  it("hydrates a v1.3.0 save unchanged, preserving Corrupted droids and Corruption Index", () => {
+  it("hydrates a v1.3.0 save unchanged, preserving Corrupted bots and Corruption Index", () => {
     const v130Fixture = {
       version: 5,
       company: "Ahi Robotics",
@@ -347,9 +347,9 @@ describe("v1.4.0 Backward Compatibility (v1.3.0 Save Fixture)", () => {
       tick: 12000,
       speed: 1,
       sound: true,
-      droids: [
-        makeDroid("c1", { name: "VOID-WEAVER", type: "astro", rarity: "legendary", variant: CORRUPTED_VARIANT }),
-        makeDroid("c2", { name: "B1 Battle", type: "battle", rarity: "common", variant: CORRUPTED_VARIANT }),
+      bots: [
+        makeBot("c1", { name: "VOID-WEAVER", type: "navigator", rarity: "legendary", variant: CORRUPTED_VARIANT }),
+        makeBot("c2", { name: "KORV-10", type: "vanguard", rarity: "common", variant: CORRUPTED_VARIANT }),
       ],
       storage: [],
       shop: { offers: [], nextRefresh: 3, iconic: null, iconicUntil: 0 },
@@ -358,7 +358,7 @@ describe("v1.4.0 Backward Compatibility (v1.3.0 Save Fixture)", () => {
       rebirthNeed: [],
       upgrades: { tap: 5, money: 4, shop: 3, slots: 3, fusionSlots: 2 },
       tapLevel: 15,
-      seen: { "battle:B1 Battle": [1, 2, 3, 4] },
+      seen: { "battle:KORV-10": [1, 2, 3, 4] },
       daily: { day: "2026-12-28T12:00:00.000Z", done: true, streak: 6, cycle: 0, nextAt: EXP_MS + 3600_000, calendarDay: 6 },
       jobs: [],
       goals: [],
@@ -372,7 +372,7 @@ describe("v1.4.0 Backward Compatibility (v1.3.0 Save Fixture)", () => {
       offlineEfficiencyLevel: 2,
       lastWall: EXP_MS - 10_000,
       lesson: 0,
-      maxDroids: 16,
+      maxBots: 16,
       offlineCap: 32400,
       notifiedIconic: false,
       feedback: [],
@@ -396,8 +396,8 @@ describe("v1.4.0 Backward Compatibility (v1.3.0 Save Fixture)", () => {
       weeklyEvent: { weekIndex: 51, points: 92, tapProgress: 0, claimedTiers: ["t1"], pendingClaim: null },
       eventData: {
         corruption: {
-          seen: ["VOID-WEAVER", "B1 Battle"],
-          claimedEntries: ["B1 Battle"],
+          seen: ["VOID-WEAVER", "KORV-10"],
+          claimedEntries: ["KORV-10"],
           claimedMilestones: [],
           pulls: 7,
         },
@@ -409,11 +409,11 @@ describe("v1.4.0 Backward Compatibility (v1.3.0 Save Fixture)", () => {
     assert.equal(hydrated.credits, 1_250_000);
     assert.equal(hydrated.shards, 165);
     assert.equal(hydrated.equippedCosmetics?.theme, "theme-corrupted-void");
-    assert.deepEqual(hydrated.eventData?.corruption?.seen, ["VOID-WEAVER", "B1 Battle"]);
+    assert.deepEqual(hydrated.eventData?.corruption?.seen, ["VOID-WEAVER", "KORV-10"]);
     assert.equal(hydrated.eventData?.corruption?.pulls, 7);
     assert.ok(hydrated.eventData?.expedition, "expedition slice must be initialized with safe defaults");
     assert.equal(hydrated.eventData!.expedition!.active, null);
     assert.equal(hydrated.eventData!.expedition!.completed, 0);
-    assert.deepEqual(hydrated.eventData!.expedition!.discoveredDroids, []);
+    assert.deepEqual(hydrated.eventData!.expedition!.discoveredBots, []);
   });
 });

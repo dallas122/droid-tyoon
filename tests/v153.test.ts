@@ -26,13 +26,13 @@ import {
   isWeeklyEventActive,
   splitOfflineByWeek,
 } from "../src/game/weeklyEvents.ts";
-import { ALL_DROIDS, CORRUPTION_INDEX_DROIDS } from "../src/game/catalog.ts";
-import type { Droid, GameState } from "../src/game/types.ts";
+import { ALL_BOTS, CORRUPTION_INDEX_BOTS } from "../src/game/catalog.ts";
+import type { Bot, GameState } from "../src/game/types.ts";
 
 const L = (y: number, m: number, d: number, h = 0, mi = 0, s = 0, ms = 0) => new Date(y, m, d, h, mi, s, ms).getTime();
 
-function droid(id: string): Droid {
-  const def = ALL_DROIDS[0]!;
+function bot(id: string): Bot {
+  const def = ALL_BOTS[0]!;
   return { id, name: def.name, type: def.type, rarity: def.rarity, variant: 1, condition: 100, duty: "floor", jobId: null };
 }
 
@@ -94,19 +94,19 @@ describe("v1.5.3 Sunday–Tuesday event windows", () => {
     assert.equal(pull.state.shards, 1000);
 
     // Offline builds finishing off-window never roll Corrupted.
-    const def = ALL_DROIDS[0]!;
+    const def = ALL_BOTS[0]!;
     let b = createGame(1531);
     b.tutorialDone = true;
     b.offlineCap = 86400;
     b.builds = Array.from({ length: 150 }, () => ({ type: def.type, variant: 1 as const, rarity: def.rarity, name: def.name, left: 600, total: 600, section: def.type }));
     b = applyOffline(b, 3600, wed);
-    assert.equal(b.droids.filter((d) => d.variant === CORRUPTED_VARIANT).length, 0);
+    assert.equal(b.bots.filter((d) => d.variant === CORRUPTED_VARIANT).length, 0);
 
     const expOff = L(2027, 0, 7, 12); // Expedition week, Thursday
     assert.equal(getScheduledWeeklyEvent(expOff).id, "expedition");
     const e = createGame(1532);
     e.tutorialDone = true;
-    e.droids = [droid("e1"), droid("e2")];
+    e.bots = [bot("e1"), bot("e2")];
     syncWeeklyEvent(e, expOff);
     assert.strictEqual(startExpedition(e, EXPEDITION_ROUTES[0]!.id, ["e1"], expOff), e);
 
@@ -114,7 +114,7 @@ describe("v1.5.3 Sunday–Tuesday event windows", () => {
     assert.equal(getScheduledWeeklyEvent(arenaOff).id, "arena");
     const a = createGame(1533);
     a.tutorialDone = true;
-    a.droids = [droid("a1")];
+    a.bots = [bot("a1")];
     syncWeeklyEvent(a, arenaOff);
     const boss = (a.eventData?.arena ? "boss" : "boss");
     void boss;
@@ -124,7 +124,7 @@ describe("v1.5.3 Sunday–Tuesday event windows", () => {
     const runAndClaim = (startMs: number, claimMs: number) => {
       let p = createGame(1534);
       p.tutorialDone = true;
-      p.droids = [droid("p1")];
+      p.bots = [bot("p1")];
       syncWeeklyEvent(p, startMs);
       p = startExpedition(p, EXPEDITION_ROUTES[0]!.id, ["p1"], startMs);
       p = applyOffline(p, 3600, claimMs);
@@ -142,7 +142,7 @@ describe("v1.5.3 Sunday–Tuesday event windows", () => {
     assert.equal(getScheduledWeeklyEvent(start).id, "expedition");
     let s = createGame(1535);
     s.tutorialDone = true;
-    s.droids = [droid("r1")];
+    s.bots = [bot("r1")];
     syncWeeklyEvent(s, start);
     s = startExpedition(s, EXPEDITION_ROUTES[0]!.id, ["r1"], start);
     assert.ok(s.eventData!.expedition!.active, "expedition started in window");
@@ -160,7 +160,7 @@ describe("v1.5.3 Sunday–Tuesday event windows", () => {
     const thu = L(2026, 11, 31, 12);
     const s = createGame(1536);
     s.tutorialDone = true;
-    s.eventData = { corruption: { seen: CORRUPTION_INDEX_DROIDS.slice(0, 30).map((d) => d.name), claimedEntries: [], claimedMilestones: [], pulls: 0 } };
+    s.eventData = { corruption: { seen: CORRUPTION_INDEX_BOTS.slice(0, 30).map((d) => d.name), claimedEntries: [], claimedMilestones: [], pulls: 0 } };
     syncWeeklyEvent(s, thu);
     const shards = s.shards;
     const after = claimCorruptionIndexTier(s, "ci_25");

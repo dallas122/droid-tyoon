@@ -2,18 +2,18 @@
 
 Implemented from user list:
 
-1. Rebirth shop notify — toast when a required droid appears in shop.
-2. Fuse same-name ok — tap selection works even if only one matching droid of that variant (still needs two distinct droids).
+1. Rebirth shop notify — toast when a required bot appears in shop.
+2. Fuse same-name ok — tap selection works even if only one matching bot of that variant (still needs two distinct bots).
 3. Mobile tap-to-fuse — no drag required.
 4. Slower credit gain — reduced base outputs and lineRates multiplier.
 5. Slower builds — rarityBuildTime scales with rarity + variant.
-6. Droid Index tab — tracks seen variants per name.
+6. Bot Index tab — tracks seen variants per name.
 7. Events — random credits / shop odds / build speed / shards events with timers.
 8. Vertical two-lane conveyor in shop.
-9. (more droids later — skipped)
+9. (more bots later — skipped)
 10. Credit-based tap level upgrades (+3 per level, cost scales, resets on rebirth).
-11. Super rebirth shows clear requirements (rebirth ≥ 10 + 500k credits).
-12. Iconic droids (R2-D2 style) appear in shop, bought with shards, grant boosts.
+11. Core Reforging shows clear requirements (rebirth ≥ 10 + 500k credits).
+12. Iconic bots (ORRIN-STAR style) appear in shop, bought with shards, grant boosts.
 13. Variant glows + color tags for visual difference.
 14. Multiple always-visible build stations.
 15. Purchases go to storage; user assigns to a station to start building.

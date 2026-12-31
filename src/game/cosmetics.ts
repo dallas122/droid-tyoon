@@ -121,13 +121,13 @@ export const COSMETICS: CosmeticDef[] = [
     swatches: ["#231238", "#f472b6", "#67e8f9"],
   },
 
-  // Droid Card Frames
+  // Bot Card Frames
   {
     id: "frame-standard",
     name: "Standard Chassis",
     slot: "frame",
     rarity: "starter",
-    description: "Clean factory droid card border.",
+    description: "Clean factory bot card border.",
     swatches: ["#222a48", "#33406a", "#c5c2d6"],
   },
   {
@@ -135,7 +135,7 @@ export const COSMETICS: CosmeticDef[] = [
     name: "Riveted Alloy",
     slot: "frame",
     rarity: "rare",
-    description: "Crisp metallic double-edge inner alloy trim on droid cards.",
+    description: "Crisp metallic double-edge inner alloy trim on bot cards.",
     swatches: ["#334155", "#cbd5e1", "#94a3b8"],
   },
   {
@@ -143,7 +143,7 @@ export const COSMETICS: CosmeticDef[] = [
     name: "Neon Edge",
     slot: "frame",
     rarity: "epic",
-    description: "Clean luminous accent rim framing every droid card.",
+    description: "Clean luminous accent rim framing every bot card.",
     swatches: ["#0f2942", "#38bdf8", "#a5f3fc"],
   },
   {
@@ -151,7 +151,7 @@ export const COSMETICS: CosmeticDef[] = [
     name: "Gilded Crest",
     slot: "frame",
     rarity: "legendary",
-    description: "Rich gold and prismatic filigree trim on droid cards.",
+    description: "Rich gold and prismatic filigree trim on bot cards.",
     swatches: ["#2b2110", "#ffd166", "#f472b6"],
   },
 
@@ -196,7 +196,7 @@ export const COSMETICS: CosmeticDef[] = [
     slot: "frame",
     rarity: "legendary",
     exclusive: "weekly_event",
-    description: "Weekly Event Exclusive: Luminous teal-and-gold chronometer circuit border on every droid card.",
+    description: "Weekly Event Exclusive: Luminous teal-and-gold chronometer circuit border on every bot card.",
     swatches: ["#0d2b2e", "#2dd4bf", "#fbbf24"],
   },
   {

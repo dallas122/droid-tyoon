@@ -7,28 +7,28 @@ import {
   queueBuild,
   queueMission,
   startMiniGame,
-  upgradeDroid,
-  droidUpgradePity,
+  upgradeBot,
+  botUpgradePity,
   tapAction,
   applyOffline,
   refreshShopAfterAway,
   reforge,
   reforgeRequirements,
-  superRebirth,
-  SUPER_REBIRTH_CREDITS,
+  coreReforging,
+  CORE_REFORGING_CREDITS,
   buyShardPack,
   setCompanion,
   step,
   equipCosmetic,
   lineRates,
-  freeStuckDroids,
+  freeStuckBots,
   repairIds,
 } from "../src/game/sim.ts";
-import { ALL_DROIDS, ICONIC_DROIDS } from "../src/game/catalog.ts";
-import type { Droid, GameState, StoredDroid, Variant } from "../src/game/types.ts";
+import { ALL_BOTS, ICONIC_BOTS } from "../src/game/catalog.ts";
+import type { Bot, GameState, StoredBot, Variant } from "../src/game/types.ts";
 
-function makeDroid(id: string, overrides: Partial<Droid> = {}): Droid {
-  const def = ALL_DROIDS[0]!;
+function makeBot(id: string, overrides: Partial<Bot> = {}): Bot {
+  const def = ALL_BOTS[0]!;
   return {
     id,
     name: def.name,
@@ -43,8 +43,8 @@ function makeDroid(id: string, overrides: Partial<Droid> = {}): Droid {
   };
 }
 
-function makeStored(id: string, overrides: Partial<StoredDroid> = {}): StoredDroid {
-  const def = ALL_DROIDS[0]!;
+function makeStored(id: string, overrides: Partial<StoredBot> = {}): StoredBot {
+  const def = ALL_BOTS[0]!;
   return {
     id,
     name: def.name,
@@ -62,10 +62,10 @@ function readyForRebirth(base: GameState): GameState {
   let req = reforgeRequirements(s);
   s.credits = Math.max(s.credits, req.creditNeed + 10_000);
   for (const need of s.rebirthNeed ?? []) {
-    if (!s.droids.some((d) => d.name === need.name && d.variant >= need.variant)) {
-      const def = ALL_DROIDS.find((x) => x.name === need.name) ?? ALL_DROIDS[0]!;
-      s.droids.push(
-        makeDroid("rb_" + s.droids.length + "_" + need.name.replace(/\W/g, ""), {
+    if (!s.bots.some((d) => d.name === need.name && d.variant >= need.variant)) {
+      const def = ALL_BOTS.find((x) => x.name === need.name) ?? ALL_BOTS[0]!;
+      s.bots.push(
+        makeBot("rb_" + s.bots.length + "_" + need.name.replace(/\W/g, ""), {
           name: def.name,
           type: def.type,
           rarity: def.rarity,
@@ -82,11 +82,11 @@ function readyForRebirth(base: GameState): GameState {
   return s;
 }
 
-describe("IDs, Rebirth, and Super Rebirth", () => {
-  it("keeps droid IDs unique after Rebirth and subsequent builds", () => {
+describe("IDs, Rebirth, and Core Reforging", () => {
+  it("keeps bot IDs unique after Rebirth and subsequent builds", () => {
     let s = createGame(42);
     s.tutorialDone = true;
-    s.droids = [makeDroid("d1"), makeDroid("d2"), makeDroid("d3")];
+    s.bots = [makeBot("d1"), makeBot("d2"), makeBot("d3")];
     s.serial = 4;
     s = readyForRebirth(s);
     const after = reforge(s);
@@ -97,11 +97,11 @@ describe("IDs, Rebirth, and Super Rebirth", () => {
     let built = startBuild(after, stored.id, 0);
     built = applyOffline(built, 600);
 
-    const ids = built.droids.map((d) => d.id);
-    assert.equal(new Set(ids).size, ids.length, "All droid IDs must remain unique after rebirth + build");
+    const ids = built.bots.map((d) => d.id);
+    assert.equal(new Set(ids).size, ids.length, "All bot IDs must remain unique after rebirth + build");
   });
 
-  it("preserves cosmetics across Rebirth and Super Rebirth", () => {
+  it("preserves cosmetics across Rebirth and Core Reforging", () => {
     let s = createGame(101);
     s.tutorialDone = true;
     s.unlockedCosmetics = [
@@ -125,8 +125,8 @@ describe("IDs, Rebirth, and Super Rebirth", () => {
     assert.equal(afterRb.equippedCosmetics?.tap, "tap-plasma-ring");
 
     afterRb.rebirth = 9;
-    afterRb.credits = SUPER_REBIRTH_CREDITS + 1000;
-    const afterSr = superRebirth(afterRb);
+    afterRb.credits = CORE_REFORGING_CREDITS + 1000;
+    const afterSr = coreReforging(afterRb);
     assert.equal(afterSr.archive, 1);
     assert.ok(afterSr.unlockedCosmetics?.includes("neon-grid"));
     assert.equal(afterSr.equippedCosmetics?.theme, "neon-grid");
@@ -135,14 +135,14 @@ describe("IDs, Rebirth, and Super Rebirth", () => {
     assert.equal(afterSr.equippedCosmetics?.tap, "tap-plasma-ring");
   });
 
-  it("preserves daily quests (deep-copied) and offlineCap across Rebirth and Super Rebirth", () => {
+  it("preserves daily quests (deep-copied) and offlineCap across Rebirth and Core Reforging", () => {
     let s = createGame(202);
     s.tutorialDone = true;
     s.offlineCap = 36_000;
     s.quests = {
       day: "2026-12-28",
       easy: { id: "easy", text: "Tap 40 times", kind: "tap", target: 40, progress: 20, rewardCredits: 200, claimed: false },
-      medium: { id: "medium", text: "Build or buy 3 droids", kind: "build", target: 3, progress: 2, rewardCredits: 2000, claimed: false },
+      medium: { id: "medium", text: "Build or buy 3 bots", kind: "build", target: 3, progress: 2, rewardCredits: 2000, claimed: false },
       hard: { id: "hard", text: "Finish 2 missions", kind: "mission", target: 2, progress: 1, rewardShards: 8, claimed: false },
     };
 
@@ -157,10 +157,10 @@ describe("IDs, Rebirth, and Super Rebirth", () => {
     assert.equal(s.quests!.easy.progress, 20);
 
     afterRb.rebirth = 9;
-    afterRb.credits = SUPER_REBIRTH_CREDITS + 1000;
-    const afterSr = superRebirth(afterRb);
+    afterRb.credits = CORE_REFORGING_CREDITS + 1000;
+    const afterSr = coreReforging(afterRb);
     assert.equal(afterSr.offlineCap, 36_000);
-    assert.ok(afterSr.quests, "quests should survive super rebirth");
+    assert.ok(afterSr.quests, "quests should survive Core Reforging");
     assert.equal(afterSr.quests!.easy.progress, 35);
     assert.equal(afterSr.quests!.medium.progress, 2);
     assert.equal(afterSr.quests!.hard.progress, 1);
@@ -196,16 +196,16 @@ describe("Queues, Missions, and Daily Quests", () => {
     s = queueBuild(s, "st2");
     s.buildQueue.push("stale_storage_id");
 
-    const d1 = makeDroid("md1");
-    const d2 = makeDroid("md2");
-    s.droids = [d1, d2];
+    const d1 = makeBot("md1");
+    const d2 = makeBot("md2");
+    s.bots = [d1, d2];
     s = queueMission(s, "md1");
     s = queueMission(s, "md2");
-    s.missionQueue.push("stale_droid_id");
+    s.missionQueue.push("stale_bot_id");
 
-    s = freeStuckDroids(s);
+    s = freeStuckBots(s);
     assert.ok(!s.buildQueue.includes("stale_storage_id"), "Stale build queue ID should be pruned");
-    assert.ok(!s.missionQueue.includes("stale_droid_id"), "Stale mission queue ID should be pruned");
+    assert.ok(!s.missionQueue.includes("stale_bot_id"), "Stale mission queue ID should be pruned");
 
     // Advance in two waves so queued slot #1 finishes and slot #2 drains & finishes
     s = applyOffline(s, 1800);
@@ -213,21 +213,21 @@ describe("Queues, Missions, and Daily Quests", () => {
     assert.equal(s.buildQueue.length, 0, "Build queue should drain");
     assert.equal(s.missionQueue.length, 0, "Mission queue should drain");
     assert.equal(s.storage.length, 0, "Queued storage items should have been built");
-    assert.ok(s.droids.length >= 4, "Built droids should land on floor");
+    assert.ok(s.bots.length >= 4, "Built bots should land on floor");
   });
 
   it("finishes missions offline, pays out, and records notices", () => {
     let s = createGame(505);
     s.tutorialDone = true;
-    const d = makeDroid("m_offline_1", { output: 20 });
-    s.droids = [d];
+    const d = makeBot("m_offline_1", { output: 20 });
+    s.bots = [d];
     s = startMiniGame(s, d.type, d.id, "easy");
     assert.equal(s.minigames.length, 1);
     const creditsBefore = s.credits;
 
     const after = applyOffline(s, 600);
     assert.equal(after.minigames.length, 0, "Mission should finish offline");
-    assert.equal(after.droids[0]!.duty, "floor", "Droid should return to floor");
+    assert.equal(after.bots[0]!.duty, "floor", "Bot should return to floor");
     assert.ok((after.missionNotices?.length ?? 0) >= 1, "Mission notice should be recorded");
     assert.ok(after.credits > creditsBefore, "Offline mission should pay credits");
   });
@@ -259,8 +259,8 @@ describe("Queues, Missions, and Daily Quests", () => {
     assert.ok(s.quests!.medium.progress >= buildBeforeStart + 1, "Starting/finishing a build should advance build quest");
 
     // Mission completion offline
-    const floorDroid = s.droids[0]!;
-    s = startMiniGame(s, floorDroid.type, floorDroid.id, "easy");
+    const floorBot = s.bots[0]!;
+    s = startMiniGame(s, floorBot.type, floorBot.id, "easy");
     const missionBefore = s.quests!.hard.progress;
     s = applyOffline(s, 600);
     assert.equal(s.quests!.hard.progress, missionBefore + 1, "Offline mission completion should advance mission quest");
@@ -268,28 +268,28 @@ describe("Queues, Missions, and Daily Quests", () => {
 });
 
 describe("Upgrade Pity, Shop Protection, Offline Earnings, and Away Refresh", () => {
-  it("tracks upgrade pity per droid independently", () => {
+  it("tracks upgrade pity per bot independently", () => {
     let s = createGame(707);
     s.tutorialDone = true;
     s.chips = 500;
-    const d1 = makeDroid("pity_1", { variant: 1 });
-    const d2 = makeDroid("pity_2", { variant: 1 });
-    s.droids = [d1, d2];
+    const d1 = makeBot("pity_1", { variant: 1 });
+    const d2 = makeBot("pity_2", { variant: 1 });
+    s.bots = [d1, d2];
 
     let sawFailure = false;
     for (let i = 0; i < 15; i += 1) {
-      const beforeVar = s.droids.find((d) => d.id === "pity_1")!.variant;
-      s = upgradeDroid(s, "pity_1");
-      const afterVar = s.droids.find((d) => d.id === "pity_1")!.variant;
+      const beforeVar = s.bots.find((d) => d.id === "pity_1")!.variant;
+      s = upgradeBot(s, "pity_1");
+      const afterVar = s.bots.find((d) => d.id === "pity_1")!.variant;
       if (afterVar === beforeVar) {
         sawFailure = true;
         break;
       }
-      s.droids.find((d) => d.id === "pity_1")!.variant = 1;
+      s.bots.find((d) => d.id === "pity_1")!.variant = 1;
     }
     assert.ok(sawFailure, "Should observe at least one failed upgrade spin");
-    assert.ok(droidUpgradePity(s, "pity_1") >= 1, "Failed spin should increment pity for pity_1");
-    assert.equal(droidUpgradePity(s, "pity_2"), 0, "pity_2 should remain at 0 pity");
+    assert.ok(botUpgradePity(s, "pity_1") >= 1, "Failed spin should increment pity for pity_1");
+    assert.equal(botUpgradePity(s, "pity_2"), 0, "pity_2 should remain at 0 pity");
   });
 
   it("prevents duplicate shop purchases with boughtOffers", () => {
@@ -305,15 +305,15 @@ describe("Upgrade Pity, Shop Protection, Offline Earnings, and Away Refresh", ()
     const creditsAfterFirst = first.credits;
 
     const second = buyOffer(first, offer.id, offer);
-    assert.equal(second.storage.length, 1, "Duplicate buyOffer must not add another droid");
+    assert.equal(second.storage.length, 1, "Duplicate buyOffer must not add another bot");
     assert.equal(second.credits, creditsAfterFirst, "Duplicate buyOffer must not charge credits again");
   });
 
-  it("computes offline earnings at 25% rate, 6-hour cap, and 50% with C-3PO companion overdrive", () => {
+  it("computes offline earnings at 25% rate, 6-hour cap, and 50% with AURELIA-9 companion overdrive", () => {
     const base = createGame(909);
     base.tutorialDone = true;
     base.credits = 0;
-    base.droids = [makeDroid("inc_1", { output: 100 })];
+    base.bots = [makeBot("inc_1", { output: 100 })];
     const liveRate = lineRates(base);
     assert.ok(liveRate > 0);
 
@@ -322,21 +322,21 @@ describe("Upgrade Pity, Shop Protection, Offline Earnings, and Away Refresh", ()
     const expected25 = Math.floor(liveRate * 0.25 * 21_600);
     assert.ok(Math.abs(after10h.offlineEarned - expected25) <= 1, `Expected ~${expected25}, got ${after10h.offlineEarned}`);
 
-    // With C-3PO as companion, offline rate is 50%
-    const c3poDef = ICONIC_DROIDS.find((x) => x.name === "C-3PO")!;
-    assert.ok(c3poDef, "C-3PO must exist in ICONIC_DROIDS");
+    // With AURELIA-9 as companion, offline rate is 50%
+    const aureliaDef = ICONIC_BOTS.find((x) => x.name === "AURELIA-9")!;
+    assert.ok(aureliaDef, "AURELIA-9 must exist in ICONIC_BOTS");
     let withC3po = structuredClone(base);
-    withC3po.droids.push(
-      makeDroid("iconic_c3po", {
-        name: c3poDef.name,
-        type: c3poDef.type,
-        rarity: c3poDef.rarity,
-        output: c3poDef.output,
-        cost: c3poDef.cost,
+    withC3po.bots.push(
+      makeBot("iconic_aurelia", {
+        name: aureliaDef.name,
+        type: aureliaDef.type,
+        rarity: aureliaDef.rarity,
+        output: aureliaDef.output,
+        cost: aureliaDef.cost,
         iconic: true,
       }),
     );
-    withC3po = setCompanion(withC3po, "iconic_c3po");
+    withC3po = setCompanion(withC3po, "iconic_aurelia");
     const rateWithC3po = lineRates(withC3po);
     const afterC3po = applyOffline(withC3po, 3600);
     const expected50 = Math.floor(rateWithC3po * 0.5 * 3600);
@@ -346,7 +346,7 @@ describe("Upgrade Pity, Shop Protection, Offline Earnings, and Away Refresh", ()
   it("advances shop belt after time away and clears old rebirth ping", () => {
     const s = createGame(1010);
     s.tutorialDone = true;
-    s.rebirthPing = { offerId: "old_offer", name: "GNK", variant: 1, at: Date.now() - 60_000 };
+    s.rebirthPing = { offerId: "old_offer", name: "VOLT-CRATE", variant: 1, at: Date.now() - 60_000 };
     const beforeOffers = s.shop.offers.map((o) => o.id);
 
     const refreshed = refreshShopAfterAway(s, 300);
@@ -355,11 +355,11 @@ describe("Upgrade Pity, Shop Protection, Offline Earnings, and Away Refresh", ()
     assert.notDeepEqual(afterOffers, beforeOffers, "Shop belt offers should advance after time away");
   });
 
-  it("repairs duplicate droid IDs cleanly", () => {
+  it("repairs duplicate bot IDs cleanly", () => {
     const s = createGame(1111);
-    s.droids = [makeDroid("dup"), makeDroid("dup"), makeDroid("ok")];
+    s.bots = [makeBot("dup"), makeBot("dup"), makeBot("ok")];
     const repaired = repairIds(s);
-    const ids = repaired.droids.map((d) => d.id);
-    assert.equal(new Set(ids).size, 3, "repairIds must deduplicate droid IDs");
+    const ids = repaired.bots.map((d) => d.id);
+    assert.equal(new Set(ids).size, 3, "repairIds must deduplicate bot IDs");
   });
 });

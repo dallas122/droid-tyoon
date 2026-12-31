@@ -1,8 +1,8 @@
 {
-  "name": "droid-tycoon",
-  "productName": "Droid Tycoon",
-  "version": "1.6.0",
-  "description": "Droid Tycoon, an offline game for desktop and phone.",
+  "name": "tavren-forge",
+  "productName": "Tavren Forge",
+  "version": "1.7.0",
+  "description": "Tavren Forge, an offline game for desktop and phone.",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -67,8 +67,8 @@
     "vite": "^8.2.0"
   },
   "build": {
-    "appId": "com.droidtycoon.app",
-    "productName": "Droid Tycoon",
+    "appId": "com.tavrenforge.app",
+    "productName": "Tavren Forge",
     "directories": {
       "output": "release",
       "buildResources": "build"

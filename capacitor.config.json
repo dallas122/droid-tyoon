@@ -1,6 +1,6 @@
 {
-  "appId": "com.droidtycoon.app",
-  "appName": "Droid Tycoon",
+  "appId": "com.tavrenforge.app",
+  "appName": "Tavren Forge",
   "webDir": "dist",
   "backgroundColor": "#0a0a0b",
   "plugins": {

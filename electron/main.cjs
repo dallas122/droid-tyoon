@@ -17,7 +17,7 @@ function createWindow() {
     height: 860,
     minWidth: 900,
     minHeight: 600,
-    title: "Droid Tycoon",
+    title: "Tavren Forge",
     backgroundColor: "#0a0a0b",
     icon: path.join(__dirname, "..", "build", "icon.png"),
     webPreferences: {
@@ -38,17 +38,17 @@ function createWindow() {
     win.webContents.executeJavaScript(`window.__incomingSave = ${payload}; "ok"`).catch((err) => {
       console.error("[save] inject failed", err);
     });
-    win.webContents.executeJavaScript("window.droidSave ? 'bridge-ok' : 'bridge-missing'").then((status) => {
+    win.webContents.executeJavaScript("window.botSave ? 'bridge-ok' : 'bridge-missing'").then((status) => {
       console.log("[save] page loaded.", status);
     }).catch(() => {});
     const pull = () => {
       if (!win || win.isDestroyed()) return;
       win.webContents
-        .executeJavaScript("window.__saveReady && window.__flushDroidSave ? window.__flushDroidSave() : ''")
+        .executeJavaScript("window.__saveReady && window.__flushBotSave ? window.__flushBotSave() : ''")
         .then((data) => {
           if (data) {
             writeSave(data);
-            win.setTitle("Droid Tycoon · saved");
+            win.setTitle("Tavren Forge · saved");
           }
         })
         .catch((err) => console.error("[save] pull failed", err));
@@ -84,7 +84,7 @@ function createWindow() {
       win.destroy();
     };
     win.webContents
-      .executeJavaScript("window.__flushDroidSave && window.__flushDroidSave()")
+      .executeJavaScript("window.__flushBotSave && window.__flushBotSave()")
       .then((data) => {
         if (data) writeSave(data);
         finish();
@@ -106,6 +106,7 @@ app.on("second-instance", () => {
 });
 
 app.whenReady().then(() => {
+  migrateLegacyElectronSave();
   for (const file of saveFiles()) {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -121,8 +122,61 @@ app.whenReady().then(() => {
   });
 });
 
+// Legacy Electron save paths checked during v1.7.0 migration (read-only fallback)
+const LEGACY_ELECTRON_SAVE_DIRS = ["Droid Tycoon", "droid-tycoon"];
+const LEGACY_ELECTRON_SAVE_FILE = "droid-tycoon-save.json";
+
 function saveFiles() {
-  return [path.join(app.getPath("userData"), "droid-tycoon-save.json")];
+  return [path.join(app.getPath("userData"), "tavren-forge-save.json")];
+}
+
+function legacySaveFiles() {
+  const out = [path.join(app.getPath("userData"), LEGACY_ELECTRON_SAVE_FILE)];
+  try {
+    const appData = app.getPath("appData");
+    for (const dir of LEGACY_ELECTRON_SAVE_DIRS) {
+      out.push(path.join(appData, dir, LEGACY_ELECTRON_SAVE_FILE));
+    }
+  } catch { /* ignore */ }
+  return out;
+}
+
+function migrateLegacyElectronSave() {
+  const target = saveFiles()[0];
+  if (fs.existsSync(target)) return;
+  let best = null;
+  let bestWall = -1;
+  let bestBak = null;
+  for (const file of legacySaveFiles()) {
+    try {
+      if (fs.existsSync(file)) {
+        const raw = fs.readFileSync(file, "utf8");
+        if (isParseableSave(raw)) {
+          const parsed = JSON.parse(raw);
+          const wall = parsed.lastWall || 0;
+          if (wall >= bestWall) {
+            best = raw;
+            bestWall = wall;
+          }
+        }
+      }
+      const bak = file + ".bak";
+      if (!bestBak && fs.existsSync(bak)) {
+        const rawBak = fs.readFileSync(bak, "utf8");
+        if (isParseableSave(rawBak)) bestBak = rawBak;
+      }
+    } catch { /* ignore legacy read errors */ }
+  }
+  if (best) {
+    try {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, best);
+      if (bestBak) fs.writeFileSync(target + ".bak", bestBak);
+      console.log("[save] migrated legacy save to", target);
+    } catch (err) {
+      console.error("[save] legacy migration failed", err);
+    }
+  }
 }
 
 function isParseableSave(raw) {
@@ -158,7 +212,7 @@ function writeSave(data) {
         }
       }
       fs.writeFileSync(file, next);
-      console.log("[save] wrote", incoming.credits, "credits", incoming.droids?.length || 0, "droids to", file);
+      console.log("[save] wrote", incoming.credits, "credits", (incoming.bots?.length || incoming.droids?.length) || 0, "bots to", file);
     } catch (err) {
       console.error("[save] write failed", file, err);
     }
@@ -195,7 +249,7 @@ function readSave() {
           best = raw;
           bestWall = wall;
         }
-        console.log("[save] found", file, "credits", parsed.credits, "droids", parsed.droids?.length || 0);
+        console.log("[save] found", file, "credits", parsed.credits, "bots", (parsed.bots?.length || parsed.droids?.length) || 0);
       } catch (parseErr) {
         console.error("[save] corrupted save file", file, parseErr);
         fallbackCorrupt = raw;

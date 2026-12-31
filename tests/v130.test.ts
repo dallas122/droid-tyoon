@@ -9,8 +9,8 @@ import {
   applyOffline,
   reforge,
   reforgeRequirements,
-  superRebirth,
-  SUPER_REBIRTH_CREDITS,
+  coreReforging,
+  CORE_REFORGING_CREDITS,
   syncWeeklyEvent,
   normalizeEventData,
   claimCorruptionIndexTier,
@@ -20,8 +20,8 @@ import {
   claimAllCorruptionIndexEntries,
   claimCorruptionMilestone,
   corruptionEntryRewardFor,
-  droidIndexProgress,
-  droidBaseIncome,
+  botIndexProgress,
+  botBaseIncome,
   equipCosmetic,
   CORRUPTED_VARIANT,
   CORRUPTION_PULL_COST,
@@ -37,18 +37,18 @@ import {
   isWeeklyEventActive,
 } from "../src/game/weeklyEvents.ts";
 import {
-  ALL_DROIDS,
-  GACHA_DROIDS,
-  CORRUPTION_DROIDS,
-  CORRUPTION_INDEX_DROIDS,
+  ALL_BOTS,
+  GACHA_BOTS,
+  CORRUPTION_BOTS,
+  CORRUPTION_INDEX_BOTS,
   VARIANT_LABELS,
 } from "../src/game/catalog.ts";
 import { PULLABLE_COSMETICS, findCosmetic } from "../src/game/cosmetics.ts";
 import { hydrateSave } from "../src/game/store.ts";
-import type { Droid, GameState, Variant } from "../src/game/types.ts";
+import type { Bot, GameState, Variant } from "../src/game/types.ts";
 
-function makeDroid(id: string, overrides: Partial<Droid> = {}): Droid {
-  const def = ALL_DROIDS[0]!;
+function makeBot(id: string, overrides: Partial<Bot> = {}): Bot {
+  const def = ALL_BOTS[0]!;
   return {
     id,
     name: def.name,
@@ -67,10 +67,10 @@ function readyForRebirth(base: GameState): GameState {
   const req = reforgeRequirements(s);
   s.credits = Math.max(s.credits, req.creditNeed + 10_000);
   for (const need of s.rebirthNeed ?? []) {
-    if (!s.droids.some((d) => d.name === need.name && d.variant >= need.variant)) {
-      const def = ALL_DROIDS.find((x) => x.name === need.name) ?? ALL_DROIDS[0]!;
-      s.droids.push(
-        makeDroid("rb_" + s.droids.length + "_" + need.name.replace(/\W/g, ""), {
+    if (!s.bots.some((d) => d.name === need.name && d.variant >= need.variant)) {
+      const def = ALL_BOTS.find((x) => x.name === need.name) ?? ALL_BOTS[0]!;
+      s.bots.push(
+        makeBot("rb_" + s.bots.length + "_" + need.name.replace(/\W/g, ""), {
           name: def.name,
           type: def.type,
           rarity: def.rarity,
@@ -125,7 +125,7 @@ describe("v1.3.0 3-Event Weekly Rotation (Corruption -> Expedition -> Arena)", (
 });
 
 describe("v1.3.0 Corrupted Variant Gating & Offline Boundaries", () => {
-  it("spawns Corrupted droids on belt & capsule pulls ONLY during Corruption week", () => {
+  it("spawns Corrupted bots on belt & capsule pulls ONLY during Corruption week", () => {
     const corruptMs = WEEK_EPOCH_MS + 3600_000; // Week 0: Corruption
     const expMs = WEEK_EPOCH_MS + WEEK_MS + 3600_000; // Week 1: Expedition
     const arenaMs = WEEK_EPOCH_MS + 2 * WEEK_MS + 3600_000; // Week 2: Arena
@@ -183,7 +183,7 @@ describe("v1.3.0 Corrupted Variant Gating & Offline Boundaries", () => {
   it("gates offline build Corrupted procs strictly by week boundary", () => {
     // Boundary between Week 0 (Corruption) and Week 1 (Expedition)
     const boundaryMs = new Date(2026, 0, 7, 0, 0, 0).getTime(); // Wednesday 00:00 local: end of Corruption window (week 0)
-    const def = ALL_DROIDS[0]!;
+    const def = ALL_BOTS[0]!;
 
     // Builds finishing AFTER rollover (in Week 1 Expedition): 0% Corrupted even across 120 builds
     let sAfter = createGame(1305);
@@ -201,7 +201,7 @@ describe("v1.3.0 Corrupted Variant Gating & Offline Boundaries", () => {
     // Away for 3h: 1h in Week 0 (Corruption) + 2h in Week 1 (Expedition)
     const endAfter = boundaryMs + 2 * 3600_000;
     sAfter = applyOffline(sAfter, 3 * 3600, endAfter);
-    const corruptedAfter = sAfter.droids.filter((d) => d.variant === CORRUPTED_VARIANT).length;
+    const corruptedAfter = sAfter.bots.filter((d) => d.variant === CORRUPTED_VARIANT).length;
     assert.equal(corruptedAfter, 0, "Builds finishing after Corruption ends must NEVER roll Corrupted");
 
     // Builds finishing BEFORE rollover (still inside Week 0 Corruption): can roll Corrupted
@@ -218,16 +218,16 @@ describe("v1.3.0 Corrupted Variant Gating & Offline Boundaries", () => {
       section: def.type,
     }));
     sBefore = applyOffline(sBefore, 3 * 3600, endAfter);
-    const corruptedBefore = sBefore.droids.filter((d) => d.variant === CORRUPTED_VARIANT).length;
+    const corruptedBefore = sBefore.bots.filter((d) => d.variant === CORRUPTED_VARIANT).length;
     assert.ok(corruptedBefore > 0, "Builds finishing inside Corruption segment should roll Corrupted");
   });
 });
 
-describe("v1.3.0 Corruption Pull & Pull-Only Droids", () => {
-  it("keeps pull-only Corrupted droids exclusive to Corruption Pull and never pushes shards negative", () => {
-    const exclusiveNames = new Set(CORRUPTION_DROIDS.map((d) => d.name));
+describe("v1.3.0 Corruption Pull & Pull-Only Bots", () => {
+  it("keeps pull-only Corrupted bots exclusive to Corruption Pull and never pushes shards negative", () => {
+    const exclusiveNames = new Set(CORRUPTION_BOTS.map((d) => d.name));
     assert.equal(exclusiveNames.size, 6);
-    for (const d of [...ALL_DROIDS, ...GACHA_DROIDS]) {
+    for (const d of [...ALL_BOTS, ...GACHA_BOTS]) {
       assert.equal(exclusiveNames.has(d.name), false, `${d.name} must not appear in regular/gacha pools`);
     }
 
@@ -253,7 +253,7 @@ describe("v1.3.0 Corruption Pull & Pull-Only Droids", () => {
     assert.equal(res5.pulls.length, 0);
     assert.equal(res5.state.shards, CORRUPTION_PULL_FIVE - 1);
 
-    // Pulls during Corruption week yield guaranteed Corrupted (v11) droids including exclusives
+    // Pulls during Corruption week yield guaranteed Corrupted (v11) bots including exclusives
     let rich = createGame(1312);
     rich.shards = 1500;
     let foundExclusive = 0;
@@ -269,13 +269,13 @@ describe("v1.3.0 Corruption Pull & Pull-Only Droids", () => {
         else foundRegular += 1;
       }
     }
-    assert.ok(foundExclusive > 0, "Should pull event-only Corrupted droids");
-    assert.ok(foundRegular > 0, "Should also pull Corrupted catalog droids");
+    assert.ok(foundExclusive > 0, "Should pull event-only Corrupted bots");
+    assert.ok(foundRegular > 0, "Should also pull Corrupted catalog bots");
     assert.ok(rich.shards >= 0);
     assert.equal(VARIANT_LABELS[CORRUPTED_VARIANT], "Corrupted");
-    // Exclusive Corrupted droid has strong income > Radiant Prism base
-    const excl = CORRUPTION_DROIDS[0]!;
-    assert.ok(droidBaseIncome(excl) > droidBaseIncome({ ...ALL_DROIDS[8]!, variant: 10 }));
+    // Exclusive Corrupted bot has strong income > Radiant Prism base
+    const excl = CORRUPTION_BOTS[0]!;
+    assert.ok(botBaseIncome(excl) > botBaseIncome({ ...ALL_BOTS[8]!, variant: 10 }));
   });
 });
 
@@ -286,11 +286,11 @@ describe("v1.3.0 Separate Corruption Index, Rewards, Theme & Persistence", () =>
     s.tutorialDone = true;
     s.shards = 100;
 
-    // Build 5 distinct Corrupted droids via storage -> startBuild -> applyOffline
+    // Build 5 distinct Corrupted bots via storage -> startBuild -> applyOffline
     s.offlineCap = 86400;
     const chosen = [
-      ...CORRUPTION_DROIDS.slice(0, 2),
-      ...ALL_DROIDS.slice(0, 3),
+      ...CORRUPTION_BOTS.slice(0, 2),
+      ...ALL_BOTS.slice(0, 3),
     ];
     let t = corruptMs;
     for (const def of chosen) {
@@ -313,7 +313,7 @@ describe("v1.3.0 Separate Corruption Index, Rewards, Theme & Persistence", () =>
     for (const def of chosen) {
       assert.ok(s.eventData?.corruption?.seen.includes(def.name));
       const normalVars = s.seen[`${def.type}:${def.name}`];
-      assert.equal(droidIndexProgress(normalVars).count, 0, "Corrupted must not pollute normal 8/8 Index");
+      assert.equal(botIndexProgress(normalVars).count, 0, "Corrupted must not pollute normal 8/8 Index");
     }
 
     // Claim single entry reward exactly once
@@ -333,7 +333,7 @@ describe("v1.3.0 Separate Corruption Index, Rewards, Theme & Persistence", () =>
     const dupAll = claimAllCorruptionIndexEntries(s);
     assert.strictEqual(dupAll, s);
 
-    // Claim 5-droid milestone exactly once
+    // Claim 5-bot milestone exactly once
     const m5 = CORRUPTION_INDEX_MILESTONES[0]!;
     assert.equal(m5.id, "c_5");
     const shards2 = s.shards;
@@ -344,14 +344,14 @@ describe("v1.3.0 Separate Corruption Index, Rewards, Theme & Persistence", () =>
     // Higher milestone (10) cannot be claimed yet
     assert.strictEqual(claimCorruptionMilestone(s, "c_10"), s);
 
-    // Rollover into Week 1 (Expedition) preserves Corrupted droids and Corruption Index
+    // Rollover into Week 1 (Expedition) preserves Corrupted bots and Corruption Index
     const expMs = WEEK_EPOCH_MS + WEEK_MS + 3600_000;
     s = applyOffline(s, 3600, expMs);
     assert.equal(s.eventData?.corruption?.seen.length, 5);
     assert.equal(s.eventData?.corruption?.claimedMilestones.includes("c_5"), true);
-    assert.equal(s.droids.filter((d) => d.variant === CORRUPTED_VARIANT).length, 5);
+    assert.equal(s.bots.filter((d) => d.variant === CORRUPTED_VARIANT).length, 5);
 
-    // Rebirth & Super Rebirth preserve Corruption Index
+    // Rebirth & Core Reforging preserve Corruption Index
     s = readyForRebirth(s);
     const afterRb = reforge(s);
     assert.equal(afterRb.eventData?.corruption?.seen.length, 5);
@@ -360,11 +360,11 @@ describe("v1.3.0 Separate Corruption Index, Rewards, Theme & Persistence", () =>
 
     const srReady = structuredClone(afterRb);
     srReady.rebirth = 9;
-    srReady.credits = SUPER_REBIRTH_CREDITS + 10_000;
-    const afterSr = superRebirth(srReady);
+    srReady.credits = CORE_REFORGING_CREDITS + 10_000;
+    const afterSr = coreReforging(srReady);
     assert.equal(afterSr.eventData?.corruption?.seen.length, 5);
     assert.equal(afterSr.eventData?.corruption?.claimedMilestones.includes("c_5"), true);
-    assert.equal(CORRUPTION_INDEX_DROIDS.length, ALL_DROIDS.length + 27 + CORRUPTION_DROIDS.length);
+    assert.equal(CORRUPTION_INDEX_BOTS.length, ALL_BOTS.length + 27 + CORRUPTION_BOTS.length);
   });
 
   it("grants exclusive Corruption Void theme once at 100% Corruption Index and keeps it non-pullable", () => {
@@ -376,7 +376,7 @@ describe("v1.3.0 Separate Corruption Index, Rewards, Theme & Persistence", () =>
     let s = createGame(1321);
     syncWeeklyEvent(s, week0Ms);
     normalizeEventData(s);
-    s.eventData!.corruption!.seen = CORRUPTION_INDEX_DROIDS.map((x) => x.name);
+    s.eventData!.corruption!.seen = CORRUPTION_INDEX_BOTS.map((x) => x.name);
     s = claimCorruptionIndexTier(s, "ci_100");
     assert.ok(s.unlockedCosmetics?.includes("theme-corrupted-void"));
     // Can equip it
@@ -408,7 +408,7 @@ describe("v1.3.0 Backward Compatibility (v1.2.0 Save Fixture)", () => {
       tick: 9000,
       speed: 1,
       sound: true,
-      droids: [makeDroid("d20", { variant: 6 }), makeDroid("d21", { variant: 8 })],
+      bots: [makeBot("d20", { variant: 6 }), makeBot("d21", { variant: 8 })],
       storage: [],
       shop: { offers: [], nextRefresh: 3, iconic: null, iconicUntil: 0 },
       builds: [],
@@ -416,7 +416,7 @@ describe("v1.3.0 Backward Compatibility (v1.2.0 Save Fixture)", () => {
       rebirthNeed: [],
       upgrades: { tap: 5, money: 4, shop: 3, slots: 3, fusionSlots: 2 },
       tapLevel: 15,
-      seen: { "battle:B1 Battle": [1, 2, 3, 4, 5, 6] },
+      seen: { "battle:KORV-10": [1, 2, 3, 4, 5, 6] },
       daily: { day: "2026-12-28T12:00:00.000Z", done: true, streak: 6, cycle: 0, nextAt: now + 3600_000, calendarDay: 6 },
       jobs: [],
       goals: [],
@@ -430,7 +430,7 @@ describe("v1.3.0 Backward Compatibility (v1.2.0 Save Fixture)", () => {
       offlineEfficiencyLevel: 2,
       lastWall: now - 10_000,
       lesson: 0,
-      maxDroids: 16,
+      maxBots: 16,
       offlineCap: 32400,
       notifiedIconic: false,
       feedback: [],

@@ -1,4 +1,4 @@
-# Droid Tycoon
+# Tavren Forge
 
 An offline desktop game. React + TypeScript, packaged with Electron.
 
@@ -44,7 +44,7 @@ GitHub builds the app on a Mac for you; you install it from Windows.
 1. Put this folder in a GitHub repository (public repos get free build minutes; private ones
    get roughly 200 Mac-minutes a month on the free plan).
 2. GitHub > **Actions** > **Build iPhone app** > **Run workflow**. When it finishes, download
-   the `Droid-Tycoon-ipa` artifact from the run page and unzip it to get `Droid-Tycoon.ipa`.
+   the `Tavren-Forge-ipa` artifact from the run page and unzip it to get `Tavren-Forge.ipa`.
 3. Install it with Sideloadly (sideloadly.io). On Windows that needs iTunes and iCloud from
    Apple's website (not the Microsoft Store versions), Developer Mode on the iPhone
    (Settings > Privacy & Security), and an Apple ID.

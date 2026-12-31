@@ -3,7 +3,7 @@ import type {
   ArenaBattleState,
   ArenaBossDef,
   ArenaUnit,
-  Droid,
+  Bot,
   GameState,
   Rarity,
   Variant,
@@ -126,16 +126,16 @@ export function nextArenaRand(state: number): [number, number] {
   return [next / 0x100000000, next];
 }
 
-export function isQualifyingArenaDroid(d: Droid, onExpedition = false): boolean {
-  return d.type === "battle" && !onExpedition;
+export function isQualifyingArenaBot(d: Bot, onExpedition = false): boolean {
+  return d.type === "vanguard" && !onExpedition;
 }
 
 /**
- * Derive deterministic combat stats (HP/ATK/DEF/SPD) from existing droid properties & upgrades.
- * Qualifies all type:"battle" droids (standard, Iconic, Corrupted, Prism, Shiny, Relic, pull-only, expedition-only).
+ * Derive deterministic combat stats (HP/ATK/DEF/SPD) from existing bot properties & upgrades.
+ * Qualifies all type:"vanguard" bots (standard, Iconic, Corrupted, Prism, Shiny, Relic, pull-only, expedition-only).
  */
 export function computeArenaUnitStats(
-  d: Droid,
+  d: Bot,
   upgrades?: { tap?: number; money?: number }
 ): Omit<ArenaUnit, "id" | "name" | "rarity" | "variant" | "hp" | "guarding" | "specialCd"> {
   const base = ARENA_RARITY_BASE[d.rarity] ?? ARENA_RARITY_BASE.common;
@@ -164,11 +164,11 @@ export function computeArenaUnitStats(
 
 export function createArenaBattle(
   boss: ArenaBossDef,
-  squadDroids: Droid[],
+  squadBots: Bot[],
   upgrades: GameState["upgrades"] | undefined,
   seed: number
 ): ArenaBattleState {
-  const squad: ArenaUnit[] = squadDroids.map((d) => {
+  const squad: ArenaUnit[] = squadBots.map((d) => {
     const st = computeArenaUnitStats(d, upgrades);
     return {
       id: d.id,
@@ -259,7 +259,7 @@ function runBossTurn(battle: ArenaBattleState) {
     }
     appendLog(battle, `${battle.bossName} uses ${sigName} for ${totalDmg} total dmg!`);
   } else {
-    // Target lowest HP% living droid
+    // Target lowest HP% living bot
     const sorted = [...living].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id.localeCompare(b.id));
     const target = sorted[0]!;
     const [r, nextR] = nextArenaRand(battle.rngState);
@@ -288,7 +288,7 @@ function runBossTurn(battle: ArenaBattleState) {
 }
 
 /**
- * Execute one player turn action for the active squad droid.
+ * Execute one player turn action for the active squad bot.
  * Pure & deterministic given battle.rngState.
  */
 export function stepArenaBattle(prev: ArenaBattleState, action: ArenaAction): ArenaBattleState {

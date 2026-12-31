@@ -89,9 +89,9 @@ export const WEEKLY_EVENTS: readonly WeeklyEventDef[] = [
   {
     id: "corruption",
     name: "Corruption",
-    shortTag: "Corrupted Droids · Event Pull · +10% Credits",
+    shortTag: "Corrupted Bots · Event Pull · +10% Credits",
     description:
-      "Runs Sunday–Tuesday (local time). Void anomalies distort the factory: Corrupted droids (9th variant) appear on the belt (8%), in Capsule pulls (8%), and on completed builds (5%), plus +10% floor credits and the exclusive Corruption Pull.",
+      "Runs Sunday–Tuesday (local time). Void anomalies distort the factory: Corrupted bots (9th variant) appear on the belt (8%), in Capsule pulls (8%), and on completed builds (5%), plus +10% floor credits and the exclusive Corruption Pull.",
     accentColor: "#f43f5e",
     implemented: true,
     panelKind: "corruption",
@@ -107,9 +107,9 @@ export const WEEKLY_EVENTS: readonly WeeklyEventDef[] = [
   {
     id: "expedition",
     name: "Expedition",
-    shortTag: "Timed Expeditions · Relic Mutations · Event Droids",
+    shortTag: "Timed Expeditions · Relic Mutations · Event Bots",
     description:
-      "Runs Sunday–Tuesday (local time). Send droids on timed deep-sector expeditions to uncover Relic-Touched (+35% income) mutations, 5 expedition-only droids, shards, and Prisms. Play Signal Boost to speed up active runs.",
+      "Runs Sunday–Tuesday (local time). Send bots on timed deep-sector expeditions to uncover Relic-Touched (+35% income) mutations, 5 expedition-only bots, shards, and Prisms. Play Signal Boost to speed up active runs.",
     accentColor: "#38bdf8",
     implemented: true,
     panelKind: "expedition",
@@ -119,9 +119,9 @@ export const WEEKLY_EVENTS: readonly WeeklyEventDef[] = [
   {
     id: "arena",
     name: "Arena",
-    shortTag: "Battle Droid Combat · 5-Boss Ladder · Shards & Prisms",
+    shortTag: "Vanguard Bot Combat · 5-Boss Ladder · Shards & Prisms",
     description:
-      "Runs Sunday–Tuesday (local time). Field up to 3 battle droids in turn-based combat against a 5-boss ladder. Earn escalating shards, Prisms, event points, and the exclusive Colosseum Gold theme.",
+      "Runs Sunday–Tuesday (local time). Field up to 3 Vanguard bots in turn-based combat against a 5-boss ladder. Earn escalating shards, Prisms, event points, and the exclusive Colosseum Gold theme.",
     accentColor: "#f59e0b",
     implemented: true,
     panelKind: "arena",

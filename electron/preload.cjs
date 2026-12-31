@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
-contextBridge.exposeInMainWorld("droidSave", {
+contextBridge.exposeInMainWorld("botSave", {
   load: () => ipcRenderer.invoke("load-save"),
   save: (data) => ipcRenderer.send("save-now", data),
   loadBackup: () => ipcRenderer.invoke("load-backup"),

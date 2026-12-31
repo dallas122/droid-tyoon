@@ -110,7 +110,7 @@ export function buildAlerts(game: GameState, now = Date.now()): Note[] {
   notes.push({
     id: IDS.offline,
     title: "Offline earnings are full",
-    body: "Open Droid Tycoon to collect before the timer resets.",
+    body: "Open Tavren Forge to collect before the timer resets.",
     schedule: { at: at(fullAt), allowWhileIdle: false },
   });
 

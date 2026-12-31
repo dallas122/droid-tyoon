@@ -1,4 +1,4 @@
-# Install Droid Tycoon on Android
+# Install Tavren Forge on Android
 
 The app already has Capacitor set up. You build it on your computer, then install the APK on your phone.
 
@@ -8,7 +8,7 @@ The app already has Capacitor set up. You build it on your computer, then instal
 - A USB cable, or just the APK file
 
 ## One-time setup
-Open a terminal in the `droid-tycoon` folder and run:
+Open a terminal in the `tavren-forge` folder and run:
 
 ```bash
 npm install

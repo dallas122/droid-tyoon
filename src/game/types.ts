@@ -1,4 +1,4 @@
-export type TypeId = "battle" | "astro" | "building";
+export type TypeId = "vanguard" | "navigator" | "building";
 export type Variant = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "iconic";
 export type VariantBoostTarget = 2 | 3 | 4 | 5 | 6 | 7 | "prism";
@@ -17,7 +17,7 @@ export type EquippedCosmetics = {
   tap: string;
 };
 
-export type Droid = {
+export type Bot = {
   id: string;
   name: string;
   type: TypeId;
@@ -30,7 +30,7 @@ export type Droid = {
   boost?: string;
   mutated?: boolean;
   prismInactive?: boolean;
-  /** v1.5.2: number of Prism rerolls on this droid. Each reroll adds PRISM_REROLL_STEP (2) Prisms to the next cost. */
+  /** v1.5.2: number of Prism rerolls on this bot. Each reroll adds PRISM_REROLL_STEP (2) Prisms to the next cost. */
   prismRerolls?: number;
   /** v1.4.0 Expedition-only mutation ("relic" = +35% base income). Distinct from Shiny & Corrupted. */
   expeditionMutation?: "relic";
@@ -50,7 +50,7 @@ export type ShopOffer = {
   prismRerolls?: number;
 };
 
-export type StoredDroid = ShopOffer & { boughtAt: number };
+export type StoredBot = ShopOffer & { boughtAt: number };
 
 export type GameState = {
   version: number;
@@ -71,10 +71,10 @@ export type GameState = {
   tick: number;
   speed: 0 | 1 | 3;
   sound: boolean;
-  droids: Droid[];
-  storage: StoredDroid[];
+  bots: Bot[];
+  storage: StoredBot[];
   shop: { offers: ShopOffer[]; nextRefresh: number; iconic?: ShopOffer | null; iconicUntil?: number; dropped?: number };
-  builds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; section: "battle" | "astro" | "building"; iconic?: boolean; boost?: string; prismInactive?: boolean; prismRerolls?: number }[];
+  builds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; section: "vanguard" | "navigator" | "building"; iconic?: boolean; boost?: string; prismInactive?: boolean; prismRerolls?: number }[];
   fusionBuilds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; iconic?: boolean; boost?: string; prismInactive?: boolean; prismRerolls?: number }[];
   rebirthNeed: { name: string; variant: number }[];
   upgrades: { tap: number; money: number; shop: number; slots: number; fusionSlots: number };
@@ -97,13 +97,13 @@ export type GameState = {
   achievements?: string[];
   claimedAchievements?: string[];
   companion?: string | null;
-  /** v1.6.0: second companion slot purchased in the Shard Shop (permanent, kept across Rebirth & Super Rebirth). */
+  /** v1.6.0: second companion slot purchased in the Shard Shop (permanent, kept across Rebirth & Core Reforging). */
   companionSlot2?: boolean;
-  /** v1.6.0: droid id in the second companion slot. */
+  /** v1.6.0: bot id in the second companion slot. */
   companion2?: string | null;
   /** v1.6.0: Fusion Insurance charges owned. */
   fusionInsurance?: number;
-  /** v1.6.0: Rebirth Droid Skip bought for the current rebirth (consumed on rebirth). */
+  /** v1.6.0: Rebirth Bot Skip bought for the current rebirth (consumed on rebirth). */
   rebirthSkip?: boolean;
   /** v1.6.0: index into rebirthNeed that the skip waives, or null to auto-cover the first missing requirement. */
   rebirthSkipIndex?: number | null;
@@ -122,7 +122,7 @@ export type GameState = {
   offlineEfficiencyLevel?: number;
   lastWall: number;
   lesson: number;
-  maxDroids: number;
+  maxBots: number;
   offlineCap: number;
   notifiedRebirth: boolean;
   rebirthPing?: string;
@@ -132,9 +132,9 @@ export type GameState = {
   feedback: { text: string; amount: number; at: number; crit?: boolean }[];
   eventCooldown: number;
   gachaPity?: number;
-  /** Consecutive failed droid upgrade spins. At 10 the next spin is guaranteed. */
+  /** Consecutive failed bot upgrade spins. At 10 the next spin is guaranteed. */
   upgradePity?: number;
-  /** Failed upgrade spins per droid id (v1.0.64). Missing entries inherit the old shared upgradePity. */
+  /** Failed upgrade spins per bot id (v1.0.64). Missing entries inherit the old shared upgradePity. */
   upgradePityById?: Record<string, number>;
   /** Recent mission results shown to the player. */
   missionNotices?: MissionNotice[];
@@ -143,7 +143,7 @@ export type GameState = {
   minigames?: MiniGame[];
   /** Taps counted toward shard/chip events. */
   eventTaps?: number;
-  /** Whether rebirth-droid shop alerts are enabled. */
+  /** Whether rebirth-bot shop alerts are enabled. */
   rebirthAlerts?: boolean;
   /** Counter used when minting wire voucher ids. */
   vouchersMinted?: number;
@@ -155,7 +155,7 @@ export type GameState = {
   /** v1.0.70 Per-variant belt boost event (non-default variants 2..7 or Inactive Prism) and 30–60 min schedule timer. */
   variantBoost?: VariantBoostEvent | null;
   variantBoostCooldown?: number;
-  /** v1.0.72 Selectable themes & unlockable cosmetics (persisted across Rebirth & Super Rebirth). */
+  /** v1.0.72 Selectable themes & unlockable cosmetics (persisted across Rebirth & Core Reforging). */
   unlockedCosmetics?: string[];
   equippedCosmetics?: EquippedCosmetics;
   lastCosmeticPull?: { id: string; at: number } | null;
@@ -171,8 +171,8 @@ export type MissionNotice = {
   success: boolean;
   text: string;
   at: number;
-  /** Droid the mission was assigned to, so the banner can open its info card. Missing on older notices. */
-  droidId?: string;
+  /** Bot the mission was assigned to, so the banner can open its info card. Missing on older notices. */
+  botId?: string;
 };
 
 /** Lifetime gameplay stats. Everything past the original six fields is optional so older saves load cleanly. */
@@ -191,10 +191,10 @@ export type GameStats = {
   totalTaps?: number;
   critTaps?: number;
   playTimeSec?: number;
-  droidsBought?: number;
-  droidsBuilt?: number;
-  droidsSold?: number;
-  droidsScrapped?: number;
+  botsBought?: number;
+  botsBuilt?: number;
+  botsSold?: number;
+  botsScrapped?: number;
   pulls?: number;
   highestVariant?: number;
   missionsWon?: number;
@@ -263,9 +263,9 @@ export type WeeklyGoalsState = {
 export type WeeklyEventId = "corruption" | "expedition" | "arena";
 
 export type CorruptionEventState = {
-  /** Canonical droid names obtained in Corrupted (v11) form. Persists across weeks & rebirths. */
+  /** Canonical bot names obtained in Corrupted (v11) form. Persists across weeks & rebirths. */
   seen: string[];
-  /** Canonical droid names whose per-entry Corruption Index shard reward has been claimed. */
+  /** Canonical bot names whose per-entry Corruption Index shard reward has been claimed. */
   claimedEntries: string[];
   /** Claimed Corruption Index milestone IDs (e.g. "c_5", "c_10", "c_25", "c_50", "c_all"). */
   claimedMilestones: string[];
@@ -280,12 +280,12 @@ export type CorruptionEventState = {
 };
 
 /** Shared per-event persistent state container so Expedition (v1.4.0) and Arena (v1.5.0) slot in cleanly. */
-export type ExpeditionRouteId = "outer_rim" | "nebula_vault" | "deep_trench";
+export type ExpeditionRouteId = "drift_belt" | "nebula_vault" | "deep_trench";
 
 export type ActiveExpedition = {
   id: string;
   routeId: ExpeditionRouteId;
-  droidIds: string[];
+  botIds: string[];
   left: number;
   total: number;
   startedAt: number;
@@ -299,8 +299,8 @@ export type ExpeditionResult = {
   routeId: ExpeditionRouteId;
   shards: number;
   prisms: number;
-  mutatedDroidName?: string | null;
-  droppedDroidName?: string | null;
+  mutatedBotName?: string | null;
+  droppedBotName?: string | null;
   salvageShards?: number;
   at: number;
 };
@@ -308,8 +308,8 @@ export type ExpeditionResult = {
 export type ExpeditionEventState = {
   active: ActiveExpedition | null;
   completed: number;
-  /** Canonical names of expedition-only droids discovered. Persists across weeks & rebirths. */
-  discoveredDroids: string[];
+  /** Canonical names of expedition-only bots discovered. Persists across weeks & rebirths. */
+  discoveredBots: string[];
   /** Lifetime Relic mutations awarded. */
   mutationsEarned: number;
   lastResult?: ExpeditionResult | null;
