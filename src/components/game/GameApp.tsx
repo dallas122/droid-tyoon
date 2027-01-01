@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { TYPES, VARIANT_LABELS, findByName, findRecipe, nextRarity, ALL_BOTS, ICONIC_BOTS, FUSION_ONLY, FUSION_RECIPES, GACHA_BOTS, CORRUPTION_BOTS, CORRUPTION_INDEX_BOTS, EXPEDITION_BOTS, variantIncome, rarityIncome, rarityBuildTime } from "@/game/catalog";
+import { BOT_ROLE_SECTIONS, TYPES, VARIANT_LABELS, findByName, findRecipe, nextRarity, ALL_BOTS, ICONIC_BOTS, FUSION_ONLY, FUSION_RECIPES, GACHA_BOTS, CORRUPTION_BOTS, CORRUPTION_INDEX_BOTS, EXPEDITION_BOTS, variantIncome, rarityIncome, rarityBuildTime } from "@/game/catalog";
 import {
   buyOffer, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel,
   claimDaily, clearOfflineNotice, completeTutorial, fuseBots, reforge, reforgeRequirements,
@@ -2318,7 +2318,7 @@ function WorkScene({ role, pct, name }: { role: string; pct: number; name?: stri
           </g>
         )}
 
-        {role !== "battle" && role !== "navigator" && (
+        {role !== "vanguard" && role !== "navigator" && (
           <g>
             <g stroke="#33406a" strokeWidth="0.6" opacity="0.6">
               <path d="M0 60 H320" />
@@ -2824,11 +2824,7 @@ const Bots = React.memo(function Bots({ game, openBotReq }: { game: GameState; a
             if (botSort === "variant") return b.variant - a.variant || (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0);
             return a.name.localeCompare(b.name);
           });
-        const sections = [
-          { title: "Vanguard", type: "battle" as TypeId },
-          { title: "Navigator", type: "navigator" as TypeId },
-          { title: "Builder", type: "building" as TypeId },
-        ].filter((sec) => roleFilter === "all" || sec.type === roleFilter);
+        const sections = BOT_ROLE_SECTIONS.filter((sec) => roleFilter === "all" || sec.type === roleFilter);
         return (
           <>
             <div className="flex flex-col gap-1.5 rounded-sm bg-raised/60 p-2">

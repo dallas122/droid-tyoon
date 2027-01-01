@@ -225,6 +225,7 @@ export function migrateLegacySaveData(raw: Record<string, unknown>): void {
   if (raw.shop && typeof raw.shop === "object") {
     const shop = raw.shop as Record<string, unknown>;
     migrateBotList(shop.offers);
+    if (shop.iconic && typeof shop.iconic === "object") migrateBotList([shop.iconic]);
   }
 
   // 3. Rebirth requirements

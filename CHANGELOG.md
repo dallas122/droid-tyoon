@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.3 — 2027-01-01
+
+- **Bots Tab:** The Vanguard section still filtered for the pre-rebrand role, hiding migrated Vanguard bots. It now uses the Vanguard role. Existing saves retain all bots and require no reimport.
+- **Missions:** Restored the role-specific jobs for Vanguard and Navigator bots and stopped rendering the Builder mission background during Vanguard missions.
+- **Migration:** Also migrate legacy Iconic shop offers.
+- **Tests:** Added regression coverage for the player's legacy save and a save exported by v1.6.0 across all three roles.
+
 ## 1.7.1 — 2026-12-31
 
 - **Save Import:** Prefixed save codes now ignore quotes, whitespace, invisible characters, and other non-base64 characters introduced by copying and pasting. Lowercase prefixes, URL-safe base64, and missing padding are accepted in Settings and Save Recovery.

@@ -3691,8 +3691,8 @@ export function assignJob(prev: GameState, botId: string): GameState {
   if (!d || d.duty !== "floor" || s.jobs.length >= 2) return prev;
   d.duty = "job";
   const roles: Record<string, { title: string; base: number; shard: number }> = {
-    battle: { title: "Patrol", base: 35, shard: 0.15 },
-    astro: { title: "Navigate", base: 30, shard: 0.25 },
+    vanguard: { title: "Patrol", base: 35, shard: 0.15 },
+    navigator: { title: "Navigate", base: 30, shard: 0.25 },
     building: { title: "Construct", base: 28, shard: 0.12 },
   };
   const role = roles[d.type] ?? { title: "Contract", base: 30, shard: 0.15 };

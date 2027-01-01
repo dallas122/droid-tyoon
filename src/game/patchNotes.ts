@@ -4,9 +4,17 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.7.1";
+export const CURRENT_VERSION = "1.7.3";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.7.3",
+    date: "2027-01-01",
+    highlights: [
+      "Vanguard Bots Visible Again: The Bots tab now shows all Vanguard bots, including those imported from older saves. Bots that were hidden were never removed from your save.",
+      "Role-Specific Jobs: Vanguard and Navigator bots once again get their own job types and rewards, and Vanguard missions no longer show the Builder mission background.",
+    ],
+  },
   {
     version: "1.7.1",
     date: "2026-12-31",

@@ -18,6 +18,12 @@ export type BotDef = {
   overdrive?: string;
 };
 
+export const BOT_ROLE_SECTIONS: { title: string; type: TypeId }[] = [
+  { title: "Vanguard", type: "vanguard" },
+  { title: "Navigator", type: "navigator" },
+  { title: "Builder", type: "building" },
+];
+
 export const TYPES: Record<TypeId, { name: string }> = {
   vanguard: { name: "Vanguard" },
   navigator: { name: "Navigator" },
