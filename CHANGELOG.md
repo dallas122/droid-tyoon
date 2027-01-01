@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.4 — 2027-01-01
+
+- **Shard Shop:** `buyCritLevel` and `buyCritMultLevel` now refuse purchases the player cannot afford, so shards can no longer go negative.
+- **Legacy Web Saves:** Fixed the recursive `idbLoadLegacy()` and made `idbLoad()` fall back to the old `droid-tycoon` IndexedDB, so web/PWA saves stored only there migrate on boot.
+- **Save Loading:** `hydrateSave` clamps negative credits, shards, chips, Prisms, rebirth, and archive to 0.
+- **Auto-tap:** Auto-tap now keeps Prisms (including the all-3 daily quest bonus), total Prisms earned, lifetime credits, period income, and achievements in sync.
+- **Rebirth:** A station slot bought with shards is kept on Rebirths 1–2. Rebirth and Core Reforging keep `gachaPity`. Core Reforging mixes the previous rng and archive count so each one rolls new rebirth requirements and shop offers.
+- **Offline Progress:** Offline credits count toward lifetime credits, period income, and achievements. The 2x build event and Tap Overdrive only speed up builds for their remaining time and tick down while away. Queued builds start and use the offline time left.
+- **Expeditions:** Bots away on an expedition cannot be recalled, awakened from an Inactive Prism, or given the Mutation upgrade.
+- **Desktop App:** The close handler saves and destroys the window only once, and the save-pull interval is cleared on reload and close.
+- **Polish:** Storage row names and timers are readable at 360px wide, the Rebirth shop toast starts below the weekly event banner instead of covering its Track button, and all lint warnings are resolved.
+- **Tests:** Added regression tests for each fix, including the player's legacy DT1 save.
+
 ## 1.7.3 — 2027-01-01
 
 - **Bots Tab:** The Vanguard section still filtered for the pre-rebrand role, hiding migrated Vanguard bots. It now uses the Vanguard role. Existing saves retain all bots and require no reimport.

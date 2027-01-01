@@ -32,6 +32,14 @@ function createWindow() {
   win.webContents.on("preload-error", (_event, preloadPath, error) => {
     console.error("[save] PRELOAD FAILED", preloadPath, error);
   });
+  // v1.7.4: keep one save-pull interval per window; a reload used to add another one.
+  let pullTimer = null;
+  const stopPull = () => {
+    if (pullTimer !== null) {
+      clearInterval(pullTimer);
+      pullTimer = null;
+    }
+  };
   win.webContents.on("did-finish-load", () => {
     const raw = readSave();
     const payload = JSON.stringify(raw || "");
@@ -54,7 +62,8 @@ function createWindow() {
         .catch((err) => console.error("[save] pull failed", err));
     };
     setTimeout(pull, 1500);
-    setInterval(pull, 2000);
+    stopPull();
+    pullTimer = setInterval(pull, 2000);
   });
   win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
 
@@ -79,9 +88,20 @@ function createWindow() {
     if (win.__saving) return;
     event.preventDefault();
     win.__saving = true;
+    // v1.7.4: the flush result and the 800 ms fallback can both call finish; run it once
+    // and never touch a window that is already gone.
+    let done = false;
+    let timer = null;
     const finish = () => {
+      if (done) return;
+      done = true;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      stopPull();
       writeSave(latestSave);
-      win.destroy();
+      if (win && !win.isDestroyed()) win.destroy();
     };
     win.webContents
       .executeJavaScript("window.__flushBotSave && window.__flushBotSave()")
@@ -90,10 +110,11 @@ function createWindow() {
         finish();
       })
       .catch(finish);
-    setTimeout(finish, 800);
+    timer = setTimeout(finish, 800);
   });
 
   win.on("closed", () => {
+    stopPull();
     win = null;
   });
 }

@@ -310,7 +310,7 @@ export function GameApp() {
     if (open && wasDone.current) setWalk(0);
     if (open && walk === null) setWalk(0);
     wasDone.current = !open;
-  }, [game?.tutorialDone]);
+  }, [game?.tutorialDone, walk]);
 
   // Rebirth banner. See src/game/rebirthBanner.ts: each ping is handled once, a
   // rewrite never restarts or extends the hide timer, and the banner hides
@@ -780,7 +780,7 @@ export function GameApp() {
         @keyframes buildGrow { 0% { height: 10px; } 100% { height: 40px; } }
         @keyframes spinWheel { from { transform: rotate(0deg); } to { transform: rotate(1080deg); } }
       `}</style>
-      <div className="notice-stack pointer-events-none fixed left-3 right-14 z-[55] flex flex-col gap-1.5" style={{ top: "calc(5.15rem + env(safe-area-inset-top))" }}>
+      <div className="notice-stack pointer-events-none fixed left-3 right-14 z-[55] flex flex-col gap-1.5" style={{ top: "calc(8.4rem + env(safe-area-inset-top))" }}>
       {game.event && (
         <div className="pointer-events-auto rounded-md border border-steel/40 bg-steel px-4 py-2 text-center text-sm text-ink shadow-lg">
           {eventBonusText(game.event)} · {formatTime(game.event.left)} left
@@ -2164,10 +2164,14 @@ function PlayTutorial({ step, game, onStep, onTab, onWork, onDone }: { step: num
   ];
   const current = steps[Math.min(step, steps.length - 1)];
   const last = step >= steps.length - 1;
-  useEffect(() => { current.go(); }, [step]);
+  // Latest callbacks live in a ref so these effects only re-run when the step changes.
+  const latest = useRef({ go: current.go, done: current.done, last, onStep, onDone, count: steps.length });
+  latest.current = { go: current.go, done: current.done, last, onStep, onDone, count: steps.length };
+  useEffect(() => { latest.current.go(); }, [step]);
   useEffect(() => {
-    if (current.done && step < steps.length - 1) onStep(step + 1);
-    if (current.done && last) onDone();
+    const l = latest.current;
+    if (l.done && step < l.count - 1) l.onStep(step + 1);
+    if (l.done && l.last) l.onDone();
   }, [step, current.done]);
   return (
     <div className="fixed inset-x-0 z-40 px-3 pointer-events-none" style={{ bottom: "calc(11.2rem + env(safe-area-inset-bottom))" }}>
@@ -2202,8 +2206,11 @@ function Tutorial({ step, onNext, onBack, onTab, onDone }: { step: number; onNex
   ];
   const current = steps[Math.min(step, steps.length - 1)];
   const last = step >= steps.length - 1;
+  const tabNav = useRef({ tab: current.tab, onTab });
+  tabNav.current = { tab: current.tab, onTab };
   useEffect(() => {
-    if (current.tab) onTab(current.tab);
+    const t = tabNav.current;
+    if (t.tab) t.onTab(t.tab);
   }, [step]);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-4" style={{ paddingBottom: "calc(6.5rem + env(safe-area-inset-bottom))" }}>
@@ -2671,7 +2678,7 @@ function Build({ game }: { game: GameState }) {
             const speed = (1 + (game.rebirth ?? 0) * 0.25) * buildTickSpeed(game);
             const eta = Math.floor(raw / speed);
             return (
-            <div key={item.id} className={`bot-card relative mb-1 flex items-center gap-2 rounded-sm bg-raised px-2 py-2 text-sm ${item.prismInactive ? "prism-inactive border border-slate-300/70 " : isCorruptedVariant(item.variant) ? "corrupted-card border border-rose-500/80 " : ""}${isRebirthNeeded(game, item.name, item.variant) ? "ring-2 ring-brass" : ""}`}>
+            <div key={item.id} className={`storage-row bot-card relative mb-1 flex items-center gap-2 rounded-sm bg-raised px-2 py-2 text-sm ${item.prismInactive ? "prism-inactive border border-slate-300/70 " : isCorruptedVariant(item.variant) ? "corrupted-card border border-rose-500/80 " : ""}${isRebirthNeeded(game, item.name, item.variant) ? "ring-2 ring-brass" : ""}`}>
               <img src={botPhoto(item.name, item.type, item.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover bg-ink" />
               <span className="min-w-0 flex-1 truncate">{item.name ?? item.type}{item.prismInactive && <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-ink">◇ Inactive Prism</span>}{!item.prismInactive && isCorruptedVariant(item.variant) && <span className="ml-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold text-ink">◈ Corrupted</span>}{isRebirthNeeded(game, item.name, item.variant) && <span className="ml-1 rounded-full bg-brass px-1.5 py-0.5 text-[9px] font-bold text-ink">Rebirth</span>}<br /><span className="text-xs text-mute">{item.prismInactive ? <span className="text-slate-200">Inactive Prism</span> : <VariantTag v={item.variant} />} · {formatTime(eta)}</span></span>
               <button className="shrink-0 rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink disabled:opacity-40" disabled={game.bots.filter((d) => d.type === item.type).length >= 20} onClick={() => { playSfx("build"); commit(startBuild(getGame(), item.id, 0)); }}>Build</button>
@@ -2716,7 +2723,7 @@ const Bots = React.memo(function Bots({ game, openBotReq }: { game: GameState; a
     if (!openBotReq) return;
     const target = game.bots.find((d) => d.id === openBotReq.id);
     if (target) setPicked(target);
-  }, [openBotReq]);
+  }, [openBotReq, game.bots]);
   const selected = picked ? game.bots.find((d) => d.id === picked.id) ?? null : null;
   const companion = game.bots.find((d) => d.id === game.companion);
   const missionPreview = (d: Bot) => {

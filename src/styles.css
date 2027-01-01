@@ -1112,3 +1112,24 @@ button:not(:disabled) {
   --bg-glow-2: #4a1212;
   --bg-grad-end: #1c0f07;
 }
+
+/* v1.7.4: at narrow phone widths the Storage row name and timer were squeezed to a few
+   letters beside Build / Queue / Scrap. Tighten the buttons and let the text wrap. */
+@media (max-width: 380px) {
+  .storage-row {
+    gap: 6px;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .storage-row > button {
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 13px;
+  }
+  .storage-row > span.min-w-0 {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

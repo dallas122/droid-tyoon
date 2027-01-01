@@ -33,7 +33,7 @@ function formatRecoveryTime(ts: number): string {
   }
 }
 
-function RecoveryScreen({
+export function RecoveryScreen({
   recovery,
   onResolved,
 }: {
@@ -342,7 +342,7 @@ function RecoveryScreen({
   );
 }
 
-function Gate() {
+export function Gate() {
   const [saveLine, setSaveLine] = useState("Checking save...");
   const [updateLine, setUpdateLine] = useState("Waiting for save...");
   const [ready, setReady] = useState(false);
@@ -479,3 +479,4 @@ function Gate() {
 }
 
 createRoot(document.getElementById("root")!).render(<Gate />);
+

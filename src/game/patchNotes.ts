@@ -4,9 +4,23 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.7.3";
+export const CURRENT_VERSION = "1.7.4";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.7.4",
+    date: "2027-01-01",
+    highlights: [
+      "Shard Shop: crit chance and crit multiplier upgrades can no longer be bought without enough shards, so shards never go negative.",
+      "Saves: web saves that only existed in the old pre-rebrand browser storage now migrate on boot, and negative currencies in a loaded save are reset to 0.",
+      "Auto-tap: finishing the last daily quest with auto-tap now pays the all-3 quest bonus Prism and keeps lifetime credits, Prism totals, and achievements in sync.",
+      "Rebirth keeps a station slot you bought with shards. Rebirth and Core Reforging keep capsule pity, and each Core Reforging rolls new rebirth requirements and shop offers.",
+      "Offline: earned credits count toward lifetime credits and achievements, short boosts like the 2x build event and Tap Overdrive only apply while they last and tick down, and queued builds use the time left.",
+      "Expeditions: bots away on an expedition can no longer be recalled, awakened, or given the Mutation upgrade.",
+      "Desktop app: closing the window saves once without errors, and reloading no longer stacks save timers.",
+      "Polish: Storage names are readable at 360px wide, the Rebirth shop toast no longer covers the weekly event Track button, and lint warnings are cleaned up.",
+    ],
+  },
   {
     version: "1.7.3",
     date: "2027-01-01",

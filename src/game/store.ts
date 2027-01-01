@@ -114,9 +114,13 @@ export function hydrateSave(parsed: unknown): GameState | null {
     migrateLegacySaveData(loaded as unknown as Record<string, unknown>);
     loaded.version = 5;
     if (typeof loaded.credits !== "number" || !Number.isFinite(loaded.credits)) loaded.credits = 0;
+    else if (loaded.credits < 0) loaded.credits = 0;
     if (typeof loaded.shards !== "number" || !Number.isFinite(loaded.shards)) loaded.shards = 0;
+    else if (loaded.shards < 0) loaded.shards = 0;
     if (typeof loaded.rebirth !== "number" || !Number.isFinite(loaded.rebirth)) loaded.rebirth = 0;
+    else if (loaded.rebirth < 0) loaded.rebirth = 0;
     if (typeof loaded.archive !== "number" || !Number.isFinite(loaded.archive)) loaded.archive = 0;
+    else if (loaded.archive < 0) loaded.archive = 0;
     if (typeof loaded.maxBots !== "number" || !Number.isFinite(loaded.maxBots)) loaded.maxBots = 10;
     if (typeof loaded.offlineCap !== "number" || !Number.isFinite(loaded.offlineCap) || loaded.offlineCap <= 0) {
       loaded.offlineCap = 21600;
@@ -161,7 +165,9 @@ export function hydrateSave(parsed: unknown): GameState | null {
     if (loaded.notifiedRebirth === undefined) loaded.notifiedRebirth = false;
     if (loaded.notifiedIconic === undefined) loaded.notifiedIconic = false;
     if (typeof loaded.chips !== "number" || !Number.isFinite(loaded.chips)) loaded.chips = 0;
+    else if (loaded.chips < 0) loaded.chips = 0;
     if (typeof loaded.prisms !== "number" || !Number.isFinite(loaded.prisms)) loaded.prisms = 0;
+    else if (loaded.prisms < 0) loaded.prisms = 0;
     if (loaded.multiTap === undefined) loaded.multiTap = false;
     if (loaded.autoTapUntil === undefined) loaded.autoTapUntil = 0;
     if (loaded.autoTapReady === undefined) loaded.autoTapReady = 0;
@@ -332,7 +338,8 @@ async function idbLoadLegacy(): Promise<string | null> {
       get.onerror = () => resolve(null);
     });
     if (primary) return primary;
-    return await idbLoadLegacy();
+    // v1.7.4: an empty legacy DB used to recurse into itself forever.
+    return null;
   } catch {
     return null;
   }
@@ -369,17 +376,22 @@ async function idbReadLegacyBackups(): Promise<BackupEntry[]> {
 }
 
 async function idbLoad(): Promise<string | null> {
+  let primary: string | null = null;
   try {
     const db = await openDb();
-    return await new Promise((resolve) => {
+    primary = await new Promise((resolve) => {
       const tx = db.transaction("save", "readonly");
       const get = tx.objectStore("save").get("game");
       get.onsuccess = () => resolve((get.result as string) || null);
       get.onerror = () => resolve(null);
     });
   } catch {
-    return null;
+    primary = null;
   }
+  // v1.7.4: web/PWA players whose pre-rebrand save lives only in the old
+  // "droid-tycoon" IndexedDB still get it migrated on boot.
+  if (primary) return primary;
+  return await idbLoadLegacy();
 }
 
 function idbSave(data: string) {

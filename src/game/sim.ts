@@ -1984,7 +1984,7 @@ export const PRISM_ROLL_ODDS = [
 
 export function rollPrismVariant(prev: GameState, botId: string): { state: GameState; rolled: Variant | null } {
   const existing = prev.bots.find((x) => x.id === botId);
-  if (!existing || !existing.prismInactive || existing.iconic || (prev.prisms ?? 0) < PRISM_ROLL_COST) {
+  if (!existing || !existing.prismInactive || existing.iconic || (prev.prisms ?? 0) < PRISM_ROLL_COST || isBotOnExpedition(prev, botId)) {
     return { state: prev, rolled: null };
   }
   const s = structuredClone(prev);
@@ -4198,7 +4198,8 @@ export function reforge(prev: GameState): GameState {
   rollRebirthNeed(s);
   s.maxBots = (prev.maxBots ?? 10) + 2;
   s.shards = prev.shards + 3;
-  s.upgrades = { ...prev.upgrades, slots: s.rebirth >= 3 ? 3 : s.rebirth >= 1 ? 2 : 1 };
+  // v1.7.4: never take away a station slot the player already bought with shards.
+  s.upgrades = { ...prev.upgrades, slots: Math.max(prev.upgrades?.slots ?? 1, s.rebirth >= 3 ? 3 : s.rebirth >= 1 ? 2 : 1) };
   s.seen = prev.seen ?? {};
   s.tapLevel = 0;
   s.critLevel = prev.critLevel ?? 0;
@@ -4258,6 +4259,7 @@ export function reforge(prev: GameState): GameState {
   s.fusionInsurance = fusionInsuranceCount(prev);
   s.upgradePity = Math.max(0, Math.floor(prev.upgradePity ?? 0));
   if (prev.upgradePityById) s.upgradePityById = { ...prev.upgradePityById };
+  s.gachaPity = Math.max(0, Math.floor(prev.gachaPity ?? 0));
   restoreAchievements(s);
   // Keep the id counter so bots built after rebirth never reuse a kept bot's id.
   s.serial = Number.isFinite(prev.serial) ? prev.serial : 1;
@@ -4333,9 +4335,21 @@ export function coreReforging(prev: GameState): GameState {
   s.equippedCosmetics = normalizeEquippedCosmetics(prev.equippedCosmetics, s.unlockedCosmetics);
   s.lastCosmeticPull = null;
   s.upgradePity = Math.max(0, Math.floor(prev.upgradePity ?? 0));
+  if (prev.upgradePityById) s.upgradePityById = { ...prev.upgradePityById };
+  s.gachaPity = Math.max(0, Math.floor(prev.gachaPity ?? 0));
   restoreAchievements(s);
+  // v1.7.4: mix the previous rng and the archive count so each Core Reforging rolls
+  // its own rebirth requirements and shop instead of repeating the seed's opening.
+  coreReforgingSeq = (coreReforgingSeq + 1) >>> 0;
+  s.rng = (((prev.rng || prev.seed) ^ (s.archive * 9973) ^ (Date.now() & 0xffffffff) ^ Math.imul(coreReforgingSeq, 2654435761)) >>> 0) || 1;
+  s.shop.offers = [];
+  rollRebirthNeed(s);
+  fillShop(s);
   return s;
 }
+
+/** Counts Core Reforgings this session so two in the same millisecond still differ. */
+let coreReforgingSeq = 0;
 
 function maybeStartEvent(s: GameState, dt: number) {
   if (s.event) return;
@@ -4450,8 +4464,11 @@ export function step(prev: GameState, dt: number): GameState {
       s.feedback = tapped.feedback;
       // Auto-tap progress on the tap daily quest (and its reward) used to be thrown away.
       if (tapped.quests) s.quests = tapped.quests;
+      // v1.7.4: auto-tap also pays the all-3 daily bonus (+1 Prism) and tracks credit/Prism stats.
+      if (typeof tapped.prisms === "number") s.prisms = tapped.prisms;
+      if (tapped.achievements) s.achievements = tapped.achievements;
       if (tapped.stats && s.stats) {
-        for (const k of ["totalTaps", "critTaps", "totalShardsEarned", "totalChipsEarned"] as const) {
+        for (const k of ["totalTaps", "critTaps", "totalShardsEarned", "totalChipsEarned", "totalPrismsEarned", "lifetimeCredits", "periodIncome"] as const) {
           s.stats[k] = Math.max(s.stats[k] ?? 0, tapped.stats[k] ?? 0);
         }
       }
@@ -4546,6 +4563,45 @@ function advanceMissions(s: GameState, seconds: number, weeklyMissionSpeedMult?:
   drainMissionQueue(s);
 }
 
+/**
+ * v1.7.4 offline build helpers. Station speed without the temporary 2x build event and
+ * Tap Overdrive, which applyOffline applies only for as long as they still have left.
+ */
+function offlineStationBuildSpeed(s: GameState, weeklyBuildMult: number) {
+  let speed = companionBotsOf(s).reduce((m, companion) => (companion.type === "building" ? m * companionBonus(companion) : m), 1);
+  speed *= floorSynergies(s).buildSpeedMult;
+  speed *= indexCollectionBonus(s).buildSpeedMult;
+  speed *= kivoBuildSpeedMult(s);
+  speed *= weeklyBuildMult;
+  return Number.isFinite(speed) && speed > 0 ? speed : 1;
+}
+
+function offlineBuildEventActive(s: GameState) {
+  return !!s.event && s.event.kind === "build" && Number.isFinite(s.event.multiplier) && s.event.multiplier > 0 && s.event.left > 0;
+}
+
+function offlineTempBuildMult(s: GameState) {
+  return (offlineBuildEventActive(s) ? s.event!.multiplier : 1) * overdriveMult(s);
+}
+
+/** Wall seconds until the next temporary build boost ends (Infinity if none is active). */
+function offlineTempBoostLeft(s: GameState) {
+  let left = Infinity;
+  if (s.event && s.event.left > 0) left = Math.min(left, s.event.left);
+  if ((s.overdriveLeft ?? 0) > 0) left = Math.min(left, s.overdriveLeft!);
+  return left;
+}
+
+/** Count offline wall time against the random event timer and Tap Overdrive. */
+function tickOfflineTempBoosts(s: GameState, seconds: number) {
+  if (!(seconds > 0)) return;
+  if (s.event) {
+    s.event.left -= seconds;
+    if (s.event.left <= 0) s.event = null;
+  }
+  if ((s.overdriveLeft ?? 0) > 0) tickOverdrive(s, seconds);
+}
+
 export function applyOffline(prev: GameState, seconds: number, nowMs = Date.now()): GameState {
   const s = structuredClone(prev);
   const awaySec = Math.max(0, seconds);
@@ -4581,6 +4637,8 @@ export function applyOffline(prev: GameState, seconds: number, nowMs = Date.now(
 
   if (capped > 8) {
     s.credits += earned;
+    // v1.7.4: offline credits count toward lifetime credits, period income and achievements.
+    trackCredits(s, earned);
     s.offlineEarned = Math.floor(earned);
   } else {
     s.offlineEarned = 0;
@@ -4593,32 +4651,55 @@ export function applyOffline(prev: GameState, seconds: number, nowMs = Date.now(
   let built = 0;
   const syn = floorSynergies(s);
   const idxBonus = indexCollectionBonus(s);
+  // v1.7.4: the temporary 2x build event is applied per slice below, only while it lasts.
   const baseFusionBuildSpeed =
-    (s.event?.kind === "build" && s.event.multiplier > 1 ? s.event.multiplier : 1) *
     syn.buildSpeedMult *
     idxBonus.buildSpeedMult *
     doFusionSpeedMult(s);
 
   const runSegments = segments.length > 0 ? segments : [{ weekIndex: getEventWeekIndex(nowMs), seconds: capped, event: currentEv }];
   for (const seg of runSegments) {
-    const buildSpeed = buildTickSpeed(s, nowMs, seg.event.modifiers.buildSpeedMult);
-    for (const b of s.builds) {
-      b.left = Math.max(0, b.left - seg.seconds * buildSpeed);
-      if (b.left <= 0) {
-        addBot(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, seg.event.modifiers.corruptedBuildChance, b.prismRerolls);
-        built++;
+    // v1.7.4: advance builds in slices so short-lived boosts (2x build event, Tap Overdrive)
+    // only speed up the seconds they are actually active, and so queued builds start and
+    // use whatever offline time is left after the builds ahead of them finish.
+    let budget = Math.max(0, seg.seconds);
+    for (let guard = 0; guard < 5000; guard++) {
+      repairQueues(s);
+      drainBuildQueue(s);
+      const tempMult = offlineTempBuildMult(s);
+      const stationBase = offlineStationBuildSpeed(s, seg.event.modifiers.buildSpeedMult);
+      const buildSpeed = stationBase * tempMult;
+      const fusionSpeed = baseFusionBuildSpeed * seg.event.modifiers.buildSpeedMult * tempMult;
+      let slice = Math.min(budget, offlineTempBoostLeft(s));
+      if (buildSpeed > 0) for (const b of s.builds) if (b.left > 0) slice = Math.min(slice, b.left / buildSpeed);
+      if (fusionSpeed > 0) for (const b of s.fusionBuilds) if (b.left > 0) slice = Math.min(slice, b.left / fusionSpeed);
+      if (!(slice > 0)) slice = budget;
+      slice = Math.min(slice, budget);
+      for (const b of s.builds) {
+        b.left = Math.max(0, b.left - slice * buildSpeed);
+        if (b.left <= 1e-9) {
+          b.left = 0;
+          addBot(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, seg.event.modifiers.corruptedBuildChance, b.prismRerolls);
+          built++;
+        }
       }
-    }
-    s.builds = s.builds.filter((b) => b.left > 0);
-    const fusionBuildSpeed = baseFusionBuildSpeed * seg.event.modifiers.buildSpeedMult;
-    for (const b of s.fusionBuilds) {
-      b.left = Math.max(0, b.left - seg.seconds * fusionBuildSpeed);
-      if (b.left <= 0) {
-        addBot(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, seg.event.modifiers.corruptedBuildChance, b.prismRerolls);
-        built++;
+      s.builds = s.builds.filter((b) => b.left > 0);
+      for (const b of s.fusionBuilds) {
+        b.left = Math.max(0, b.left - slice * fusionSpeed);
+        if (b.left <= 1e-9) {
+          b.left = 0;
+          addBot(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, seg.event.modifiers.corruptedBuildChance, b.prismRerolls);
+          built++;
+        }
       }
+      s.fusionBuilds = s.fusionBuilds.filter((b) => b.left > 0);
+      tickOfflineTempBoosts(s, slice);
+      budget -= slice;
+      if (budget <= 1e-9) break;
     }
-    s.fusionBuilds = s.fusionBuilds.filter((b) => b.left > 0);
+    if (budget > 1e-9) tickOfflineTempBoosts(s, budget);
+    repairQueues(s);
+    drainBuildQueue(s);
     for (const j of s.jobs ?? []) {
       j.left = Math.max(0, (j.left ?? 0) - seg.seconds * syn.missionSpeedMult * seg.event.modifiers.missionSpeedMult);
       if (j.left <= 0) resolveJob(s, j);
@@ -4800,6 +4881,8 @@ export function buyCritLevel(prev: GameState): GameState {
   const level = s.critLevel ?? 0;
   const cost = Math.floor(25 * Math.pow(1.45, level));
   if (level >= 20) return prev;
+  // v1.7.4: never let a purchase (or a double-tap) drive shards negative.
+  if (!((s.shards ?? 0) >= cost)) return prev;
   s.shards -= cost;
   s.critLevel = level + 1;
   return s;
@@ -4810,6 +4893,8 @@ export function buyCritMultLevel(prev: GameState): GameState {
   const level = s.critMultLevel ?? 0;
   const cost = Math.floor(45 * Math.pow(1.65, level));
   if (level >= 10) return prev;
+  // v1.7.4: never let a purchase (or a double-tap) drive shards negative.
+  if (!((s.shards ?? 0) >= cost)) return prev;
   s.shards -= cost;
   s.critMultLevel = level + 1;
   return s;
@@ -4826,6 +4911,8 @@ export function recallBot(prev: GameState, id: string): GameState {
   const s = structuredClone(prev);
   const d = s.bots.find((x) => x.id === id);
   if (!d) return prev;
+  // v1.7.4: bots away on an expedition stay locked until the run is claimed.
+  if (isBotOnExpedition(prev, id)) return prev;
   d.duty = "floor";
   d.jobId = null;
   s.minigames = (s.minigames ?? []).filter((m) => !m.assigned.includes(id));
@@ -5102,6 +5189,7 @@ export function mutationUpgradeBlocker(s: GameState, botId: string): string | nu
   if (d.mutated) return "Already Shiny";
   if (d.iconic || d.rarity === "iconic") return "Iconic bots can't be mutated";
   if (d.prismInactive) return "Awaken this Inactive Prism first";
+  if (isBotOnExpedition(s, botId)) return "Away on an expedition";
   return null;
 }
 

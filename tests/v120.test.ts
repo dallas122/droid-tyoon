@@ -30,8 +30,6 @@ import {
   WEEK_MS,
   WEEKLY_EVENTS,
   WEEKLY_EVENT_TIERS,
-  getWeekIndex,
-  getWeekBounds,
   getEventWindowBounds,
   getEventWeekIndex,
   getWeeklyEventForWeek,
