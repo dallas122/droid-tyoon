@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.0 — 2027-01-02
+
+- **Codebase Cleanup (No Gameplay or Visual Changes):**
+  - Split `src/components/game/GameApp.tsx` (5,431 lines) into a thin shell (~725 lines) with dedicated files under `tabs/`, `modals/`, `events/`, `CompanionBadge.tsx`, and shared `components/ui/` helpers.
+  - Split `src/game/sim.ts` (5,405 lines) into 17 domain modules under `src/game/sim/` behind a `sim.ts` barrel re-export.
+  - Split `src/game/store.ts` (1,101 lines) into 7 modules under `src/game/store/` behind a `store.ts` barrel re-export, and split `src/game/story.ts` data into `src/game/storyData.ts`.
+  - Removed unused/stale files (`src/game/p2p.ts`, `src/game/index.ts`, `REDESIGN-NOTES.md`, `UPDATE-NOTES.md`, `.idea/`, and duplicate `.github/workflows/ipa.yml`) and added `.idea/` to `.gitignore`.
+  - Consolidated the 16 per-version test files into 12 system-organized test files (`save`, `migration`, `economy`, `progression`, `corruption`, `expedition`, `arena`, `events`, `story`, `handforge`, `incidents`, `regressions`) while keeping all 137 tests.
+  - Added a Project layout section to `README.md`.
+
 ## 1.8.0 — 2027-01-01
 
 - **The Tavren Chronicle (Chapters 0–11):** Added all 12 progress-unlocked story chapters spanning three acts (warm and hopeful opening with Foreman Hesta Vann and Pip-3, darkening mid-story around Director Cassia Veyl and the Hollow, and an earned finale in Chapter 11 that unlocks the `Chronicle` theme). Added Index → Chronicle sub-tab, 6 Chronicle fragments, and 3 optional side scenes.

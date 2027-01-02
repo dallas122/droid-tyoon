@@ -58,3 +58,18 @@ re-run Sideloadly with the same .ipa to refresh it. Back up your game first (yar
     npx cap add ios
     npm run ios:sync
     npm run ios:open       # opens Xcode; pick your iPhone and press Run
+
+## Project layout
+- `src/game/` — pure TypeScript game simulation and persistence:
+  - `sim.ts` (barrel) and `sim/` — modular simulation (`economy`, `shop`, `builds`, `fusion`, `missions`, `prestige`, `progression`, `offline`, `cosmetics`, `variants`, `corruption`, `events`, `expedition`, `arenaEvents`, `bots`, `engine`, `helpers`)
+  - `store.ts` (barrel) and `store/` — save hydration, `TF1:` save codes, IndexedDB, native Capacitor storage, rolling backups, and runtime loop
+  - `story.ts` & `storyData.ts`, `handForge.ts`, `incidents.ts`, `arena.ts`, `weeklyEvents.ts`, `catalog.ts`, `cosmetics.ts`, `legacyMigration.ts`, `types.ts`, `patchNotes.ts`, `updates.ts`
+- `src/components/` — React UI:
+  - `game/GameApp.tsx` — thin top-level shell
+  - `game/tabs/` — main tabs (`Work`, `Bots`, `Shop`, `Shards`, `Index`)
+  - `game/modals/` — `Settings`, `SaveModals`, `CosmeticsModal`, `InfoModals`
+  - `game/events/` — `WeeklyEventPanels`, `CorruptionPanels`, `ExpeditionPanel`, `ArenaPanel`
+  - `game/StoryUI.tsx`, `HandForgeSheet.tsx`, `IncidentUI.tsx`, `CompanionBadge.tsx`
+  - `ui/` — shared UI primitives (`button`, `GamePrimitives`, `WorkScene`) and `formatters`
+- `tests/` — Node test suite organized by system (`save`, `migration`, `economy`, `progression`, `corruption`, `expedition`, `arena`, `events`, `story`, `handforge`, `incidents`, `regressions`) plus legacy save fixtures in `tests/fixtures/`.
+- `electron/`, `android/`, `ios/` — desktop and mobile native shells.

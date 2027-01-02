@@ -4,9 +4,16 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.8.0";
+export const CURRENT_VERSION = "1.9.0";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.9.0",
+    date: "2027-01-02",
+    highlights: [
+      "Internal Code Cleanup: Reorganized the game simulation, save layer, UI components, and test suite into smaller focused modules. Zero gameplay, balance, or visual changes.",
+    ],
+  },
   {
     version: "1.8.0",
     date: "2027-01-01",

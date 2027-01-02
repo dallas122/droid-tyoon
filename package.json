@@ -1,7 +1,7 @@
 {
   "name": "tavren-forge",
   "productName": "Tavren Forge",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Tavren Forge, an offline game for desktop and phone.",
   "private": true,
   "type": "module",
