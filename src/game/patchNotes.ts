@@ -4,9 +4,20 @@ export type PatchNote = {
   highlights: string[];
 };
 
-export const CURRENT_VERSION = "1.7.4";
+export const CURRENT_VERSION = "1.8.0";
 
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.8.0",
+    date: "2027-01-01",
+    highlights: [
+      "The Tavren Chronicle (Chapters 0–11): Meet Foreman Hesta Vann, Pip-3, Director Cassia Veyl, and the Hollow across 12 progress-unlocked chapters plus Chronicle fragments, 3 bonus side scenes, and the Chapter 11 Chronicle theme.",
+      "Apprentice Identity: Pick your Apprentice name and original preset portrait at the start of Chapter 0—dialogue uses your name, and you can edit both anytime in Settings.",
+      "Hand-Forging at Build Start: Starting a build from Storage offers Auto or Hand-Forge (1 charge per 30 min, max 3, expandable to 5 with Charge Cells). Score Fine (+5% income) or Masterwork (+10% income) with boosted Shiny odds, locked in at build start. Queued and offline builds stay Auto.",
+      "Floor Incidents: Every 15–20 minutes of active play (never offline), fix live factory incidents—including Belt Jam, Bot Malfunction, Power Surge, Rogue Unit, Station Fire, Coolant Leak, and Void Echo—for credits, buffs, shards, and Chronicle fragments. Ignoring one causes only a short mild slowdown.",
+      "Story Onboarding & UI Polish: Slim story tutorial bar replaces the old 13-step tour (moved into Help in Settings), first-time tips auto-skip for veteran systems, player-facing launch text, a 3-notice stack that never overlaps Build/Fuse tabs, and a centered 1100px desktop layout.",
+    ],
+  },
   {
     version: "1.7.4",
     date: "2027-01-01",

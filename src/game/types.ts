@@ -34,6 +34,8 @@ export type Bot = {
   prismRerolls?: number;
   /** v1.4.0 Expedition-only mutation ("relic" = +35% base income). Distinct from Shiny & Corrupted. */
   expeditionMutation?: "relic";
+  /** v1.8.0 Hand-Forging quality: 1 = Fine (+5% income), 2 = Masterwork (+10% income). */
+  quality?: 1 | 2;
 };
 
 export type ShopOffer = {
@@ -74,7 +76,7 @@ export type GameState = {
   bots: Bot[];
   storage: StoredBot[];
   shop: { offers: ShopOffer[]; nextRefresh: number; iconic?: ShopOffer | null; iconicUntil?: number; dropped?: number };
-  builds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; section: "vanguard" | "navigator" | "building"; iconic?: boolean; boost?: string; prismInactive?: boolean; prismRerolls?: number }[];
+  builds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; section: "vanguard" | "navigator" | "building"; iconic?: boolean; boost?: string; prismInactive?: boolean; prismRerolls?: number; handForged?: boolean; quality?: 1 | 2 }[];
   fusionBuilds: { type: TypeId; variant: Variant; rarity: Rarity; name: string; left: number; total: number; iconic?: boolean; boost?: string; prismInactive?: boolean; prismRerolls?: number }[];
   rebirthNeed: { name: string; variant: number }[];
   upgrades: { tap: number; money: number; shop: number; slots: number; fusionSlots: number };
@@ -164,6 +166,16 @@ export type GameState = {
   weeklyEvent?: WeeklyEventState;
   /** v1.3.0+ Per-event persistent state slices (Corruption, and future Expedition / Arena). */
   eventData?: EventSlicesState;
+  /** v1.8.0 Player identity (name and preset portrait chosen in Chapter 0, editable in Settings). */
+  profile?: PlayerProfile;
+  /** v1.8.0 The Tavren Chronicle story progress (persisted across Rebirth & Core Reforging). */
+  story?: StoryState;
+  /** v1.8.0 Story onboarding & first-time tips tracking. */
+  onboarding?: OnboardingState;
+  /** v1.8.0 Hand-Forging charges and stats (persisted across Rebirth & Core Reforging). */
+  handForge?: HandForgeState;
+  /** v1.8.0 Floor Incidents active state, timers, temporary effects & accessibility settings. */
+  incidents?: IncidentsState;
 };
 
 export type MissionNotice = {
@@ -308,6 +320,8 @@ export type ExpeditionResult = {
 export type ExpeditionEventState = {
   active: ActiveExpedition | null;
   completed: number;
+  /** v1.8.0: distinct expedition route ids completed at least once. */
+  completedRoutes?: ExpeditionRouteId[];
   /** Canonical names of expedition-only bots discovered. Persists across weeks & rebirths. */
   discoveredBots: string[];
   /** Lifetime Relic mutations awarded. */
@@ -418,4 +432,93 @@ export type MiniGame = {
   reward: number;
   fee?: number;
   fail?: number;
+};
+
+export type PlayerProfile = {
+  name: string;
+  portrait: string;
+  configured?: boolean;
+};
+
+export type StoryState = {
+  /** Highest completed chapter number (0..11), or -1 if none. */
+  chapter: number;
+  /** Completed chapter ids, e.g. "ch0", "ch1". */
+  completed: string[];
+  /** Scene ids already played. */
+  seenScenes: string[];
+  /** Chronicle fragment ids found via incidents. */
+  fragments: string[];
+  /** Completed optional side scene ids. */
+  sideScenes: string[];
+  /** Chapter or side scene reward ids already claimed. */
+  claimedRewards: string[];
+  /** Player dialogue choice indices keyed by scene id. */
+  choices?: Record<string, number>;
+  /** Pending chapter/side scene id to present. */
+  pendingScene?: string | null;
+};
+
+export type OnboardingState = {
+  seenTips: string[];
+  tutorialStep?: number;
+  tutorialSkipped?: boolean;
+  tipsMigrated?: boolean;
+};
+
+export type HandForgeState = {
+  charges: number;
+  /** Wall-clock ms of last charge regen anchor (includes offline time). */
+  lastRegenAt: number;
+  /** Default 3, up to 5 with Charge Cell upgrades. */
+  maxCharges: number;
+  stats?: { played: number; fine: number; masterwork: number };
+};
+
+export type IncidentKind =
+  | "belt_jam"
+  | "bot_malfunction"
+  | "power_surge"
+  | "rogue_unit"
+  | "station_fire"
+  | "coolant_leak"
+  | "void_echo";
+
+export type ActiveIncident = {
+  id: string;
+  kind: IncidentKind;
+  targetId?: string;
+  startedAt: number;
+  expiresAt: number;
+};
+
+export type IncidentEffectKind =
+  | "belt_pause"
+  | "bot_boost"
+  | "bot_slow"
+  | "station_pause"
+  | "build_boost"
+  | "build_slow";
+
+export type IncidentEffect = {
+  kind: IncidentEffectKind;
+  targetId?: string;
+  until: number;
+};
+
+export type IncidentSettings = {
+  enabled: boolean;
+  fewer: boolean;
+  longerTimers: boolean;
+  relaxedTiming: boolean;
+};
+
+export type IncidentsState = {
+  active?: ActiveIncident | null;
+  /** Active-play seconds remaining until the next incident spawns. */
+  nextAt: number;
+  resolvedToday: number;
+  day: string;
+  effects?: IncidentEffect[];
+  settings?: IncidentSettings;
 };

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.0 — 2027-01-01
+
+- **The Tavren Chronicle (Chapters 0–11):** Added all 12 progress-unlocked story chapters spanning three acts (warm and hopeful opening with Foreman Hesta Vann and Pip-3, darkening mid-story around Director Cassia Veyl and the Hollow, and an earned finale in Chapter 11 that unlocks the `Chronicle` theme). Added Index → Chronicle sub-tab, 6 Chronicle fragments, and 3 optional side scenes.
+- **Apprentice Identity:** Players choose a custom name and one of 6 original preset portraits at the start of Chapter 0. Dialogue interpolates the chosen name, and both name and portrait remain editable in Settings.
+- **Hand-Forging (at Build Start):** Starting a build from Storage offers Auto or Hand-Forge (1 charge every 30 minutes including offline, up to 3; expandable up to 5 via Charge Cell for 25 shards). Quality (Fine +5% income / 0.10% Shiny, Masterwork +10% income / 0.20% Shiny, plus boosted Corruption-week odds) locks in at build start and applies on completion. Queued and offline builds are always Auto.
+- **Floor Incidents (All 7 Types):** Foreground-only incidents spawn every 15–20 minutes of active play (never offline): Belt Jam, Bot Malfunction, Power Surge, Rogue Unit, Station Fire, Coolant Leak, and Void Echo (from Chapter 6). Ignoring an incident applies only a short, mild slowdown. Added accessibility toggles in Settings (on/off, fewer incidents, longer timers, relaxed timing).
+- **Onboarding, Help & UI Fixes:** Replaced the 13-step text tour with the slim Story Tutorial Bar above the bottom nav and moved full guide content into Help (now directly accessible from Settings). Added 14 first-time tips with automatic veteran migration. Replaced launch screen text with player-facing copy (hiding the update line on web). Moved the notice stack out of fixed overlay into a capped 3-item strip below the header so the Rebirth toast never covers Build/Fuse tabs or the Event Track button. Added a centered 1100px desktop layout (≥1024px) with two-column Work view.
+- **Tests:** Added `tests/v180.test.ts` covering new, mid-game, post-tutorial, and legacy DT1/v1.6.0 saves, skip & replay, player identity, incident timing & offline safety, Hand-Forging charges & quality, and all 12 chapter unlocks.
+
 ## 1.7.4 — 2027-01-01
 
 - **Shard Shop:** `buyCritLevel` and `buyCritMultLevel` now refuse purchases the player cannot afford, so shards can no longer go negative.

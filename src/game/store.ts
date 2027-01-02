@@ -20,6 +20,9 @@ import {
 import { registerPlugin } from "@capacitor/core";
 import type { GameState } from "./types";
 import { LEGACY_SAVE_CODE_PREFIX, LEGACY_STORAGE, migrateLegacySaveData } from "./legacyMigration";
+import { normalizeStoryAndOnboarding } from "./story";
+import { normalizeHandForge } from "./handForge";
+import { normalizeIncidents } from "./incidents";
 
 const KEY = "tavren-forge";
 const KEY_BAK = "tavren-forge-bak";
@@ -221,6 +224,9 @@ export function hydrateSave(parsed: unknown): GameState | null {
     migrateCorruptionIndexTiers(hydrated);
     syncWeeklyEvent(hydrated);
     normalizeEventData(hydrated);
+    normalizeStoryAndOnboarding(hydrated);
+    normalizeHandForge(hydrated);
+    normalizeIncidents(hydrated);
 
     hydrated = repairIds(hydrated);
     hydrated = freeStuckBots(hydrated);

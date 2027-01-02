@@ -1,3 +1,27 @@
+import {
+  QUALITY_CORRUPTED_CHANCE,
+  QUALITY_SHINY_CHANCE,
+  consumeHandForgeCharge,
+  defaultHandForgeState,
+  grantHandForgeCharge,
+  normalizeHandForge,
+  qualityIncomeMult,
+} from "./handForge";
+import {
+  INCIDENT_DAILY_SHARD_CAP,
+  INCIDENT_DEFS,
+  incidentBuildSpeedMult,
+  incidentIncomeMultForBot,
+  normalizeIncidents,
+  tickIncidents,
+} from "./incidents";
+import {
+  defaultOnboardingState,
+  defaultProfile,
+  defaultStoryState,
+  grantNextChronicleFragment,
+  normalizeStoryAndOnboarding,
+} from "./story";
 import type { GameState, TypeId, Variant, Rarity, Bot, StoredBot, MiniGame, MissionNotice, DailyQuest, VariantBoostTarget, OfflineSummary, QuestKind, WeeklyGoal, WeeklyGoalKind, CorruptionEventState, ExpeditionEventState, ExpeditionRouteId, ActiveExpedition, ExpeditionResult, ArenaAction, ArenaEventState } from "./types";
 import {
   ARENA_ATTEMPT_REGEN_SEC,
@@ -121,6 +145,10 @@ export function createGame(seed = Math.floor(Math.random() * 1e9) || 1, company 
     unlockedCosmetics: [...STARTER_COSMETIC_IDS],
     equippedCosmetics: { ...DEFAULT_EQUIPPED_COSMETICS },
     lastCosmeticPull: null,
+    profile: defaultProfile(),
+    story: defaultStoryState(),
+    onboarding: defaultOnboardingState(),
+    handForge: defaultHandForgeState(),
     gachaPity: 0,
     upgradePity: 0,
     missionNotices: [],
@@ -1554,6 +1582,8 @@ export function claimExpedition(prev: GameState, nowMs = Date.now()): GameState 
   // Clear active expedition immediately so it can never be claimed twice
   exp.active = null;
   exp.completed += 1;
+  if (!Array.isArray(exp.completedRoutes)) exp.completedRoutes = [];
+  if (!exp.completedRoutes.includes(route.id)) exp.completedRoutes.push(route.id);
 
   // Guaranteed Shard & Prism rewards
   s.shards = (s.shards ?? 0) + route.shards;
@@ -2105,16 +2135,19 @@ function addBot(
   rollMutation = false,
   prismInactive = false,
   corruptedBuildChanceOverride?: number,
-  prismRerolls?: number
+  prismRerolls?: number,
+  quality?: 1 | 2
 ) {
   const named = name ? findByName(name) : undefined;
   const def = named ?? findBotDef(type, variant);
   const curEv = getCurrentWeeklyEvent();
-  const mutationChance = SHINY_MUTATION_CHANCE * curEv.modifiers.mutationMult;
+  const baseShiny = quality ? QUALITY_SHINY_CHANCE[quality] : SHINY_MUTATION_CHANCE;
+  const mutationChance = baseShiny * curEv.modifiers.mutationMult;
   const mutated = rollMutation && rand(s) < mutationChance;
   let finalVariant: Variant = variant;
   let corruptedProc = false;
-  const cChance = corruptedBuildChanceOverride ?? curEv.modifiers.corruptedBuildChance;
+  const baseCorrupt = corruptedBuildChanceOverride ?? curEv.modifiers.corruptedBuildChance;
+  const cChance = quality && baseCorrupt > 0 ? QUALITY_CORRUPTED_CHANCE[quality] : baseCorrupt;
   if (rollMutation && !iconic && !prismInactive && finalVariant < 8 && cChance > 0 && rand(s) < cChance) {
     finalVariant = CORRUPTED_VARIANT;
     corruptedProc = true;
@@ -2133,6 +2166,7 @@ function addBot(
     ...(mutated ? { mutated: true } : {}),
     ...(prismInactive ? { prismInactive: true } : {}),
     ...(prismRerollCount({ prismRerolls }) > 0 ? { prismRerolls: prismRerollCount({ prismRerolls }) } : {}),
+    ...(quality === 1 || quality === 2 ? { quality } : {}),
   };
   s.bots.push(d);
   if (d.variant === CORRUPTED_VARIANT) {
@@ -2353,14 +2387,15 @@ export function beltScrollSpeedPxPerSec(s: GameState): number {
 export const ICONIC_INCOME_SHARE = 0.15;
 
 /** Credits/sec one bot adds before the global money, archive, rebirth, event, and companion multipliers. */
-export function botBaseIncome(d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string; mutated?: boolean; prismInactive?: boolean; expeditionMutation?: "relic" }) {
+export function botBaseIncome(d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string; mutated?: boolean; prismInactive?: boolean; expeditionMutation?: "relic"; quality?: 1 | 2 }) {
   const named = findByName(d.name);
   const shinyMult = d.mutated ? 2 : 1;
   if (d.iconic || d.rarity === "iconic" || named?.iconic) {
     return 0;
   }
+  const qMult = qualityIncomeMult(d.quality);
   if (d.prismInactive) {
-    return INACTIVE_PRISM_INCOME * shinyMult;
+    return INACTIVE_PRISM_INCOME * shinyMult * qMult;
   }
   const def = named ?? findBotDef(d.type, d.variant as Variant);
   const rarity = d.rarity || named?.rarity || def?.rarity || "common";
@@ -2370,7 +2405,7 @@ export function botBaseIncome(d: { name: string; type: TypeId; variant: number; 
   if (named?.expeditionOnly) out *= 1.4;
   if (d.boost === "credits") out *= 2;
   const relicMult = d.expeditionMutation === "relic" ? RELIC_MUTATION_MULT : 1;
-  return out * shinyMult * relicMult;
+  return out * shinyMult * relicMult * qMult;
 }
 
 /** Combined base income of all non-Iconic floor bots (before global multipliers). */
@@ -2385,11 +2420,11 @@ export function nonIconicCombinedBaseIncome(s: GameState): number {
 }
 
 /** Effective base income of one bot given the current floor (accounts for Iconic pure 15% scaling & shiny 2x). */
-export function botEffectiveBaseIncome(s: GameState, d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string; mutated?: boolean; prismInactive?: boolean; expeditionMutation?: "relic" }): number {
+export function botEffectiveBaseIncome(s: GameState, d: { name: string; type: TypeId; variant: number; rarity?: string; iconic?: boolean; boost?: string; mutated?: boolean; prismInactive?: boolean; expeditionMutation?: "relic"; quality?: 1 | 2 }): number {
   const named = findByName(d.name);
   if (d.iconic || d.rarity === "iconic" || named?.iconic) {
     const base = nonIconicCombinedBaseIncome(s) * ICONIC_INCOME_SHARE;
-    return d.mutated ? base * 2 : base;
+    return base * (d.mutated ? 2 : 1) * qualityIncomeMult(d.quality);
   }
   return botBaseIncome(d);
 }
@@ -2516,7 +2551,7 @@ export function lineRates(s: GameState, nowMs = Date.now()) {
   for (const d of s.bots) {
     if (d.duty !== "floor") continue;
     const isIconic = !!d.iconic || d.rarity === "iconic" || !!findByName(d.name)?.iconic;
-    const out = isIconic ? iconicBase * (d.mutated ? 2 : 1) : botBaseIncome(d);
+    const out = (isIconic ? iconicBase * (d.mutated ? 2 : 1) * qualityIncomeMult(d.quality) : botBaseIncome(d)) * incidentIncomeMultForBot(s, d.id, nowMs);
     c += out;
   }
   c *= 1 + (s.upgrades?.money ?? 0) * MONEY_UPGRADE_STEP;
@@ -3019,13 +3054,17 @@ export function buyOffer(prev: GameState, offerId: string, snapshot?: StoredBot)
   return s;
 }
 
-export function startBuild(prev: GameState, storageId: string, _station: number): GameState {
+export function startBuild(prev: GameState, storageId: string, _station: number, handForgeOpt?: { quality: 0 | 1 | 2; nowMs?: number }): GameState {
   const s = structuredClone(prev);
   const item = s.storage.find((x) => x.id === storageId);
   if (!item) return prev;
   if (typeOwned(s, item.type) >= 20) return prev;
   const maxSlots = s.upgrades.slots ?? 3;
   if (s.builds.length >= maxSlots) return prev;
+  if (handForgeOpt) {
+    const ok = consumeHandForgeCharge(s, handForgeOpt.quality, handForgeOpt.nowMs ?? Date.now());
+    if (!ok) return prev;
+  }
   const baseOut = ALL_BOTS.find((d) => d.name === item.name)?.output ?? findBotDef(item.type, 1)?.output ?? 5;
   const total = rarityBuildTime(item.rarity, item.variant, baseOut);
   const speed = 1 + (s.rebirth ?? 0) * 0.25;
@@ -3041,6 +3080,7 @@ export function startBuild(prev: GameState, storageId: string, _station: number)
     ...(isIconicEntry(item) ? { iconic: true, boost: item.boost ?? ICONIC_BOTS.find((d) => d.name === item.name)?.boost } : {}),
     ...(item.prismInactive ? { prismInactive: true } : {}),
     ...(prismRerollCount(item) > 0 ? { prismRerolls: prismRerollCount(item) } : {}),
+    ...(handForgeOpt ? { handForged: true, ...(handForgeOpt.quality === 1 || handForgeOpt.quality === 2 ? { quality: handForgeOpt.quality } : {}) } : {}),
   });
   s.storage = s.storage.filter((x) => x.id !== storageId);
   if (s.buildQueue) s.buildQueue = s.buildQueue.filter((q) => q !== storageId);
@@ -4261,6 +4301,21 @@ export function reforge(prev: GameState): GameState {
   if (prev.upgradePityById) s.upgradePityById = { ...prev.upgradePityById };
   s.gachaPity = Math.max(0, Math.floor(prev.gachaPity ?? 0));
   restoreAchievements(s);
+  if (prev.profile) s.profile = structuredClone(prev.profile);
+  if (prev.story) s.story = structuredClone(prev.story);
+  if (prev.onboarding) s.onboarding = structuredClone(prev.onboarding);
+  if (prev.handForge) s.handForge = structuredClone(prev.handForge);
+  if (prev.incidents) {
+    s.incidents = {
+      active: null,
+      nextAt: prev.incidents.nextAt,
+      resolvedToday: prev.incidents.resolvedToday,
+      day: prev.incidents.day,
+      effects: [],
+      settings: prev.incidents.settings ? { ...prev.incidents.settings } : undefined,
+    };
+  }
+  normalizeStoryAndOnboarding(s);
   // Keep the id counter so bots built after rebirth never reuse a kept bot's id.
   s.serial = Number.isFinite(prev.serial) ? prev.serial : 1;
   return repairIds(s);
@@ -4338,6 +4393,21 @@ export function coreReforging(prev: GameState): GameState {
   if (prev.upgradePityById) s.upgradePityById = { ...prev.upgradePityById };
   s.gachaPity = Math.max(0, Math.floor(prev.gachaPity ?? 0));
   restoreAchievements(s);
+  if (prev.profile) s.profile = structuredClone(prev.profile);
+  if (prev.story) s.story = structuredClone(prev.story);
+  if (prev.onboarding) s.onboarding = structuredClone(prev.onboarding);
+  if (prev.handForge) s.handForge = structuredClone(prev.handForge);
+  if (prev.incidents) {
+    s.incidents = {
+      active: null,
+      nextAt: prev.incidents.nextAt,
+      resolvedToday: prev.incidents.resolvedToday,
+      day: prev.incidents.day,
+      effects: [],
+      settings: prev.incidents.settings ? { ...prev.incidents.settings } : undefined,
+    };
+  }
+  normalizeStoryAndOnboarding(s);
   // v1.7.4: mix the previous rng and the archive count so each Core Reforging rolls
   // its own rebirth requirements and shop instead of repeating the seed's opening.
   coreReforgingSeq = (coreReforgingSeq + 1) >>> 0;
@@ -4379,10 +4449,10 @@ function maybeStartVariantBoost(s: GameState, dt: number) {
   s.variantBoostCooldown = nextVariantBoostCooldown(s);
 }
 
-export function step(prev: GameState, dt: number): GameState {
+export function step(prev: GameState, dt: number, nowMs = Date.now(), incidentSuppressed = false): GameState {
   const s = prev;
   s.tick += dt;
-  const rate = lineRates(s);
+  const rate = lineRates(s, nowMs);
   const earned = rate * dt;
   s.credits += earned;
   trackCredits(s, earned);
@@ -4401,9 +4471,11 @@ export function step(prev: GameState, dt: number): GameState {
   const companionBuild = companionBotsOf(s).reduce((m, companion) => (companion.type === "building" ? m * companionBonus(companion) : m), 1);
   const eventBuild = s.event?.kind === "build" && Number.isFinite(s.event.multiplier) && s.event.multiplier > 0 ? s.event.multiplier : 1;
   const stationSpeed = companionBuild * eventBuild * odBuild * syn.buildSpeedMult * idxBonus.buildSpeedMult * kivoBuildSpeedMult(s);
-  for (const b of s.builds) {
-    b.left = Math.max(0, b.left - dt * stationSpeed);
-    if (b.left <= 0) addBot(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, undefined, b.prismRerolls);
+  for (let i = 0; i < s.builds.length; i++) {
+    const b = s.builds[i]!;
+    const incMult = incidentBuildSpeedMult(s, i, nowMs);
+    b.left = Math.max(0, b.left - dt * stationSpeed * incMult);
+    if (b.left <= 0) addBot(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, undefined, b.prismRerolls, b.quality);
   }
   s.builds = s.builds.filter((b) => b.left > 0);
   const fusionSpeed = eventBuild * odBuild * syn.buildSpeedMult * idxBonus.buildSpeedMult * doFusionSpeedMult(s);
@@ -4485,8 +4557,10 @@ export function step(prev: GameState, dt: number): GameState {
   } else {
     maybeStartEvent(s, dt);
   }
-  syncWeeklyGoals(s);
-  syncWeeklyEvent(s);
+  syncWeeklyGoals(s, nowMs);
+  syncWeeklyEvent(s, nowMs);
+  normalizeHandForge(s, nowMs);
+  tickIncidents(s, dt, nowMs, incidentSuppressed);
   // v1.0.70: individual non-default variant boost events (every 30-60 min)
   if (s.variantBoost) {
     s.variantBoost.left -= dt;
@@ -4679,7 +4753,7 @@ export function applyOffline(prev: GameState, seconds: number, nowMs = Date.now(
         b.left = Math.max(0, b.left - slice * buildSpeed);
         if (b.left <= 1e-9) {
           b.left = 0;
-          addBot(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, seg.event.modifiers.corruptedBuildChance, b.prismRerolls);
+          addBot(s, b.type, b.variant, b.name, !!b.iconic, b.boost, b.rarity, true, !!b.prismInactive, seg.event.modifiers.corruptedBuildChance, b.prismRerolls, b.quality);
           built++;
         }
       }
@@ -4715,6 +4789,7 @@ export function applyOffline(prev: GameState, seconds: number, nowMs = Date.now(
   settleQuests(s, new Date(nowMs));
   syncWeeklyGoals(s, nowMs);
   syncWeeklyEvent(s, nowMs);
+  normalizeHandForge(s, nowMs);
   drainBuildQueue(s);
 
   let surgesMissed = 0;
@@ -5243,4 +5318,88 @@ export function rotateShop(prev: GameState, keep = 9, nowMs = Date.now()): GameS
 
 export function markPatchNotesSeen(prev: GameState, version: string): GameState {
   return { ...prev, lastSeenVersion: version };
+}
+
+/**
+ * v1.8.0: Resolve the active floor incident, paying its credit/shard/charge/buff reward
+ * and rolling for a Chronicle fragment (~1 in 6 for normal incidents, guaranteed for Void Echo).
+ */
+export function resolveActiveIncident(
+  prev: GameState,
+  nowMs = Date.now()
+): { state: GameState; summary: string; fragmentId: string | null } {
+  const active = prev.incidents?.active;
+  if (!active) return { state: prev, summary: "", fragmentId: null };
+  const s = structuredClone(prev);
+  const inc = normalizeIncidents(s, nowMs);
+  const cur = inc.active;
+  if (!cur) return { state: prev, summary: "", fragmentId: null };
+  const def = INCIDENT_DEFS[cur.kind];
+  const rate = Math.max(10, lineRates(s, nowMs));
+  const creditReward = Math.floor(rate * def.creditSeconds);
+  s.credits += creditReward;
+  trackCredits(s, creditReward);
+
+  const parts: string[] = [`+${creditReward.toLocaleString()} credits`];
+  const canPayShard = inc.resolvedToday < INCIDENT_DAILY_SHARD_CAP;
+  if (!inc.effects) inc.effects = [];
+
+  switch (cur.kind) {
+    case "bot_malfunction":
+      if (cur.targetId) {
+        const bot = s.bots.find((b) => b.id === cur.targetId);
+        if (bot) bot.condition = 100;
+        inc.effects.push({ kind: "bot_boost", targetId: cur.targetId, until: nowMs + 180_000 });
+        parts.push("+25% bot income (3m)");
+      }
+      break;
+    case "power_surge":
+      if (canPayShard && rand(s) < 0.1) {
+        s.shards = (s.shards ?? 0) + 1;
+        bumpStat(s, "totalShardsEarned", 1);
+        parts.push("+1 shard");
+      }
+      break;
+    case "rogue_unit":
+      if (rand(s) < 0.15) {
+        const added = grantHandForgeCharge(s, 1, nowMs);
+        if (added > 0) parts.push("+1 Hand-Forge charge");
+      }
+      break;
+    case "station_fire": {
+      const idx = Number(cur.targetId ?? 0);
+      const b = s.builds[idx] ?? s.builds[0];
+      if (b) {
+        b.left = Math.max(0, b.left * 0.9);
+        parts.push("-10% build time");
+      }
+      break;
+    }
+    case "coolant_leak":
+      inc.effects.push({ kind: "build_boost", until: nowMs + 120_000 });
+      parts.push("+10% build speed (2m)");
+      break;
+    case "void_echo":
+      if (canPayShard) {
+        s.shards = (s.shards ?? 0) + 1;
+        bumpStat(s, "totalShardsEarned", 1);
+        parts.push("+1 shard");
+      }
+      break;
+    case "belt_jam":
+      break;
+  }
+
+  let fragmentId: string | null = null;
+  if (cur.kind === "void_echo" || rand(s) < 1 / 6) {
+    const frag = grantNextChronicleFragment(s);
+    if (frag) {
+      fragmentId = frag.id;
+      parts.push(`Chronicle: ${frag.title}`);
+    }
+  }
+
+  inc.active = null;
+  inc.resolvedToday += 1;
+  return { state: s, summary: `${def.name} fixed · ${parts.join(" · ")}`, fragmentId };
 }

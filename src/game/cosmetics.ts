@@ -7,7 +7,7 @@ export type CosmeticDef = {
   rarity: CosmeticRarity;
   description: string;
   swatches: [string, string, string];
-  exclusive?: "weekly_event";
+  exclusive?: "weekly_event" | "story";
   /** Retired from active rotation (still owned & equippable for players who unlocked it). */
   retired?: boolean;
 };
@@ -235,6 +235,16 @@ export const COSMETICS: CosmeticDef[] = [
     description: "Forged bronze, molten gold, and arena crimson. Exclusive to the Arena Weekly Event.",
     swatches: ["#1a1008", "#f59e0b", "#ef4444"],
     exclusive: "weekly_event",
+  },
+  // Story-Exclusive Cosmetic (unlocked by Chapter 11: The Heartcore Rekindled)
+  {
+    id: "theme-chronicle",
+    name: "Chronicle",
+    slot: "theme",
+    rarity: "legendary",
+    exclusive: "story",
+    description: "Story Finale Exclusive: Rekindled Heartcore slate illuminated with warm forge gold and starlit prism violet.",
+    swatches: ["#0d1124", "#f5c451", "#c084fc"],
   },
 ];
 

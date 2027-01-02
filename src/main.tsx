@@ -343,8 +343,8 @@ export function RecoveryScreen({
 }
 
 export function Gate() {
-  const [saveLine, setSaveLine] = useState("Checking save...");
-  const [updateLine, setUpdateLine] = useState("Waiting for save...");
+  const [saveLine, setSaveLine] = useState("Checking your save…");
+  const [updateLine, setUpdateLine] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [enter, setEnter] = useState(false);
   const [offer, setOffer] = useState<UpdateOffer | null>(null);
@@ -359,11 +359,10 @@ export function Gate() {
     const refresh = async () => {
       if (!live || checking || busyRef.current) return;
       checking = true;
-      setUpdateLine("Checking updates...");
       const update = await peekUpdate();
       checking = false;
       if (!live) return;
-      setUpdateLine(update.line);
+      setUpdateLine(update.hideOnWeb ? null : update.line);
       setOffer(update.offer);
     };
     (async () => {
@@ -380,15 +379,14 @@ export function Gate() {
         const status = getSaveStatus();
         setSaveLine(
           game && (game.bots.length > 0 || game.credits > 120 || game.rebirth > 0)
-            ? `Save loaded · ${Math.floor(game.credits)} credits · ${game.bots.length} bots`
+            ? `Welcome back · ${Math.floor(game.credits).toLocaleString()} credits · ${game.bots.length} bots`
             : status === "saved"
-              ? "New save ready"
-              : `Save: ${status}`,
+              ? "New forge ready"
+              : "Ready to start your forge",
         );
         await refresh();
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        setUpdateLine(message.slice(0, 140) || "update check failed");
+      } catch {
+        setUpdateLine("Couldn't check for updates. You can keep playing offline.");
       }
       if (!live) return;
       stopLoopRef.current = startLoop();
@@ -454,7 +452,7 @@ export function Gate() {
       <h1 className="font-display text-3xl">Tavren Forge</h1>
       <div className="w-full max-w-sm rounded-xl border border-line bg-panel p-4 text-sm">
         <p className="text-brass">{saveLine}</p>
-        <p className="mt-2 text-mute">{updateLine}</p>
+        {updateLine && <p className="mt-2 text-mute">{updateLine}</p>}
       </div>
       {offer && (
         <button

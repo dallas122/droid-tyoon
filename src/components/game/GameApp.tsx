@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { BOT_ROLE_SECTIONS, TYPES, VARIANT_LABELS, findByName, findRecipe, nextRarity, ALL_BOTS, ICONIC_BOTS, FUSION_ONLY, FUSION_RECIPES, GACHA_BOTS, CORRUPTION_BOTS, CORRUPTION_INDEX_BOTS, EXPEDITION_BOTS, variantIncome, rarityIncome, rarityBuildTime } from "@/game/catalog";
 import {
   buyOffer, buyUpgrade, buyTapLevel, buyFusionSlots, buyShardPack, buyCritLevel, buyCritMultLevel,
-  claimDaily, clearOfflineNotice, completeTutorial, fuseBots, reforge, reforgeRequirements,
+  claimDaily, clearOfflineNotice, fuseBots, reforge, reforgeRequirements,
   sellBot, scrapStorage, startBuild, coreReforging, tapAction, startMiniGame, cancelMiniGame, rotateShop, buyRecipe, nextRecipeOffer, upgradeBot, dismissMissionNotice, chipCost, chipRange, sortBots, lineRates, buyMultiTap, buyAutoTap, gachaPull, iconicPull, fusionPriceOf, creditPackAmount, GACHA_COST, GACHA_FIVE, ICONIC_PULL_COST, queueBuild, queueMission, setCompanion, removeBuildQueue, moveBuildQueueFront, clearBuildQueue, removeMissionQueue, moveMissionQueueFront, clearMissionQueue, isRebirthNeeded, buyBackIconic, coreReforgingPreview, CORE_REFORGING_CREDITS, CORE_REFORGING_MIN_REBIRTH,
   buyCompanionSlot2, buyFusionInsurance, buyRebirthSkip, setRebirthSkipIndex, buyMutationUpgrade, mutationUpgradeBlocker, fusionInsuranceCount, isCompanionBot,
   COMPANION_SLOT_2_COST, FUSION_INSURANCE_COST, REBIRTH_SKIP_COST, MUTATION_UPGRADE_COST, claimAchievement, ACHIEVEMENT_REWARDS, companionLabel, companionBonus, ownsIconic, ownedIconicCount, OVERDRIVE_TAPS, OVERDRIVE_SECONDS, overdriveActive,
@@ -52,6 +52,45 @@ import { commit, getGame, getSaveInfo, hardReset, subscribe, encodeSaveCode, dec
 import { enableNotifications, scheduleAlerts, clearAlerts } from "@/game/notify";
 import { createRebirthBanner, rebirthBannerPing, rebirthBannerDismiss, REBIRTH_BANNER_MS, type RebirthBannerState } from "@/game/rebirthBanner";
 import { unlockAudio, playSfx, getAudioSettings, setSfxVolume, setMusicVolume } from "@/game/sound";
+import { resolveActiveIncident } from "@/game/sim";
+import {
+  CHARGE_CELL_COST,
+  HAND_FORGE_ABS_MAX,
+  buyChargeCell,
+  isHandForgeUnlocked,
+  qualityStars,
+} from "@/game/handForge";
+import {
+  INCIDENT_DEFS,
+  isBeltPausedByIncident,
+  updateIncidentSettings,
+} from "@/game/incidents";
+import {
+  CHAPTER_BY_ID,
+  PLAYER_PORTRAITS,
+  STORY_TUTORIAL_STEPS,
+  TIP_BY_ID,
+  advanceStoryTutorialStep,
+  completeChapter,
+  completeSideScene,
+  computeTutorialStep,
+  getNextUnseenUnlockedChapter,
+  markTipSeen,
+  sanitizePlayerName,
+  setPlayerProfile,
+  skipStoryTutorial,
+  type ChapterDef,
+  type SideSceneDef,
+} from "@/game/story";
+import {
+  ChapterDialogueSheet,
+  ChroniclePanel,
+  FirstTimeTipCard,
+  PortraitAvatar,
+  StoryTutorialBar,
+} from "./StoryUI";
+import { HandForgeSheet } from "./HandForgeSheet";
+import { IncidentActionStrip, IncidentFloorMarker } from "./IncidentUI";
 import type { GameState, TypeId, Rarity, StoredBot, Bot, VariantBoostEvent, CosmeticSlot, CosmeticRarity, ExpeditionRouteId } from "@/game/types";
 
 const VARIANT_COLORS: Record<number, string> = {
@@ -270,15 +309,19 @@ export function GameApp() {
   const game = useSyncExternalStore(subscribe, getGame);
   const [tab, setTab] = useState<"work" | "bots" | "shop" | "shards" | "index">("work");
   const [openBotReq, setOpenBotReq] = useState<{ id: string; seq: number } | null>(null);
-  const [tutorialStep, setTutorialStep] = useState(0);
   const [workMode, setWorkMode] = useState<"build" | "fuse">("build");
   const [marketMode, setMarketMode] = useState<"shop" | "pull">("shop");
   const touchStart = useRef<{ x: number; y: number } | null>(null);
-  const [indexPage, setIndexPage] = useState<"index" | "corruption" | "achievements">("index");
+  const [indexPage, setIndexPage] = useState<"index" | "corruption" | "achievements" | "chronicle">("index");
+  const [activeChapter, setActiveChapter] = useState<ChapterDef | null>(null);
+  const [activeSideScene, setActiveSideScene] = useState<SideSceneDef | null>(null);
+  const [handForgeItem, setHandForgeItem] = useState<StoredBot | null>(null);
+  const [incidentOpen, setIncidentOpen] = useState(false);
+  const [storyBannerNotice, setStoryBannerNotice] = useState<string | null>(null);
+  const [replayTutorialStep, setReplayTutorialStep] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
   const [askReset, setAskReset] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [walk, setWalk] = useState<number | null>(null);
   const [audio, setAudio] = useState(getAudioSettings());
   const [toast, setToast] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -304,13 +347,21 @@ export function GameApp() {
     return () => document.removeEventListener("visibilitychange", onHide);
   }, []);
 
-  const wasDone = useRef(game?.tutorialDone !== false);
+  // v1.8.0: Open Chapter 0 automatically for brand-new players, or play a pending chapter scene.
   useEffect(() => {
-    const open = game?.tutorialDone === false;
-    if (open && wasDone.current) setWalk(0);
-    if (open && walk === null) setWalk(0);
-    wasDone.current = !open;
-  }, [game?.tutorialDone, walk]);
+    if (!game || activeChapter || activeSideScene) return;
+    if (game.tutorialDone === false && !(game.story?.seenScenes ?? []).includes("ch0")) {
+      const ch0 = CHAPTER_BY_ID["ch0"];
+      if (ch0) setActiveChapter(ch0);
+      return;
+    }
+    if (game.story?.pendingScene) {
+      const pending = CHAPTER_BY_ID[game.story.pendingScene];
+      if (pending && !(game.story.seenScenes ?? []).includes(pending.id)) {
+        setActiveChapter(pending);
+      }
+    }
+  }, [game, activeChapter, activeSideScene]);
 
   // Rebirth banner. See src/game/rebirthBanner.ts: each ping is handled once, a
   // rewrite never restarts or extends the hide timer, and the banner hides
@@ -440,7 +491,7 @@ export function GameApp() {
                 onClick={() => {
                   setAskReset(false);
                   setMenu(false);
-                  setTutorialStep(0);
+                  setReplayTutorialStep(null);
                   setTab("work");
                   hardReset();
                 }}
@@ -526,12 +577,73 @@ export function GameApp() {
               >
                 Restore backup
               </button>
+              {/* v1.8.0 Apprentice Identity Editor */}
+              <div className="mb-2 rounded-md border border-line/60 bg-ink/50 p-2.5">
+                <p className="text-xs font-semibold text-brass">Apprentice Identity</p>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <PortraitAvatar speaker="apprentice" portraitId={game.profile?.portrait} size={36} />
+                  <input
+                    type="text"
+                    aria-label="Apprentice name"
+                    maxLength={20}
+                    value={game.profile?.name ?? "Apprentice"}
+                    onChange={(e) => commit(setPlayerProfile(getGame(), { name: e.target.value, configured: true }))}
+                    className="min-w-0 flex-1 rounded-sm border border-line bg-panel px-2 py-1 text-xs text-paper"
+                  />
+                </div>
+                <div className="mt-2 grid grid-cols-6 gap-1">
+                  {PLAYER_PORTRAITS.map((p) => {
+                    const active = (game.profile?.portrait ?? PLAYER_PORTRAITS[0]!.id) === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        aria-label={`Portrait ${p.label}`}
+                        aria-pressed={active}
+                        onClick={() => commit(setPlayerProfile(getGame(), { portrait: p.id, configured: true }))}
+                        className={"flex items-center justify-center rounded border p-0.5 " + (active ? "border-brass bg-brass/20" : "border-line/50 bg-raised/40")}
+                      >
+                        <PortraitAvatar speaker="apprentice" portraitId={p.id} size={26} />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {/* v1.8.0 Floor Incidents & Hand-Forging Accessibility */}
+              <div className="mb-2 rounded-md border border-line/60 bg-ink/50 p-2.5 text-xs">
+                <p className="font-semibold text-steel">Incidents & Hand-Forging</p>
+                {([
+                  ["enabled", "Floor Incidents"],
+                  ["fewer", "Fewer incidents (25–35m)"],
+                  ["longerTimers", "Longer incident timers (+50%)"],
+                  ["relaxedTiming", "Relaxed Hand-Forge timing"],
+                ] as const).map(([key, label]) => {
+                  const val = key === "enabled" ? (game.incidents?.settings?.enabled ?? true) : (game.incidents?.settings?.[key] ?? false);
+                  return (
+                    <label key={key} className="mt-1.5 flex cursor-pointer items-center justify-between gap-2 text-paper">
+                      <span>{label}</span>
+                      <input
+                        type="checkbox"
+                        checked={val}
+                        onChange={(e) => commit(updateIncidentSettings(getGame(), { [key]: e.target.checked }))}
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                className="mb-2 w-full rounded-sm bg-steel px-3 py-2 text-sm font-semibold text-ink"
+                onClick={() => { setHelpOpen(true); setMenu(false); }}
+              >
+                Help & Field Guide
+              </button>
               <button
                 type="button"
                 className="mb-2 w-full rounded-sm bg-brass px-3 py-2 text-sm font-semibold text-ink"
-                onClick={() => { setWalk(0); setTab("shop"); setMenu(false); }}
+                onClick={() => { setReplayTutorialStep(0); setTab("shop"); setMenu(false); }}
               >
-                Play walkthrough
+                Replay story tutorial
               </button>
               <button
                 type="button"
@@ -780,55 +892,122 @@ export function GameApp() {
         @keyframes buildGrow { 0% { height: 10px; } 100% { height: 40px; } }
         @keyframes spinWheel { from { transform: rotate(0deg); } to { transform: rotate(1080deg); } }
       `}</style>
-      <div className="notice-stack pointer-events-none fixed left-3 right-14 z-[55] flex flex-col gap-1.5" style={{ top: "calc(8.4rem + env(safe-area-inset-top))" }}>
-      {game.event && (
-        <div className="pointer-events-auto rounded-md border border-steel/40 bg-steel px-4 py-2 text-center text-sm text-ink shadow-lg">
-          {eventBonusText(game.event)} · {formatTime(game.event.left)} left
-        </div>
-      )}
-      {game.variantBoost && game.variantBoost.left > 0 && !surgeNoticeDismissed && (
-        <div
-          className="pointer-events-auto flex items-stretch gap-1 overflow-hidden rounded-md border text-sm font-semibold shadow-lg"
-          style={{
-            borderColor: game.variantBoost.target === "prism" ? "#67e8f9" : (VARIANT_COLORS[game.variantBoost.target] ?? "#fbbf24"),
-            background: game.variantBoost.target === "prism" ? "rgba(15, 23, 42, 0.94)" : "rgba(24, 24, 27, 0.94)",
-            color: game.variantBoost.target === "prism" ? "#a5f3fc" : (VARIANT_COLORS[game.variantBoost.target] === "#18181b" ? "#f5f5f5" : (VARIANT_COLORS[game.variantBoost.target] ?? "#fde68a")),
-          }}
-        >
-          <div className="min-w-0 flex-1 px-4 py-2 text-center">
-            {variantBoostText(game.variantBoost)} · {formatTime(game.variantBoost.left)} left
-          </div>
-          <button
-            type="button"
-            aria-label="Dismiss surge notice"
-            className="pointer-events-auto shrink-0 px-3 text-lg font-bold leading-none"
-            onClick={() => setDismissedSurgeSession(surgeTrack.session)}
-          >
-            ×
-          </button>
-        </div>
-      )}
-      {toast && !(rebirthBanner.current.visible && Date.now() - rebirthBanner.current.shownAt >= REBIRTH_BANNER_MS + 500) && (
-        <div className="pointer-events-auto flex items-stretch gap-1 overflow-hidden rounded-md border border-brass/50 bg-brass text-ink shadow-lg">
-          <button type="button" className="min-w-0 flex-1 px-4 py-2.5 text-center text-sm font-medium" onClick={() => { setTab("shop"); hideRebirthBanner(); }}>
-            {toast} · tap to open shop
-          </button>
-          <button type="button" aria-label="Dismiss rebirth alert" className="shrink-0 px-3 text-lg font-bold" onClick={hideRebirthBanner}>×</button>
-        </div>
-      )}
       {(() => {
+        // v1.8.0: Non-overlapping notice stack directly below <header>, capped at 3 visible notices, newest first.
         const now = Date.now();
-        const visible = (game.missionNotices ?? []).filter((n) => now - (noticeSeenAt.current[n.id] ?? now) < 8000).slice(-3);
-        if (!visible.length) return null;
-        return (
-          <div className="flex flex-col gap-1.5">
-            {visible.map((n) => (
+        const items: { id: string; node: React.ReactNode }[] = [];
+
+        if (game.incidents?.active) {
+          const act = game.incidents.active;
+          const def = INCIDENT_DEFS[act.kind];
+          const sec = Math.max(0, Math.ceil((act.expiresAt - now) / 1000));
+          items.push({
+            id: "incident-" + act.id,
+            node: (
+              <button
+                key={"incident-" + act.id}
+                type="button"
+                onClick={() => { setTab("work"); setWorkMode("build"); setIncidentOpen(true); }}
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-amber-400/70 bg-amber-950/90 px-3 py-1.5 text-left text-xs font-semibold text-amber-200 shadow"
+              >
+                <span>{def.icon} {def.name} · {sec}s</span>
+                <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-ink">Fix on Work</span>
+              </button>
+            ),
+          });
+        }
+
+        if (storyBannerNotice) {
+          items.push({
+            id: "story-banner",
+            node: (
+              <div key="story-banner" className="flex items-center justify-between gap-2 rounded-md border border-brass/50 bg-panel px-3 py-1.5 text-xs text-paper shadow">
+                <span className="min-w-0 flex-1 truncate">{storyBannerNotice}</span>
+                <button type="button" aria-label="Dismiss notice" className="shrink-0 px-1.5 font-bold text-mute" onClick={() => setStoryBannerNotice(null)}>×</button>
+              </div>
+            ),
+          });
+        }
+
+        const nextUnlockedCh = getNextUnseenUnlockedChapter(game);
+        if (nextUnlockedCh && !activeChapter) {
+          items.push({
+            id: "ch-ready-" + nextUnlockedCh.id,
+            node: (
+              <div key={"ch-ready-" + nextUnlockedCh.id} className="flex items-center justify-between gap-2 rounded-md border border-brass/60 bg-panel px-3 py-1.5 text-xs text-paper shadow">
+                <button type="button" className="min-w-0 flex-1 truncate text-left font-semibold text-brass" onClick={() => setActiveChapter(nextUnlockedCh)}>
+                  📖 New Chapter {nextUnlockedCh.number}: {nextUnlockedCh.title} · Tap to read
+                </button>
+              </div>
+            ),
+          });
+        }
+
+        if (toast && !(rebirthBanner.current.visible && now - rebirthBanner.current.shownAt >= REBIRTH_BANNER_MS + 500)) {
+          items.push({
+            id: "rebirth-toast",
+            node: (
+              <div key="rebirth-toast" className="flex items-stretch gap-1 overflow-hidden rounded-md border border-brass/50 bg-brass text-ink shadow">
+                <button type="button" className="min-w-0 flex-1 px-3 py-1.5 text-center text-xs font-semibold" onClick={() => { setTab("shop"); hideRebirthBanner(); }}>
+                  {toast} · tap to open shop
+                </button>
+                <button type="button" aria-label="Dismiss rebirth alert" className="shrink-0 px-3 text-base font-bold" onClick={hideRebirthBanner}>×</button>
+              </div>
+            ),
+          });
+        }
+
+        if (game.variantBoost && game.variantBoost.left > 0 && !surgeNoticeDismissed) {
+          items.push({
+            id: "surge-notice",
+            node: (
+              <div
+                key="surge-notice"
+                className="flex items-stretch gap-1 overflow-hidden rounded-md border text-xs font-semibold shadow"
+                style={{
+                  borderColor: game.variantBoost.target === "prism" ? "#67e8f9" : (VARIANT_COLORS[game.variantBoost.target] ?? "#fbbf24"),
+                  background: game.variantBoost.target === "prism" ? "rgba(15, 23, 42, 0.94)" : "rgba(24, 24, 27, 0.94)",
+                  color: game.variantBoost.target === "prism" ? "#a5f3fc" : (VARIANT_COLORS[game.variantBoost.target] === "#18181b" ? "#f5f5f5" : (VARIANT_COLORS[game.variantBoost.target] ?? "#fde68a")),
+                }}
+              >
+                <div className="min-w-0 flex-1 px-3 py-1.5 text-center">
+                  {variantBoostText(game.variantBoost)} · {formatTime(game.variantBoost.left)} left
+                </div>
+                <button
+                  type="button"
+                  aria-label="Dismiss surge notice"
+                  className="shrink-0 px-3 text-base font-bold leading-none"
+                  onClick={() => setDismissedSurgeSession(surgeTrack.session)}
+                >
+                  ×
+                </button>
+              </div>
+            ),
+          });
+        }
+
+        if (game.event) {
+          items.push({
+            id: "event-notice",
+            node: (
+              <div key="event-notice" className="rounded-md border border-steel/40 bg-steel px-3 py-1.5 text-center text-xs font-semibold text-ink shadow">
+                {eventBonusText(game.event)} · {formatTime(game.event.left)} left
+              </div>
+            ),
+          });
+        }
+
+        const visibleMissions = (game.missionNotices ?? []).filter((n) => now - (noticeSeenAt.current[n.id] ?? now) < 8000).slice(-3).reverse();
+        for (const n of visibleMissions) {
+          items.push({
+            id: "mission-" + n.id,
+            node: (
               <div
                 key={n.id}
                 role="button"
                 tabIndex={0}
                 aria-label={(n.success ? "Mission succeeded" : "Mission failed") + ". Open bot"}
-                className={"pointer-events-auto flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm shadow-lg " + (n.success ? "border-steel/50 bg-panel/95 text-paper" : "border-rust/60 bg-panel/95 text-paper")}
+                className={"flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-xs shadow " + (n.success ? "border-steel/50 bg-panel/95 text-paper" : "border-rust/60 bg-panel/95 text-paper")}
                 onClick={() => {
                   setTab("bots");
                   if (n.botId && game.bots.some((d) => d.id === n.botId)) {
@@ -837,15 +1016,24 @@ export function GameApp() {
                   commit(dismissMissionNotice(getGame(), n.id));
                 }}
               >
-                <span className={"shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold " + (n.success ? "bg-steel text-ink" : "bg-rust text-ink")}>{n.success ? "SUCCESS" : "FAILED"}</span>
-                <span className="min-w-0 flex-1">{n.text}</span>
-                <button type="button" aria-label="Dismiss mission result" className="shrink-0 px-1 text-base font-bold text-mute" onClick={(e) => { e.stopPropagation(); commit(dismissMissionNotice(getGame(), n.id)); }}>×</button>
+                <span className={"shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold " + (n.success ? "bg-steel text-ink" : "bg-rust text-ink")}>{n.success ? "SUCCESS" : "FAILED"}</span>
+                <span className="min-w-0 flex-1 truncate">{n.text}</span>
+                <button type="button" aria-label="Dismiss mission result" className="shrink-0 px-1 text-sm font-bold text-mute" onClick={(e) => { e.stopPropagation(); commit(dismissMissionNotice(getGame(), n.id)); }}>×</button>
               </div>
-            ))}
+            ),
+          });
+        }
+
+        const capped = items.slice(0, 3);
+        if (!capped.length) return null;
+        return (
+          <div className="notice-stack shrink-0 px-2 pt-1.5">
+            <div className="tf-notice-inner flex flex-col gap-1">
+              {capped.map((it) => it.node)}
+            </div>
           </div>
         );
       })()}
-      </div>
       {(game.combo ?? 0) > 1 && (
         <div className="pointer-events-none fixed right-4 z-50 rounded-full bg-ink/80 px-3 py-1 text-sm font-bold text-brass" style={{ bottom: "calc(10.2rem + env(safe-area-inset-bottom))" }}>
           Combo x{Math.min(3, 1 + Math.max(0, game.combo - 1) * 0.18).toFixed(1)}
@@ -938,19 +1126,15 @@ export function GameApp() {
       })()}
       {statsOpen && <StatsPanel game={game} onClose={() => setStatsOpen(false)} />}
       {wheel && <UpgradeWheel id={wheel.id} name={wheel.name} success={wheel.success} at={wheel.at} onDone={() => setWheel(null)} />}
-      {helpOpen && <Help onClose={() => setHelpOpen(false)} onWalk={() => { setHelpOpen(false); setWalk(0); setTab("shop"); }} />}
-      {walk !== null && (
-        <PlayTutorial
-          step={walk}
-          game={game}
-          onStep={(n) => setWalk(n)}
-          onTab={(t) => setTab(t)}
-          onWork={(m) => { setTab("work"); setWorkMode(m); }}
-          onDone={() => { setWalk(null); commit(completeTutorial(getGame())); }}
+      {helpOpen && (
+        <Help
+          onClose={() => setHelpOpen(false)}
+          onWalk={() => { setHelpOpen(false); setReplayTutorialStep(0); setTab("shop"); }}
+          onOpenChronicle={() => { setHelpOpen(false); setTab("index"); setIndexPage("chronicle"); }}
         />
       )}
       <main
-        className={`flex min-h-0 flex-1 flex-col p-3 ${tab === "shop" || tab === "work" ? "overflow-hidden overscroll-none" : "overflow-y-auto"} ${tab === "index" ? "" : "no-scrollbar"}`}
+        className={`tf-main-inner flex min-h-0 flex-1 flex-col p-3 ${tab === "shop" || tab === "work" ? "overflow-hidden overscroll-none" : "overflow-y-auto"} ${tab === "index" ? "" : "no-scrollbar"}`}
         style={{ paddingBottom: "calc(10.5rem + env(safe-area-inset-bottom))", WebkitOverflowScrolling: "touch" }}
         onTouchStart={(e) => {
           const t = e.touches[0];
@@ -962,11 +1146,11 @@ export function GameApp() {
           touchStart.current = null;
           const t = e.changedTouches[0];
           if (!st || !t) return;
-          // Pages with separate sub-tabs: Work (Build/Fuse), Shop (Shop/Pull), Index (Index/Corruption/Goals).
+          // Pages with separate sub-tabs: Work (Build/Fuse), Shop (Shop/Pull), Index (Index/Corruption/Goals/Chronicle).
           const groups = {
             work: ["build", "fuse"],
             shop: ["shop", "pull"],
-            index: ["index", "corruption", "achievements"],
+            index: ["index", "corruption", "achievements", "chronicle"],
           } as const;
           const group = tab === "work" || tab === "shop" || tab === "index" ? groups[tab] : null;
           const modalOpen = menu || !!document.querySelector('[aria-modal="true"], [role="dialog"]');
@@ -982,7 +1166,7 @@ export function GameApp() {
           if (!dir || !group) return;
           if (tab === "work") setWorkMode(groups.work[nextSubTabIndex(groups.work.indexOf(workMode), 2, dir)]!);
           else if (tab === "shop") setMarketMode(groups.shop[nextSubTabIndex(groups.shop.indexOf(marketMode), 2, dir)]!);
-          else if (tab === "index") setIndexPage(groups.index[nextSubTabIndex(groups.index.indexOf(indexPage), 3, dir)]!);
+          else if (tab === "index") setIndexPage(groups.index[nextSubTabIndex(groups.index.indexOf(indexPage), 4, dir)]!);
         }}
       >
         {(() => {
@@ -1039,11 +1223,54 @@ export function GameApp() {
             </button>
           );
         })()}
-        <div className="min-h-0 flex-1 overflow-hidden" style={{ display: tab === "work" ? "flex" : "none" }}><WorkHub game={game} mode={workMode} onMode={setWorkMode} active={tab === "work"} /></div>
+        {(() => {
+          const seen = new Set(game.onboarding?.seenTips ?? []);
+          let tipId: string | null = null;
+          if (tab === "work" && game.incidents?.active && !seen.has("incidents")) tipId = "incidents";
+          else if (tab === "work" && isHandForgeUnlocked(game) && !seen.has("hand_forging")) tipId = "hand_forging";
+          else if (tab === "shop" && game.variantBoost && game.variantBoost.left > 0 && !seen.has("surges")) tipId = "surges";
+          else if (tab === "shop" && game.shop.offers.some((o) => o.prismInactive) && !seen.has("inactive_prism")) tipId = "inactive_prism";
+          else if (tab === "bots" && game.bots.some((b) => b.mutated) && !seen.has("mutated")) tipId = "mutated";
+          else if (tab === "bots" && game.bots.some((b) => b.iconic) && !seen.has("iconics")) tipId = "iconics";
+          else if (tab === "index" && indexPage === "chronicle" && (game.story?.fragments?.length ?? 0) > 0 && !seen.has("chronicle")) tipId = "chronicle";
+          else if (tab === "index" && indexPage === "corruption" && !seen.has("corruption")) tipId = "corruption";
+          else if (game.rebirth >= CORE_REFORGING_MIN_REBIRTH && !seen.has("core_reforging")) tipId = "core_reforging";
+          const tip = tipId ? TIP_BY_ID[tipId] : null;
+          if (!tip) return null;
+          return <FirstTimeTipCard tip={tip} onDismiss={() => commit(markTipSeen(getGame(), tip.id))} />;
+        })()}
+        <div className="min-h-0 flex-1 overflow-hidden" style={{ display: tab === "work" ? "flex" : "none" }}>
+          <WorkHub
+            game={game}
+            mode={workMode}
+            onMode={setWorkMode}
+            active={tab === "work"}
+            onStartHandForge={(item) => setHandForgeItem(item)}
+            incidentOpen={incidentOpen}
+            onOpenIncident={() => setIncidentOpen(true)}
+            onCloseIncident={() => setIncidentOpen(false)}
+            onResolveIncident={() => {
+              const res = resolveActiveIncident(getGame());
+              commit(res.state);
+              setIncidentOpen(false);
+              if (res.summary) setStoryBannerNotice(res.summary);
+            }}
+          />
+        </div>
         <div style={{ display: tab === "bots" ? "block" : "none" }}><Bots game={game} active={tab === "bots"} openBotReq={openBotReq} /></div>
         <div className="min-h-0 flex-1 overflow-hidden overscroll-none" style={{ display: tab === "shop" ? "flex" : "none", touchAction: marketMode === "shop" ? "none" : "auto" }}><MarketHub game={game} mode={marketMode} onMode={setMarketMode} active={tab === "shop"} onOpenCosmetics={() => setCosmeticsOpen(true)} /></div>
         <div style={{ display: tab === "shards" ? "block" : "none" }}><ShardShop game={game} active={tab === "shards"} onOpenCosmetics={() => setCosmeticsOpen(true)} /></div>
-        <div style={{ display: tab === "index" ? "block" : "none" }}><Index game={game} active={tab === "index"} page={indexPage} onPage={setIndexPage} /></div>
+        <div style={{ display: tab === "index" ? "block" : "none" }}>
+          <Index
+            game={game}
+            active={tab === "index"}
+            page={indexPage}
+            onPage={setIndexPage}
+            onPlayChapter={(ch) => setActiveChapter(ch)}
+            onPlaySideScene={(sc) => setActiveSideScene(sc)}
+            onOpenSettings={() => setMenu(true)}
+          />
+        </div>
       </main>
       {(() => {
         const odOn = overdriveActive(game);
@@ -1073,8 +1300,8 @@ export function GameApp() {
               commit(tapAction(getGame()));
             }}
             data-overdrive={odOn ? "1" : "0"}
-            className={`tap-btn fixed left-4 right-4 z-50 overflow-hidden rounded-full py-3.5 text-lg font-bold text-ink shadow-lg active:scale-95 ${odOn ? "bg-gradient-to-r from-amber-300 via-yellow-200 to-cyan-300 ring-2 ring-amber-300/90" : "bg-gradient-to-r from-brass to-steel"}`}
-            style={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))", touchAction: "none" }}
+            className={`tap-btn tf-tap-btn fixed left-4 right-4 z-50 overflow-hidden rounded-full py-3.5 text-lg font-bold text-ink shadow-lg active:scale-95 ${odOn ? "bg-gradient-to-r from-amber-300 via-yellow-200 to-cyan-300 ring-2 ring-amber-300/90" : "bg-gradient-to-r from-brass to-steel"}`}
+            style={{ bottom: (game.tutorialDone === false || replayTutorialStep !== null) && !activeChapter ? "calc(7.6rem + env(safe-area-inset-bottom))" : "calc(5.5rem + env(safe-area-inset-bottom))", touchAction: "none" }}
           >
             {tapBursts.map((b) => (
               <span key={b.id} aria-hidden="true" className="tap-burst pointer-events-none" style={{ left: b.x, top: b.y }} />
@@ -1096,7 +1323,7 @@ export function GameApp() {
           </button>
         );
       })()}
-      <nav className="fixed bottom-0 left-0 right-0 flex gap-1 border-t border-line/60 bg-panel/95 px-2 pt-2 backdrop-blur" style={{ paddingBottom: "calc(0.4rem + env(safe-area-inset-bottom))" }}>
+      <nav className="tf-nav-inner fixed bottom-0 left-0 right-0 flex gap-1 border-t border-line/60 bg-panel/95 px-2 pt-2 backdrop-blur" style={{ paddingBottom: "calc(0.4rem + env(safe-area-inset-bottom))" }}>
         {(() => {
           const slots = Math.min(3, game.upgrades.slots ?? 1);
           const workReady = game.builds.length < slots && game.storage.length > 0;
@@ -1120,20 +1347,71 @@ export function GameApp() {
           ));
         })()}
       </nav>
-      {game && game.tutorialDone === false && walk === null && (
-        <Tutorial
-          step={tutorialStep}
-          onNext={() => setTutorialStep((s) => s + 1)}
-          onBack={() => setTutorialStep((s) => Math.max(0, s - 1))}
-          onTab={(t) => {
-            if (t === "yard" || t === "build") {
-              setTab("work");
-              setWorkMode(t === "yard" ? "fuse" : "build");
-              return;
+      {/* v1.8.0 Story Tutorial Bar (docked above bottom nav, never covers main content) */}
+      {(game.tutorialDone === false || replayTutorialStep !== null) && !activeChapter && (
+        <div className="fixed left-0 right-0 z-[48]" style={{ bottom: "calc(3.4rem + env(safe-area-inset-bottom))" }}>
+          <StoryTutorialBar
+            game={game}
+            step={replayTutorialStep !== null ? replayTutorialStep : computeTutorialStep(game)}
+            onAdvance={(nextStep) => {
+              if (replayTutorialStep !== null) {
+                if (nextStep >= STORY_TUTORIAL_STEPS.length) setReplayTutorialStep(null);
+                else setReplayTutorialStep(nextStep);
+              } else {
+                commit(advanceStoryTutorialStep(getGame(), nextStep));
+              }
+            }}
+            onSkip={() => {
+              if (replayTutorialStep !== null) {
+                setReplayTutorialStep(null);
+              } else {
+                commit(skipStoryTutorial(getGame()));
+              }
+            }}
+            onNavigate={(targetTab, targetWork) => {
+              setTab(targetTab);
+              if (targetWork) setWorkMode(targetWork);
+            }}
+          />
+        </div>
+      )}
+      {/* v1.8.0 Chapter / Side Scene Dialogue Sheet */}
+      {(activeChapter || activeSideScene) && (
+        <ChapterDialogueSheet
+          chapter={activeChapter}
+          sideScene={activeSideScene}
+          playerName={sanitizePlayerName(game.profile?.name)}
+          playerPortrait={game.profile?.portrait ?? PLAYER_PORTRAITS[0]!.id}
+          needsIdentitySetup={activeChapter?.id === "ch0" && !game.profile?.configured}
+          onSaveIdentity={(name, portrait) => commit(setPlayerProfile(getGame(), { name, portrait, configured: true }))}
+          onComplete={(choiceIdx) => {
+            if (activeChapter) {
+              commit(completeChapter(getGame(), activeChapter.id, choiceIdx));
+              setActiveChapter(null);
+            } else if (activeSideScene) {
+              commit(completeSideScene(getGame(), activeSideScene.id));
+              setActiveSideScene(null);
             }
-            setTab(t);
           }}
-          onDone={() => commit(completeTutorial(getGame()))}
+          onClose={() => {
+            setActiveChapter(null);
+            setActiveSideScene(null);
+          }}
+        />
+      )}
+      {/* v1.8.0 Hand-Forge Bench Sheet (triggered at Build START) */}
+      {handForgeItem && (
+        <HandForgeSheet
+          item={handForgeItem}
+          relaxedTiming={game.incidents?.settings?.relaxedTiming ?? false}
+          corruptionFlicker={isEventWindowOpen() && getCurrentWeeklyEvent().id === "corruption"}
+          onCancel={() => setHandForgeItem(null)}
+          onComplete={(quality) => {
+            const target = handForgeItem;
+            setHandForgeItem(null);
+            playSfx("build");
+            commit(startBuild(getGame(), target.id, 0, { quality }));
+          }}
         />
       )}
     </div>
@@ -1871,24 +2149,33 @@ function RestoreBackupModal({ onClose, onRestored }: { onClose: () => void; onRe
   );
 }
 
-function Help({ onClose, onWalk }: { onClose: () => void; onWalk: () => void }) {
+function Help({ onClose, onWalk, onOpenChronicle }: { onClose: () => void; onWalk: () => void; onOpenChronicle: () => void }) {
   const tips = [
-    { title: "Shop belt", body: "Bots scroll up. Buy before they leave the top. The type is after the name. The card color is the rarity." },
-    { title: "Build", body: "Bought bots wait in storage. Queue them if stations are full. Tapping speeds the build." },
-    { title: "Companion", body: "Set one bot as a companion. Builder speeds builds, Navigator boosts credits, Vanguard boosts mission rewards." },
-    { title: "Missions", body: "Easy is free. Medium and hard cost credits, pay more, and can fail. Failed missions still return the bot." },
-    { title: "Upgrade chips", body: "Spending chips has a 15% chance to raise the variant. A wheel shows the result." },
-    { title: "Weekly events", body: "Corruption, Expedition, and Arena rotate each week and run only from Sunday 00:00 to Tuesday 23:59 in your local time. Wednesday–Saturday the game plays normally, and the banner shows which event starts next Sunday. Corruption Index tiers stay claimable any day, and an expedition already running can still finish and be claimed." },
-    { title: "Rebirth", body: "Rebirth alerts are free. Tap the banner to jump to the shop. Core Reforging opens at rebirth 9 and pays 30 shards, plus 3 for each extra rebirth, up to 60." },
+    { title: "Shop belt", body: "Bots scroll up the conveyor. Buy before they leave the top. The role (Vanguard, Navigator, Builder) is after the name, and the border color shows rarity." },
+    { title: "Build & Queue", body: "Bought bots wait in Storage. Start builds on stations or queue them. Tapping the TAP button speeds up builds and fills Tap Overdrive." },
+    { title: "Hand-Forging", body: "Unlocked in Chapter 3 (Rebirth 2 or 10 bots built). When starting a build from Storage, pick Auto or Hand-Forge (1 charge, regens 1 per 30 min up to 3, or 5 with Charge Cells). Score Fine (+5% income, 0.10% Shiny) or Masterwork (+10% income, 0.20% Shiny)—locked in at build start. Queued and offline builds are always Auto." },
+    { title: "Floor Incidents", body: "Unlocked in Chapter 2 (Rebirth 1). Every 15–20 minutes of active play, a live problem can pop up on Work (Belt Jam, Bot Malfunction, Power Surge, Rogue Unit, Station Fire, Coolant Leak, and Void Echo from Chapter 6). Resolve them for credits, buffs, shards, or Chronicle fragments. Ignored incidents cause only a short mild slowdown, and nothing happens offline." },
+    { title: "The Tavren Chronicle", body: "12 story chapters (Chapters 0–11) unlock by progress, plus side scenes unlocked by Chronicle fragments from incidents. Read or replay any unlocked chapter in Index → Chronicle." },
+    { title: "Prisms & Inactive Prism", body: "Inactive Prisms appear on the belt and in pulls. Build one, then open its card in Bots to awaken it with 5 Prisms into Solar, Nova, or Radiant form (and reroll for 7, 9, 11… Prisms)." },
+    { title: "Variant Surges", body: "Every 30–60 minutes a 2-minute Variant Surge boosts odds on the shop belt. You can also buy surges in the Shard Shop." },
+    { title: "Cosmetics & Wardrobe", body: "Collect Themes, Belt Skins, Card Frames, and Tap Effects from Cosmetic Pulls (no duplicates) or Weekly Events and Chapter 11." },
+    { title: "Mutated (Shiny) & Iconics", body: "Shiny bots earn 2× base income forever. Iconic bots are unique legends that earn 15% of your combined non-Iconic floor income plus passive bonuses." },
+    { title: "Companions & 2nd Slot", body: "Assign a companion for a permanent bonus (Builder speeds builds, Navigator boosts credits, Vanguard boosts mission pay). Unlock a permanent 2nd Companion Slot in the Shard Shop." },
+    { title: "Missions & Upgrade Chips", body: "Send floor bots on Easy (free), Medium, or Hard missions. Spend Upgrade Chips for a 15% chance (with pity at 10) to raise a bot's variant." },
+    { title: "Weekly events (Sun–Tue)", body: "Corruption, Expedition, and Arena rotate weekly from Sunday 00:00 to Tuesday 23:59 local time. Wednesday–Saturday the Forge runs normally. Corruption Index tiers stay claimable any day." },
+    { title: "Rebirth & Core Reforging", body: "Rebirth alerts are free. Tap the banner to open Shop. Core Reforging opens at Rebirth 9 and pays 30 shards (+3 per extra rebirth, up to 60) plus 15 Prisms." },
   ];
   return (
     <div className="fixed inset-0 z-[75] overflow-y-auto bg-ink/95 p-4" style={{ paddingTop: "calc(1.5rem + env(safe-area-inset-top))", paddingBottom: "calc(6rem + env(safe-area-inset-bottom))" }}>
       <div className="mx-auto max-w-md">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-brass">Help</h2>
+          <h2 className="text-lg font-semibold text-brass">Help & Field Guide</h2>
           <button type="button" className="rounded-full bg-raised px-3 py-1 text-sm" onClick={onClose}>Close</button>
         </div>
-        <button type="button" className="mb-3 w-full rounded-full bg-brass py-3 font-bold text-ink" onClick={onWalk}>Play the walkthrough</button>
+        <div className="mb-3 flex gap-2">
+          <button type="button" className="flex-1 rounded-full bg-brass py-2.5 text-sm font-bold text-ink" onClick={onWalk}>Replay story tutorial</button>
+          <button type="button" className="flex-1 rounded-full bg-steel py-2.5 text-sm font-bold text-ink" onClick={onOpenChronicle}>Open Chronicle</button>
+        </div>
         {tips.map((t) => (
           <div key={t.title} className="mb-2 rounded-sm bg-panel p-3">
             <p className="font-medium text-brass">{t.title}</p>
@@ -2116,120 +2403,6 @@ function UpgradeWheel({ id, name, success, at, onDone }: { id: string; name: str
     </div>
   );
 }
-function PlayTutorial({ step, game, onStep, onTab, onWork, onDone }: { step: number; game: GameState; onStep: (n: number) => void; onTab: (t: "work" | "bots" | "shop" | "shards" | "index") => void; onWork: (m: "build" | "fuse") => void; onDone: () => void }) {
-  const commons = [...game.storage, ...game.bots].filter((d) => d.rarity === "common").length + game.builds.filter((b) => b.rarity === "common").length;
-  const fused = game.fusionBuilds.length > 0 || game.bots.some((d) => findByName(d.name)?.fusionOnly);
-  const missioned = (game.minigames ?? []).length > 0 || game.bots.some((d) => d.duty === "job");
-  const reborn = (game.rebirth ?? 0) >= 1;
-  const need = (game.rebirthNeed ?? []).map((n) => {
-    const item = typeof n === "string" ? { name: n, variant: 1 } : n;
-    return `${item.name} ${VARIANT_LABELS[item.variant] ?? "Default"}+`;
-  }).join(", ");
-  const steps: { title: string; body: string; progress: string; done: boolean; go: () => void }[] = [
-    {
-      title: "Buy 3 common bots",
-      body: "On the shop belt, buy 3 gray common cards. Cards with a gold ring and a Rebirth badge are bots your next rebirth needs. Tap the TAP button if you need more credits. Bought bots go to Storage.",
-      progress: `${Math.min(3, commons)} / 3 commons`,
-      done: commons >= 3,
-      go: () => onTab("shop"),
-    },
-    {
-      title: "Build them",
-      body: "Open Work, then Build. Tap Build on each common in Storage to put it on one of the 3 build stations side by side. Builds take a while, so tap the TAP button to shave time off every running build.",
-      progress: `${Math.min(3, game.bots.filter((d) => d.rarity === "common").length)} / 3 built`,
-      done: game.bots.filter((d) => d.rarity === "common").length >= 3,
-      go: () => onWork("build"),
-    },
-    {
-      title: "First mission",
-      body: "Open Bots and tap a finished bot to open its card. Start a mission there. It leaves the floor, then comes back with credits, chips, and sometimes shards. Do this before you fuse them away.",
-      progress: missioned ? "Mission sent" : "No mission yet",
-      done: missioned,
-      go: () => onTab("bots"),
-    },
-    {
-      title: "First fusion",
-      body: "Open Work, then Fuse. Pick the 3 commons. Three of the same rarity fuse into a random bot of the next rarity.",
-      progress: fused ? "Fusion started" : "No fusion yet",
-      done: fused,
-      go: () => onWork("fuse"),
-    },
-    {
-      title: "First rebirth",
-      body: `Open Index. Rebirth asks for ${need || "3 commons"} and ${compact(Math.floor(1100 * Math.pow(1.88, game.rebirth)))} credits. Own those bots, then tap Rebirth.`,
-      progress: reborn ? "Rebirth done" : `${compact(game.credits)} credits`,
-      done: reborn,
-      go: () => onTab("index"),
-    },
-  ];
-  const current = steps[Math.min(step, steps.length - 1)];
-  const last = step >= steps.length - 1;
-  // Latest callbacks live in a ref so these effects only re-run when the step changes.
-  const latest = useRef({ go: current.go, done: current.done, last, onStep, onDone, count: steps.length });
-  latest.current = { go: current.go, done: current.done, last, onStep, onDone, count: steps.length };
-  useEffect(() => { latest.current.go(); }, [step]);
-  useEffect(() => {
-    const l = latest.current;
-    if (l.done && step < l.count - 1) l.onStep(step + 1);
-    if (l.done && l.last) l.onDone();
-  }, [step, current.done]);
-  return (
-    <div className="fixed inset-x-0 z-40 px-3 pointer-events-none" style={{ bottom: "calc(11.2rem + env(safe-area-inset-bottom))" }}>
-      <div className="pointer-events-auto rounded-sm border border-brass bg-panel p-3 text-paper shadow-lg">
-        <p className="text-xs text-mute">Playable tutorial {step + 1} / {steps.length} · {current.progress}</p>
-        <p className="mt-1 font-medium text-brass">{current.title}</p>
-        <p className="mt-1 text-sm text-mute">{current.body}</p>
-        <div className="mt-3 flex gap-2">
-          <button type="button" className="flex-1 rounded-full bg-raised py-2 text-sm" onClick={onDone}>Skip</button>
-          <button type="button" className="flex-1 rounded-full bg-brass py-2 text-sm font-bold text-ink disabled:opacity-40" onClick={() => (last ? onDone() : onStep(step + 1))} disabled={!current.done}>{current.done ? (last ? "Finish" : "Next") : "Do this step"}</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Tutorial({ step, onNext, onBack, onTab, onDone }: { step: number; onNext: () => void; onBack: () => void; onTab: (t: "yard" | "build" | "bots" | "shop" | "shards" | "index") => void; onDone: () => void }) {
-  const steps: { title: string; body: string; tab?: "yard" | "build" | "bots" | "shop" | "shards" | "index" }[] = [
-    { title: "Welcome to Tavren Forge", body: "This tour shows how the game works. It runs the first time you play, and you can replay it any time from Settings with Play walkthrough. Tap Next to move through each screen." },
-    { title: "Credits, shards, and chips", body: "The bar at the top is always there. Credits buy bots and Tap Levels. Shards buy shop upgrades. Chips are won on missions and spent on the upgrade wheel to raise one bot to its next variant." },
-    { title: "The TAP button", body: "TAP sits above the tabs on every page. Each tap gives credits and takes time off every running build and fusion: a little flat time plus a share of the build's length. Tap Levels, crits, and combos make each tap stronger." },
-    { title: "Shop belt", body: "The shop is a moving belt. Buy a bot before it scrolls off. Price comes from that bot, its rarity, and its variant. Higher variants are rarer and cost more. A card with a gold ring and a Rebirth badge is a bot your next rebirth needs, so grab it when you see one.", tab: "shop" },
-    { title: "Storage and builds", body: "Bought bots wait in Storage. Tap Build to put one on a station, or Queue to line it up. Up to 3 build stations sit side by side. Builds are long, so keep tapping to speed them up, and Scrap sells a stored bot you do not want. Stored bots needed for rebirth show the gold ring too.", tab: "build" },
-    { title: "Bots and missions", body: "Finished bots earn credits every second on the floor. Iconic bots earn a fixed amount. Tap a bot to open its card: start or queue a mission for credits, chips, and sometimes shards, or set it as your companion. The companion avatar in the top-right corner shows its bonus.", tab: "bots" },
-    { title: "Upgrade wheel", body: "On a bot's card, spend chips to spin its upgrade wheel. Each spin has a 15% chance to raise that bot's variant. Every bot keeps its own pity count: after 10 failed spins on the same bot, its next spin is guaranteed. Two bots with the same name upgrade separately.", tab: "bots" },
-    { title: "Fuse", body: "Pick 3 bots. A recipe makes a unique bot. Three of the same name and variant raise that variant. Three of the same rarity make a random bot of the next rarity. If a fusion would use a bot your rebirth needs, it asks you to confirm first.", tab: "yard" },
-    { title: "Shard Shop", body: "The Shard Shop is separate from the credit shop. Spend shards on crit chance, crit multiplier, money and shop boosts, fusion chambers, auto tap, and credit packs. Finish all builds costs 200 shards. Every shard purchase asks you to confirm first. Tap Level is paid in credits, and its bigger button can buy ×1, ×5, ×10, or Max levels at once. Iconics are pulled in the Pull tab.", tab: "shards" },
-    { title: "Index and rebirth", body: "The Index tracks every bot and variant you have owned. Rebirth is here too. It asks for specific bots and credits, then boosts your earnings. Core Reforging opens at rebirth 9. It is a bigger reset that pays at least 30 shards.", tab: "index" },
-    { title: "Achievements and daily quests", body: "Open Index, then Achievements. The daily shard reward can be claimed once every 24 hours. Daily quests ask you to tap, build or buy bots, and finish missions, and pay out as soon as they are done. Achievements show the next goal on each track, and a goal that is ready to claim moves to the top.", tab: "index" },
-    { title: "Events and offline", body: "Events pop up and boost credits, shop odds, build speed, shards, or chips. The banner says what the active event boosts. Weekly events (Corruption, Expedition, Arena) rotate and run only Sunday–Tuesday in your local time; Wednesday–Saturday the game plays normally. The game keeps earning while it is closed." },
-    { title: "You are ready", body: "Buy from the shop, build it, and let it earn. Fuse to climb rarities. Rebirth when you can afford the requirements. Have fun." },
-  ];
-  const current = steps[Math.min(step, steps.length - 1)];
-  const last = step >= steps.length - 1;
-  const tabNav = useRef({ tab: current.tab, onTab });
-  tabNav.current = { tab: current.tab, onTab };
-  useEffect(() => {
-    const t = tabNav.current;
-    if (t.tab) t.onTab(t.tab);
-  }, [step]);
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-4" style={{ paddingBottom: "calc(6.5rem + env(safe-area-inset-bottom))" }}>
-      <div className="w-full max-w-md rounded-sm border border-line bg-panel p-4 text-paper">
-        <p className="text-xs text-mute">{step + 1} / {steps.length}{current.tab ? ` · ${current.tab}` : ""}</p>
-        <h2 className="mt-1 text-lg font-medium text-brass">{current.title}</h2>
-        <p className="mt-2 text-sm text-mute">{current.body}</p>
-        <div className="mt-4 flex gap-2">
-          {step > 0 && <Button className="flex-1" onClick={onBack}>Back</Button>}
-          <Button className="flex-1" onClick={onDone}>Skip</Button>
-          <Button className="flex-1" variant="primary" onClick={last ? onDone : onNext}>
-            {last ? "Start playing" : "Next"}
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function WorkScene({ role, pct, name }: { role: string; pct: number; name?: string }) {
   const fill = Math.max(0, Math.min(100, pct));
   const accent = role === "navigator" ? "#7ee0ff" : role === "vanguard" ? "#ff7a8a" : "#ffc857";
@@ -2375,14 +2548,42 @@ function WorkScene({ role, pct, name }: { role: string; pct: number; name?: stri
   );
 }
 
-const WorkHub = React.memo(function WorkHub({ game, mode, onMode }: { game: GameState; mode: "build" | "fuse"; onMode: (m: "build" | "fuse") => void; active: boolean }) {
+const WorkHub = React.memo(function WorkHub({
+  game,
+  mode,
+  onMode,
+  onStartHandForge,
+  incidentOpen,
+  onOpenIncident,
+  onCloseIncident,
+  onResolveIncident,
+}: {
+  game: GameState;
+  mode: "build" | "fuse";
+  onMode: (m: "build" | "fuse") => void;
+  active: boolean;
+  onStartHandForge: (item: StoredBot) => void;
+  incidentOpen: boolean;
+  onOpenIncident: () => void;
+  onCloseIncident: () => void;
+  onResolveIncident: () => void;
+}) {
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
       <div className="mb-2 flex shrink-0 gap-2">
         <button type="button" className={`flex-1 rounded-full py-2 text-sm font-semibold ${mode === "build" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => onMode("build")}>Build</button>
         <button type="button" className={`flex-1 rounded-full py-2 text-sm font-semibold ${mode === "fuse" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => onMode("fuse")}>Fuse</button>
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden" style={{ display: mode === "build" ? "flex" : "none" }}><Build game={game} /></div>
+      <div className="min-h-0 flex-1 overflow-hidden" style={{ display: mode === "build" ? "flex" : "none" }}>
+        <Build
+          game={game}
+          onStartHandForge={onStartHandForge}
+          incidentOpen={incidentOpen}
+          onOpenIncident={onOpenIncident}
+          onCloseIncident={onCloseIncident}
+          onResolveIncident={onResolveIncident}
+        />
+      </div>
       <div className="min-h-0 flex-1 overflow-hidden" style={{ display: mode === "fuse" ? "flex" : "none" }}><Fuse game={game} /></div>
     </div>
   );
@@ -2550,7 +2751,21 @@ function PrismRerollCard({ game, bot }: { game: GameState; bot: Bot }) {
   );
 }
 
-function Build({ game }: { game: GameState }) {
+function Build({
+  game,
+  onStartHandForge,
+  incidentOpen,
+  onOpenIncident,
+  onCloseIncident,
+  onResolveIncident,
+}: {
+  game: GameState;
+  onStartHandForge: (item: StoredBot) => void;
+  incidentOpen: boolean;
+  onOpenIncident: () => void;
+  onCloseIncident: () => void;
+  onResolveIncident: () => void;
+}) {
   // Latest tap feedback drives a short pulse on active stations.
   const lastTap = (game.feedback ?? []).filter((f) => f.text.includes("build -") || /^(CRIT )?\+/.test(f.text)).slice(-1)[0];
   const tapPulse = lastTap && Date.now() - lastTap.at < 450 ? { at: lastTap.at, crit: !!lastTap.crit } : null;
@@ -2577,11 +2792,35 @@ function Build({ game }: { game: GameState }) {
     });
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-brass">Build</h2>
-        <span className="text-xs text-mute">{unlocked}/3 stations</span>
+        <div className="flex items-center gap-2 text-xs text-mute">
+          {isHandForgeUnlocked(game) && (
+            <span className="rounded-full bg-brass/15 px-2 py-0.5 font-semibold text-brass" title="Hand-Forge charges (1 per 30 min)">
+              ⚒ {game.handForge?.charges ?? 0}/{game.handForge?.maxCharges ?? 3}
+            </span>
+          )}
+          <span>{unlocked}/3 stations</span>
+        </div>
       </div>
+      {game.incidents?.active && (
+        <div className="shrink-0">
+          {!incidentOpen ? (
+            <IncidentFloorMarker incident={game.incidents.active} nowMs={Date.now()} onOpen={onOpenIncident} />
+          ) : (
+            <IncidentActionStrip
+              incident={game.incidents.active}
+              nowMs={Date.now()}
+              relaxedTiming={game.incidents.settings?.relaxedTiming ?? false}
+              onResolve={onResolveIncident}
+              onClose={onCloseIncident}
+            />
+          )}
+        </div>
+      )}
       {game.combo > 1 && <p className="text-sm text-brass">Combo x{game.combo}</p>}
+      <div className="tf-two-col flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+      <div className="flex shrink-0 flex-col gap-2">
       <div className="grid grid-cols-3 gap-1.5">
         {Array.from({ length: 3 }).map((_, i) => {
           const locked = i >= unlocked;
@@ -2600,7 +2839,7 @@ function Build({ game }: { game: GameState }) {
                   <BuildArms active pct={pct} name={b.name} station={i + 1} tap={tapPulse} />
                   <div className="px-1.5 py-1">
                     <div className="mb-1 flex items-center justify-between gap-1 text-[10px]">
-                      <span className="truncate font-medium">{b.prismInactive ? "◇ " : isCorruptedVariant(b.variant) ? "◈ " : ""}{b.name}</span>
+                      <span className="truncate font-medium">{b.prismInactive ? "◇ " : isCorruptedVariant(b.variant) ? "◈ " : ""}{b.name}{b.quality ? ` ${qualityStars(b.quality)}` : ""}</span>
                       <span className="shrink-0 text-brass">{formatTime(b.left)}</span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-raised">
@@ -2619,6 +2858,7 @@ function Build({ game }: { game: GameState }) {
             </div>
           );
         })}
+      </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="mb-1 flex items-center justify-between gap-2">
@@ -2681,7 +2921,18 @@ function Build({ game }: { game: GameState }) {
             <div key={item.id} className={`storage-row bot-card relative mb-1 flex items-center gap-2 rounded-sm bg-raised px-2 py-2 text-sm ${item.prismInactive ? "prism-inactive border border-slate-300/70 " : isCorruptedVariant(item.variant) ? "corrupted-card border border-rose-500/80 " : ""}${isRebirthNeeded(game, item.name, item.variant) ? "ring-2 ring-brass" : ""}`}>
               <img src={botPhoto(item.name, item.type, item.rarity)} alt="" className="h-10 w-10 shrink-0 rounded-sm object-cover bg-ink" />
               <span className="min-w-0 flex-1 truncate">{item.name ?? item.type}{item.prismInactive && <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-ink">◇ Inactive Prism</span>}{!item.prismInactive && isCorruptedVariant(item.variant) && <span className="ml-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold text-ink">◈ Corrupted</span>}{isRebirthNeeded(game, item.name, item.variant) && <span className="ml-1 rounded-full bg-brass px-1.5 py-0.5 text-[9px] font-bold text-ink">Rebirth</span>}<br /><span className="text-xs text-mute">{item.prismInactive ? <span className="text-slate-200">Inactive Prism</span> : <VariantTag v={item.variant} />} · {formatTime(eta)}</span></span>
-              <button className="shrink-0 rounded-sm bg-steel px-3 py-2 text-sm font-medium text-ink disabled:opacity-40" disabled={game.bots.filter((d) => d.type === item.type).length >= 20} onClick={() => { playSfx("build"); commit(startBuild(getGame(), item.id, 0)); }}>Build</button>
+              <button className="shrink-0 rounded-sm bg-steel px-2.5 py-2 text-xs font-semibold text-ink disabled:opacity-40" disabled={game.bots.filter((d) => d.type === item.type).length >= 20 || game.builds.length >= unlocked} onClick={() => { playSfx("build"); commit(startBuild(getGame(), item.id, 0)); }}>Build</button>
+              {isHandForgeUnlocked(game) && (
+                <button
+                  type="button"
+                  title="Hand-Forge at build start (uses 1 charge)"
+                  className="shrink-0 rounded-sm bg-brass px-2 py-2 text-xs font-bold text-ink disabled:opacity-40"
+                  disabled={(game.handForge?.charges ?? 0) <= 0 || game.bots.filter((d) => d.type === item.type).length >= 20 || game.builds.length >= unlocked}
+                  onClick={() => onStartHandForge(item)}
+                >
+                  ⚒
+                </button>
+              )}
               <button className="shrink-0 rounded-sm bg-raised px-3 py-2 text-sm font-medium" onClick={() => commit(queueBuild(getGame(), item.id))}>Queue</button>
               {!item.iconic && <button className="shrink-0 rounded-sm bg-rust px-3 py-2 text-sm font-medium text-paper" onClick={() => setAskScrap(item)}>Scrap</button>}
             </div>
@@ -2700,6 +2951,7 @@ function Build({ game }: { game: GameState }) {
             </div>
           </div>
         )}
+      </div>
       </div>
     </div>
   );
@@ -3105,7 +3357,7 @@ function Shop({ game, active }: { game: GameState; active: boolean }) {
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - shopLast) / 1000);
       shopLast = now;
-      shopScroll += dt * beltScrollSpeedPxPerSec(getGame());
+      if (!isBeltPausedByIncident(getGame())) shopScroll += dt * beltScrollSpeedPxPerSec(getGame());
       if (shopScroll >= 72) {
         shopScroll -= 72;
         const keep = Math.max(8, Math.ceil((beltHeight || 480) / 72) + 3);
@@ -3476,6 +3728,17 @@ const ShardShop = React.memo(function ShardShop({ game, onOpenCosmetics }: { gam
             </select>
             <p className="mt-1 text-[11px] text-mute">Makes the chosen bot Shiny (×2 base income), the same mutation that rarely appears on builds. Works on Prism, Corrupted and Relic bots. Not for Iconics, Inactive Prisms, or bots that are already Shiny.</p>
           </div>
+          <div>
+            <Button
+              disabled={game.shards < CHARGE_CELL_COST || (game.handForge?.maxCharges ?? 3) >= HAND_FORGE_ABS_MAX}
+              onClick={() => tryBuy(CHARGE_CELL_COST, () => commit(buyChargeCell(getGame())), "shards", "Charge Cell")}
+            >
+              {(game.handForge?.maxCharges ?? 3) >= HAND_FORGE_ABS_MAX
+                ? `Charge Cell · Maxed (${HAND_FORGE_ABS_MAX}/${HAND_FORGE_ABS_MAX})`
+                : `Charge Cell (+1 max ⚒) · ${CHARGE_CELL_COST} shards`}
+            </Button>
+            <p className="mt-1 text-[11px] text-mute">Raises max Hand-Forge charges by +1 (up to {HAND_FORGE_ABS_MAX}) and grants +1 charge immediately.</p>
+          </div>
         </div>
       </div>
       {confirm && (
@@ -3681,7 +3944,22 @@ function Fuse({ game }: { game: GameState }) {
   );
 }
 
-const Index = React.memo(function Index({ game, page, onPage }: { game: GameState; active: boolean; page: "index" | "corruption" | "achievements"; onPage: (p: "index" | "corruption" | "achievements") => void }) {
+const Index = React.memo(function Index({
+  game,
+  page,
+  onPage,
+  onPlayChapter,
+  onPlaySideScene,
+  onOpenSettings,
+}: {
+  game: GameState;
+  active: boolean;
+  page: "index" | "corruption" | "achievements" | "chronicle";
+  onPage: (p: "index" | "corruption" | "achievements" | "chronicle") => void;
+  onPlayChapter: (ch: ChapterDef) => void;
+  onPlaySideScene: (sc: SideSceneDef) => void;
+  onOpenSettings: () => void;
+}) {
   const setPage = onPage;
   const regular = [...ALL_BOTS, ...FUSION_ONLY];
   const rarityOrder = ["common", "uncommon", "rare", "epic", "legendary"];
@@ -3704,7 +3982,16 @@ const Index = React.memo(function Index({ game, page, onPage }: { game: GameStat
         <button className={`flex-1 rounded-full py-2 text-xs font-semibold ${page === "index" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => setPage("index")}>Index</button>
         <button className={`flex-1 rounded-full py-2 text-xs font-semibold ${page === "corruption" ? "bg-rose-500 text-ink" : "bg-raised text-mute"}`} onClick={() => setPage("corruption")}>◈ Corruption</button>
         <button className={`flex-1 rounded-full py-2 text-xs font-semibold ${page === "achievements" ? "bg-steel text-ink" : "bg-raised text-mute"}`} onClick={() => setPage("achievements")}>Goals</button>
+        <button className={`flex-1 rounded-full py-2 text-xs font-semibold ${page === "chronicle" ? "bg-brass text-ink" : "bg-raised text-mute"}`} onClick={() => setPage("chronicle")}>Chronicle</button>
       </div>
+      {page === "chronicle" && (
+        <ChroniclePanel
+          game={game}
+          onPlayChapter={onPlayChapter}
+          onPlaySideScene={onPlaySideScene}
+          onOpenSettings={onOpenSettings}
+        />
+      )}
       {page === "corruption" && <CorruptionIndexPanel game={game} />}
       {page === "achievements" && (
         <>

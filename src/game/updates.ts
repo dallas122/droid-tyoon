@@ -20,7 +20,7 @@ const Preferences = registerPlugin<{
 export type UpdateOffer = { version: string; url: string; checksum: string };
 
 function bundledVersion() {
-  return "1.7.4";
+  return "1.8.0";
 }
 
 function phonePlatform() {
@@ -62,27 +62,25 @@ export async function ensureBuiltin(): Promise<void> {
   return;
 }
 
-export async function peekUpdate(): Promise<{ line: string; offer: UpdateOffer | null }> {
+export async function peekUpdate(): Promise<{ line: string; offer: UpdateOffer | null; hideOnWeb?: boolean }> {
   const info = phonePlatform();
   if (info.startsWith("web") || info === "no phone shell") {
-    return { line: `${info} — this is not the installed app`, offer: null };
+    return { line: "", offer: null, hideOnWeb: true };
   }
   try {
     await CapacitorUpdater.notifyAppReady().catch(() => {});
     const res = await fetch(`${UPDATE.pages}/version.json?t=${Date.now()}`);
-    if (!res.ok) return { line: `pages ${res.status}`, offer: null };
+    if (!res.ok) return { line: "Couldn't check for updates. You can keep playing offline.", offer: null };
     const infoFile = await res.json() as { version?: string; url?: string; checksum?: string };
     const version = (infoFile.version || "").replace(/^v/, "");
     const url = `${UPDATE.pages}/dist.zip`;
     const checksum = infoFile.checksum || "";
-    if (!version) return { line: "no pages version", offer: null };
-    if (!checksum) return { line: "pages file has no checksum", offer: null };
+    if (!version || !checksum) return { line: "Couldn't check for updates. You can keep playing offline.", offer: null };
     const installed = await currentVersion();
-    if (!newer(version, installed)) return { line: `up to date ${installed}`, offer: null };
-    return { line: `Update ${version} ready`, offer: { version, url, checksum } };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { line: message.slice(0, 140) || "update check failed", offer: null };
+    if (!newer(version, installed)) return { line: "Your game is up to date", offer: null };
+    return { line: `Update ${version} is ready`, offer: { version, url, checksum } };
+  } catch {
+    return { line: "Couldn't check for updates. You can keep playing offline.", offer: null };
   }
 }
 
